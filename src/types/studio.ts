@@ -1,6 +1,17 @@
 export type Locale = 'en' | 'id';
 
-export type WorkspaceTab = 'studio' | 'script' | 'bible' | 'providers';
+export type WorkspaceTab = 'studio' | 'script' | 'casting' | 'bible' | 'providers';
+
+export type VisualArtStyle =
+  | 'realistic'
+  | 'anime'
+  | 'stylized-3d'
+  | 'neo-noir'
+  | 'painterly'
+  | 'comic'
+  | 'custom';
+
+export type DurationUnit = 'seconds' | 'minutes' | 'hours';
 
 export type CanvasMode = 'graph' | 'frame';
 
@@ -166,6 +177,17 @@ export interface BibleCharacter {
   colorTokens: string[];
   lockedSeed: number;
   referenceImageUrl?: string;
+  portraitHistory?: {
+    id: string;
+    version: number;
+    url: string;
+    note: string;
+    style: VisualArtStyle;
+    providerUsed: string;
+  }[];
+  castingApproved?: boolean;
+  castingNote?: string;
+  scriptAppearances?: number;
   canvasPos: CanvasPoint;
   voiceProfile: {
     providerVoiceId: string;
@@ -202,6 +224,8 @@ export interface BibleLocation {
 export interface LookBible {
   aspectRatio: AspectRatio;
   fps: 24 | 30;
+  artStyle?: VisualArtStyle;
+  customArtStyle?: string;
   cameraSpec: string;
   lensSpec: string;
   lightingStyle: string;
@@ -277,6 +301,7 @@ export interface FilmProject {
   title: string;
   logline: string;
   genre: string;
+  targetDurationSeconds?: number;
   scriptText: string;
   bible: ContinuityBibleData;
   shots: Shot[];

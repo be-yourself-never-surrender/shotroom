@@ -1544,7 +1544,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             onMouseUp={handleFrameMouseUp}
             onContextMenu={handleFrameContextMenu}
             style={{ aspectRatio: aspectInfo.cssRatio }}
-            className="relative max-w-full max-h-full w-full h-auto shadow-2xl border border-[#272C36] bg-black overflow-hidden cursor-crosshair"
+            className={`relative max-w-full max-h-full shadow-2xl border border-[#272C36] bg-black overflow-hidden cursor-crosshair ${
+              bible.look.aspectRatio === '9:16' || bible.look.aspectRatio === '1:1'
+                ? 'h-full w-auto'
+                : 'w-full h-auto'
+            }`}
           >
             {/* Base Media Layer */}
             <div

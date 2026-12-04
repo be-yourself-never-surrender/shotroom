@@ -10,6 +10,7 @@ import {
   Keyboard,
   Redo2,
   RotateCcw,
+  ShoppingBag,
   Undo2,
   Users,
 } from 'lucide-react';
@@ -58,6 +59,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const navItems: { id: WorkspaceTab; label: string; icon: React.ReactNode }[] = [
     { id: 'script', label: t(locale, 'script'), icon: <FileText className="w-3.5 h-3.5" /> },
     { id: 'casting', label: t(locale, 'casting'), icon: <Users className="w-3.5 h-3.5" /> },
+    { id: 'ugc', label: 'UGC Affiliate', icon: <ShoppingBag className="w-3.5 h-3.5" /> },
     { id: 'studio', label: t(locale, 'studio'), icon: <Film className="w-3.5 h-3.5" /> },
     { id: 'bible', label: t(locale, 'bible'), icon: <BookOpen className="w-3.5 h-3.5" /> },
     { id: 'providers', label: t(locale, 'providers'), icon: <Cpu className="w-3.5 h-3.5" /> },

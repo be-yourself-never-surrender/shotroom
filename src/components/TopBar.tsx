@@ -11,6 +11,7 @@ import {
   Redo2,
   RotateCcw,
   Undo2,
+  Users,
 } from 'lucide-react';
 import type { Locale, WorkspaceTab } from '../types/studio';
 import { t } from '../lib/i18n';
@@ -55,8 +56,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const navItems: { id: WorkspaceTab; label: string; icon: React.ReactNode }[] = [
-    { id: 'studio', label: t(locale, 'studio'), icon: <Film className="w-3.5 h-3.5" /> },
     { id: 'script', label: t(locale, 'script'), icon: <FileText className="w-3.5 h-3.5" /> },
+    { id: 'casting', label: t(locale, 'casting'), icon: <Users className="w-3.5 h-3.5" /> },
+    { id: 'studio', label: t(locale, 'studio'), icon: <Film className="w-3.5 h-3.5" /> },
     { id: 'bible', label: t(locale, 'bible'), icon: <BookOpen className="w-3.5 h-3.5" /> },
     { id: 'providers', label: t(locale, 'providers'), icon: <Cpu className="w-3.5 h-3.5" /> },
   ];
@@ -105,14 +107,14 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
 
       {/* Center: Primary Workspace Tabs */}
-      <nav className="flex items-center bg-[#0B0C0E] p-0.5 rounded-md border border-[#222630]">
+      <nav className="flex items-center bg-[#0B0C0E] p-0.5 rounded-md border border-[#222630] shrink-0">
         {navItems.map((item) => {
           const active = activeTab === item.id;
           return (
             <button
               key={item.id}
               onClick={() => onTabChange(item.id)}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded text-[12px] font-medium transition-colors ${
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-[12px] font-medium whitespace-nowrap transition-colors ${
                 active
                   ? 'bg-[#1D212A] text-[#F4F6F9] shadow-sm'
                   : 'text-[#8C94A3] hover:text-[#D5DAE3]'

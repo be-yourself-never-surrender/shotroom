@@ -1,46 +1,71 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  Clock,
   FileText,
   Sparkles,
   Upload,
+  Users,
   Wand2,
 } from 'lucide-react';
-import type { AIProvidersConfig, Locale } from '../types/studio';
-import { generateScriptWithAI } from '../lib/aiProviders';
+import type { AIProvidersConfig, DurationUnit, Locale } from '../types/studio';
+import { formatHumanDuration, generateScriptWithAI } from '../lib/aiProviders';
 import { t } from '../lib/i18n';
 
 interface ScriptWorkspaceProps {
   scriptText: string;
   genre: string;
   logline: string;
+  targetDurationSeconds: number;
   providers: AIProvidersConfig;
   locale: Locale;
   onScriptChange: (text: string) => void;
-  onMetaChange: (patch: { genre?: string; logline?: string }) => void;
-  onApplyBreakdown: (scriptText: string) => void;
+  onMetaChange: (patch: {
+    genre?: string;
+    logline?: string;
+    targetDurationSeconds?: number;
+  }) => void;
+  onAnalyzeCharactersAndCast: (scriptText: string, targetDurationSeconds: number) => Promise<void>;
+  onApplyBreakdown: (scriptText: string, targetDurationSeconds: number) => void;
   onNotify: (msg: string) => void;
 }
 
 const GENRES = [
   'Neo-Noir Sci-Fi',
+  'Anime Action / Fantasy',
   'Psychological Thriller',
   'Intimate Drama',
   'Documentary Essay',
   'Historical Epic',
   'Commercial Film',
-  'Cyberpunk Action',
   'Horror / Mystery',
 ];
+
+const DURATION_PRESETS: { label: string; value: number; unit: DurationUnit }[] = [
+  { label: '30s', value: 30, unit: 'seconds' },
+  { label: '2 min', value: 2, unit: 'minutes' },
+  { label: '10 min', value: 10, unit: 'minutes' },
+  { label: '30 min', value: 30, unit: 'minutes' },
+  { label: '1 hr', value: 1, unit: 'hours' },
+  { label: '2 hr', value: 2, unit: 'hours' },
+];
+
+function unitMultiplier(unit: DurationUnit): number {
+  if (unit === 'hours') return 3600;
+  if (unit === 'minutes') return 60;
+  return 1;
+}
 
 export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
   scriptText,
   genre,
   logline,
+  targetDurationSeconds,
   providers,
   locale,
   onScriptChange,
   onMetaChange,
+  onAnalyzeCharactersAndCast,
   onApplyBreakdown,
   onNotify,
 }) => {
@@ -48,12 +73,44 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
     logline ||
       'A lonely sound archivist discovers a subway platform that only opens at 11:58 PM on rainy nights.'
   );
-  const [shotCount, setShotCount] = useState(6);
+
+  // Derive initial value + unit from saved targetDurationSeconds
+  const initialSplit = useMemo(() => {
+    if (targetDurationSeconds >= 3600 && targetDurationSeconds % 3600 === 0) {
+      return { val: targetDurationSeconds / 3600, unit: 'hours' as DurationUnit };
+    }
+    if (targetDurationSeconds >= 60 && targetDurationSeconds % 60 === 0) {
+      return { val: targetDurationSeconds / 60, unit: 'minutes' as DurationUnit };
+    }
+    return { val: Math.max(5, targetDurationSeconds || 30), unit: 'seconds' as DurationUnit };
+  }, []);
+
+  const [durationVal, setDurationVal] = useState<string>(String(initialSplit.val));
+  const [durationUnit, setDurationUnit] = useState<DurationUnit>(initialSplit.unit);
+  const [avgBeatSeconds, setAvgBeatSeconds] = useState<number>(6);
   const [visualStyle, setVisualStyle] = useState(
     'ARRI Alexa Mini LF, 40mm anamorphic, tungsten practicals against wet nocturnal shadows'
   );
   const [generating, setGenerating] = useState(false);
+  const [scanningCast, setScanningCast] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const computedTotalSeconds = useMemo(() => {
+    const parsed = parseFloat(durationVal);
+    if (!Number.isFinite(parsed) || parsed <= 0) return 30;
+    return Math.max(5, Math.round(parsed * unitMultiplier(durationUnit)));
+  }, [durationVal, durationUnit]);
+
+  const estimatedShots = Math.max(1, Math.round(computedTotalSeconds / Math.max(2, avgBeatSeconds)));
+
+  const syncDuration = (nextVal: string, nextUnit: DurationUnit) => {
+    setDurationVal(nextVal);
+    setDurationUnit(nextUnit);
+    const num = parseFloat(nextVal);
+    if (Number.isFinite(num) && num > 0) {
+      onMetaChange({ targetDurationSeconds: Math.max(5, Math.round(num * unitMultiplier(nextUnit))) });
+    }
+  };
 
   const handleGenerate = async () => {
     if (!premise.trim()) return;
@@ -63,15 +120,22 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
         {
           premise: premise.trim(),
           genre,
-          shotCount,
+          targetDurationSeconds: computedTotalSeconds,
+          avgBeatSeconds,
           visualStyle,
           language: locale,
         },
         providers
       );
       onScriptChange(result.scriptText);
-      onMetaChange({ logline: premise.trim(), genre });
-      onNotify(`Script generated via ${result.providerUsed}. Ready to break down into shots.`);
+      onMetaChange({
+        logline: premise.trim(),
+        genre,
+        targetDurationSeconds: computedTotalSeconds,
+      });
+      onNotify(
+        `Script drafted for ${formatHumanDuration(computedTotalSeconds)} via ${result.providerUsed}. Next: click "Read & Cast Characters".`
+      );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Script generation failed');
     } finally {
@@ -79,16 +143,28 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
     }
   };
 
+  const handleScanCharacters = async () => {
+    if (!scriptText.trim()) return;
+    setScanningCast(true);
+    try {
+      await onAnalyzeCharactersAndCast(scriptText, computedTotalSeconds);
+    } finally {
+      setScanningCast(false);
+    }
+  };
+
   const handleFileUpload = async (file: File) => {
     const text = await file.text();
     onScriptChange(text);
-    onNotify(`Imported script "${file.name}". Click "Break Down into Shots & Bible" to build your graph.`);
+    onNotify(
+      `Imported "${file.name}". Click "Read & Cast Characters" so AI detects every character and generates their reference portraits.`
+    );
   };
 
   return (
     <div className="flex-1 min-h-0 flex bg-[#0E1014] overflow-hidden">
-      {/* Left: AI Screenplay Generator Panel */}
-      <div className="w-[360px] shrink-0 bg-[#111317] border-r border-[#232730] p-5 overflow-y-auto space-y-5">
+      {/* Left: AI Screenplay Generator Panel with Unlimited Video Duration */}
+      <div className="w-[376px] shrink-0 bg-[#111317] border-r border-[#232730] p-5 overflow-y-auto space-y-4">
         <div>
           <div className="flex items-center gap-2 text-[13px] font-semibold text-[#F2F4F8]">
             <Sparkles className="w-4 h-4 text-[#E5A93B]" />
@@ -96,8 +172,8 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
           </div>
           <p className="text-[11px] text-[#8A92A0] mt-1 leading-relaxed">
             {locale === 'id'
-              ? 'Buat naskah terstruktur lengkap dengan arahan kamera, dialog, dan SFX menggunakan AI, atau langsung tulis/impor naskah milikmu di sebelah kanan.'
-              : 'Generate a production Fountain screenplay with shot tags, dialogue, and SFX cues, or write and import your own script on the right.'}
+              ? 'Tentukan target durasi video bebas tanpa batas (30 detik, 30 menit, 1 jam, atau lebih). Setelah naskah siap, AI akan membaca karakter di dalamnya untuk tahap Casting foto.'
+              : 'Set any target video duration with zero upper limit (30 seconds, 30 minutes, 1 hour, or feature length). Next, AI scans the script to cast & generate every character.'}
           </p>
         </div>
 
@@ -110,39 +186,101 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
               rows={4}
               value={premise}
               onChange={(e) => setPremise(e.target.value)}
-              placeholder="Describe your film idea, main character, conflict, and emotional ending..."
+              placeholder="Describe your film concept, characters, conflict, and arc..."
               className="w-full rounded bg-[#0B0C0E] border border-[#272D38] focus:border-[#E5A93B] focus:outline-none p-2.5 text-[12px] text-[#ECEFF4] resize-none leading-relaxed"
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="space-y-1">
-              <label className="text-[11px] font-medium text-[#C2C9D6]">Genre</label>
+          {/* Unlimited Target Video Duration Control */}
+          <div className="p-3 rounded-md bg-[#151820] border border-[#262C39] space-y-2.5">
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-semibold text-[#E5E9F0] flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-[#E5A93B]" />
+                <span>{locale === 'id' ? 'Target Durasi Video (Bebas)' : 'Target Video Duration (Unlimited)'}</span>
+              </label>
+              <span className="font-mono text-[10px] text-[#6EE2AF] bg-[#12221B] px-1.5 py-0.5 rounded border border-[#244837]">
+                NO CAP
+              </span>
+            </div>
+
+            <div className="grid grid-cols-5 gap-1.5">
+              <input
+                type="number"
+                min={1}
+                step="any"
+                value={durationVal}
+                onChange={(e) => syncDuration(e.target.value, durationUnit)}
+                aria-label="Target duration amount"
+                className="col-span-3 rounded bg-[#0B0C0E] border border-[#2B3240] focus:border-[#E5A93B] focus:outline-none px-2.5 py-1.5 font-mono text-[13px] text-[#F2F4F8]"
+              />
               <select
-                value={genre}
-                onChange={(e) => onMetaChange({ genre: e.target.value })}
-                className="w-full rounded bg-[#0B0C0E] border border-[#272D38] px-2.5 py-1.5 text-[12px] text-[#DCE1EA]"
+                value={durationUnit}
+                onChange={(e) => syncDuration(durationVal, e.target.value as DurationUnit)}
+                className="col-span-2 rounded bg-[#0B0C0E] border border-[#2B3240] px-2 py-1.5 text-[12px] text-[#DCE1EA]"
               >
-                {GENRES.map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
-                ))}
+                <option value="seconds">{locale === 'id' ? 'Detik' : 'Seconds'}</option>
+                <option value="minutes">{locale === 'id' ? 'Menit' : 'Minutes'}</option>
+                <option value="hours">{locale === 'id' ? 'Jam' : 'Hours'}</option>
               </select>
             </div>
-            <div className="space-y-1">
-              <label className="text-[11px] font-medium text-[#C2C9D6]">
-                Target Shots ({shotCount})
-              </label>
+
+            {/* Quick Duration Presets (30s -> 2h+) */}
+            <div className="flex flex-wrap gap-1">
+              {DURATION_PRESETS.map((p) => {
+                const presetSec = p.value * unitMultiplier(p.unit);
+                const active = computedTotalSeconds === presetSec;
+                return (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() => syncDuration(String(p.value), p.unit)}
+                    className={`px-2 py-0.5 rounded font-mono text-[10px] border transition-colors ${
+                      active
+                        ? 'bg-[#292213] border-[#E5A93B] text-[#F5CC75]'
+                        : 'bg-[#0E1117] border-[#252B37] text-[#9BA3B0] hover:text-white'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Pacing & Runtime Telemetry */}
+            <div className="pt-1.5 border-t border-[#222733] flex items-center justify-between text-[10px] font-mono text-[#8A93A3]">
+              <span>
+                Runtime: <strong className="text-[#E5A93B]">{formatHumanDuration(computedTotalSeconds)}</strong>
+              </span>
+              <span>~{estimatedShots.toLocaleString()} beats @ {avgBeatSeconds}s</span>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 text-[10px] text-[#7D8696]">
+              <span>Shot Pacing</span>
               <input
                 type="range"
                 min={3}
                 max={12}
-                value={shotCount}
-                onChange={(e) => setShotCount(Number(e.target.value))}
-                className="studio-slider w-full mt-2.5"
+                value={avgBeatSeconds}
+                onChange={(e) => setAvgBeatSeconds(Number(e.target.value))}
+                className="studio-slider flex-1"
               />
+              <span className="font-mono text-[#CFD5E0] w-8 text-right">{avgBeatSeconds}s</span>
             </div>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-[11px] font-medium text-[#C2C9D6]">Genre</label>
+            <select
+              value={genre}
+              onChange={(e) => onMetaChange({ genre: e.target.value })}
+              className="w-full rounded bg-[#0B0C0E] border border-[#272D38] px-2.5 py-1.5 text-[12px] text-[#DCE1EA]"
+            >
+              {GENRES.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="space-y-1">
@@ -164,7 +302,9 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
           >
             <Wand2 className="w-4 h-4" />
             <span>
-              {generating ? 'Drafting Screenplay...' : t(locale, 'aiScriptGen')}
+              {generating
+                ? 'Drafting Screenplay...'
+                : `${t(locale, 'aiScriptGen')} (${formatHumanDuration(computedTotalSeconds)})`}
             </span>
           </button>
 
@@ -173,42 +313,30 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
             <span className="text-[#DCE1EA]">
               {providers.script.provider === 'demo'
                 ? 'Built-in Local Screenplay Engine'
-                : `${providers.script.provider} (${providers.script.model})`}
+                : `${providers.script.provider === 'custom' ? 'Custom / 9router' : providers.script.provider} (${providers.script.model})`}
             </span>
-          </div>
-        </div>
-
-        {/* Fountain Format Cheat Sheet */}
-        <div className="p-3 rounded bg-[#14171D] border border-[#232833] space-y-1.5">
-          <div className="text-[11px] font-semibold text-[#CFD5E0]">
-            Screenplay Syntax Supported
-          </div>
-          <div className="font-mono text-[10px] text-[#868E9D] space-y-1 leading-relaxed">
-            <div><span className="text-[#E5A93B]">INT. / EXT.</span> auto-creates Location Set</div>
-            <div><span className="text-[#E5A93B]">CHARACTER NAME</span> auto-creates Character &amp; Voice</div>
-            <div><span className="text-[#E5A93B]">[SHOT: ... | MOTION: ... | SFX: ...]</span> locks lens &amp; foley</div>
           </div>
         </div>
       </div>
 
-      {/* Right: Manual / Imported Fountain Screenplay Editor */}
+      {/* Right: Manual / Imported Fountain Screenplay Editor + Casting Pipeline CTA */}
       <div className="flex-1 flex flex-col min-w-0">
-        <div className="h-12 shrink-0 px-5 border-b border-[#222630] bg-[#13161C] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <FileText className="w-4 h-4 text-[#E5A93B]" />
-            <span className="text-[12px] font-semibold text-[#ECEFF4]">
+        <div className="h-12 shrink-0 px-5 border-b border-[#222630] bg-[#13161C] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <FileText className="w-4 h-4 text-[#E5A93B] shrink-0" />
+            <span className="text-[12px] font-semibold text-[#ECEFF4] truncate">
               {t(locale, 'manualScript')} (Fountain / Plain Text)
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded text-[11px] font-medium bg-[#1B1F28] hover:bg-[#242A36] text-[#DCE1EA] border border-[#2B313F]"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[11px] font-medium bg-[#1B1F28] hover:bg-[#242A36] text-[#DCE1EA] border border-[#2B313F]"
             >
               <Upload className="w-3.5 h-3.5" />
-              <span>Import .fountain / .txt</span>
+              <span className="hidden lg:inline">Import .fountain / .txt</span>
             </button>
             <input
               ref={fileRef}
@@ -224,10 +352,26 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
 
             <button
               type="button"
-              onClick={() => onApplyBreakdown(scriptText)}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded text-[11px] font-semibold bg-[#34B37E] hover:bg-[#3EC28B] text-[#07150E] transition-colors"
+              onClick={() => onApplyBreakdown(scriptText, computedTotalSeconds)}
+              className="hidden xl:flex items-center gap-1 px-2.5 py-1.5 rounded text-[11px] text-[#B8C0CE] hover:text-white bg-[#191D26] hover:bg-[#232936] border border-[#2A303E]"
             >
-              <span>{t(locale, 'breakdownToTimeline')}</span>
+              <span>Direct to Timeline</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={scanningCast || !scriptText.trim()}
+              onClick={() => void handleScanCharacters()}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded text-[11px] font-semibold bg-[#34B37E] hover:bg-[#3EC28B] text-[#07150E] transition-colors disabled:opacity-50"
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>
+                {scanningCast
+                  ? 'Reading Characters...'
+                  : locale === 'id'
+                    ? 'Baca & Casting Karakter'
+                    : 'Next: Read & Cast Characters'}
+              </span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -239,7 +383,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
             onChange={(e) => onScriptChange(e.target.value)}
             spellCheck={false}
             className="flex-1 w-full max-w-4xl mx-auto rounded-lg bg-[#12151B] border border-[#242934] focus:border-[#E5A93B]/70 focus:outline-none p-6 font-mono text-[13px] leading-[1.7] text-[#E6EAF0] resize-none shadow-inner"
-            placeholder="Write or paste your screenplay here..."
+            placeholder="Write, paste, or generate your screenplay here. Then click 'Read & Cast Characters' to extract every character and generate their visual portraits..."
           />
         </div>
       </div>

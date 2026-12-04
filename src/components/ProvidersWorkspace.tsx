@@ -3,8 +3,10 @@ import {
   CheckCircle2,
   Cpu,
   FileText,
+  Globe,
   Image as ImageIcon,
   KeyRound,
+  Layers,
   Mic,
   Shield,
   Video,
@@ -30,19 +32,19 @@ const CATEGORIES: {
   {
     key: 'script',
     title: 'Script & Screenplay Generator (LLM)',
-    desc: 'Generates structured Fountain screenplays, dialogue, and scene breakdowns.',
+    desc: 'Generates unlimited-length Fountain scripts and analyzes characters for Casting.',
     icon: <FileText className="w-4 h-4 text-[#E5A93B]" />,
   },
   {
     key: 'image',
-    title: 'Image Generation & Region Inpainting',
-    desc: 'Generates cinema key frames and executes localized right-click canvas fixes.',
+    title: 'Image Generation, Casting Portraits & Region Inpaint',
+    desc: 'Generates character reference photos, shot frames, and right-click region fixes.',
     icon: <ImageIcon className="w-4 h-4 text-[#6EE2AF]" />,
   },
   {
     key: 'video',
     title: 'Image-to-Video & Direct Video Generator',
-    desc: 'Animates key frames or synthesizes direct video shots with camera motion.',
+    desc: 'Animates key frames or generates direct video clips anchored to approved characters.',
     icon: <Video className="w-4 h-4 text-[#7CC2F5]" />,
   },
   {
@@ -67,6 +69,9 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
   const [statusMap, setStatusMap] = useState<
     Record<string, { ok: boolean; message: string }>
   >({});
+  const [gatewayBaseUrl, setGatewayBaseUrl] = useState('https://api.9router.com/v1');
+  const [gatewayApiKey, setGatewayApiKey] = useState('');
+  const [gatewayApplied, setGatewayApplied] = useState(false);
 
   const updateCategory = (
     key: keyof AIProvidersConfig,
@@ -79,6 +84,55 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
         ...patch,
       },
     });
+  };
+
+  const applyCustomGatewayToAll = () => {
+    const cleanBase = gatewayBaseUrl.trim().replace(/\/$/, '') || 'https://api.9router.com/v1';
+    const key = gatewayApiKey.trim();
+    onChange({
+      script: {
+        ...config.script,
+        provider: 'custom',
+        apiKey: key || config.script.apiKey,
+        baseUrl: cleanBase,
+        model: config.script.provider === 'demo' ? 'gpt-4.1' : config.script.model,
+        useLocalProxy: true,
+      },
+      image: {
+        ...config.image,
+        provider: 'custom',
+        apiKey: key || config.image.apiKey,
+        baseUrl: cleanBase,
+        model: config.image.provider === 'demo' ? 'gpt-image-1' : config.image.model,
+        useLocalProxy: true,
+      },
+      video: {
+        ...config.video,
+        provider: 'custom',
+        apiKey: key || config.video.apiKey,
+        baseUrl: `${cleanBase}/videos/generations`,
+        model: config.video.provider === 'demo' ? 'kling-v2-master' : config.video.model,
+        useLocalProxy: true,
+      },
+      voice: {
+        ...config.voice,
+        provider: 'custom',
+        apiKey: key || config.voice.apiKey,
+        baseUrl: `${cleanBase}/audio/speech`,
+        model: config.voice.provider === 'demo' ? 'gpt-4o-mini-tts' : config.voice.model,
+        useLocalProxy: true,
+      },
+      sfx: {
+        ...config.sfx,
+        provider: 'custom',
+        apiKey: key || config.sfx.apiKey,
+        baseUrl: `${cleanBase}/audio/sound-effects`,
+        model: config.sfx.provider === 'demo' ? 'elevenlabs-sfx-v1' : config.sfx.model,
+        useLocalProxy: true,
+      },
+    });
+    setGatewayApplied(true);
+    window.setTimeout(() => setGatewayApplied(false), 3200);
   };
 
   const handleTest = async (key: keyof AIProvidersConfig) => {
@@ -97,10 +151,10 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
             </div>
             <div>
               <h1 className="text-[14px] font-semibold text-[#F2F4F8]">
-                Multi-AI Pipeline Connections (BYOK &amp; Local Models)
+                Multi-AI Pipeline Connections (Custom API Key, 9router &amp; Local Models)
               </h1>
               <p className="text-[11px] text-[#8B93A1] mt-0.5 leading-relaxed">
-                Mix and match any AI provider per role: OpenAI, Google Gemini/Imagen/Veo, Fal.ai (Flux/Kling/Wan), Runway, Luma, ElevenLabs, Replicate, Stability, Ollama, or local ComfyUI. All API keys stay strictly inside your browser storage.
+                Every pipeline supports Custom API Key + Custom Base URL (such as 9router, OpenRouter, OneAPI, LiteLLM) alongside direct OpenAI, Gemini, Claude, Fal.ai, Kling, Runway, Luma, ElevenLabs, Ollama, and ComfyUI connections. Keys stay strictly inside your browser storage.
               </p>
             </div>
           </div>
@@ -110,13 +164,72 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
           </div>
         </div>
 
-        {/* 5 Provider Category Cards */}
+        {/* 9router / Unified Custom API Gateway Quick-Setup Card */}
+        <div className="rounded-lg bg-[#151922] border border-[#2E3647] p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Layers className="w-4 h-4 text-[#E5A93B]" />
+              <div>
+                <div className="text-[13px] font-semibold text-[#F2F4F8]">
+                  Quick Connect: 9router / Custom OpenAI-Compatible API Gateway
+                </div>
+                <div className="text-[11px] text-[#8A93A3]">
+                  {locale === 'id'
+                    ? 'Punya 1 Custom API Key dari 9router atau gateway lain? Isi sekali di sini untuk langsung diterapkan ke semua 5 pipeline AI, atau atur manual satu per satu di bawah.'
+                    : 'Using a single Custom API Key from 9router or a unified gateway? Enter it once to wire all 5 AI pipelines, or configure each pipeline independently below.'}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={applyCustomGatewayToAll}
+              className="px-3.5 py-1.5 rounded text-[11px] font-semibold bg-[#E5A93B] hover:bg-[#EEB64D] text-[#0B0C0E] shrink-0 transition-colors"
+            >
+              {gatewayApplied
+                ? 'Applied to All 5 Pipelines!'
+                : locale === 'id'
+                  ? 'Terapkan ke Semua AI'
+                  : 'Apply to All 5 Pipelines'}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="text-[10px] font-mono uppercase text-[#838C9C] flex items-center gap-1">
+                <Globe className="w-3 h-3" />
+                <span>Gateway Base URL (e.g. 9router)</span>
+              </label>
+              <input
+                value={gatewayBaseUrl}
+                onChange={(e) => setGatewayBaseUrl(e.target.value)}
+                placeholder="https://api.9router.com/v1"
+                className="w-full rounded bg-[#0C0E12] border border-[#2B3240] focus:border-[#E5A93B] focus:outline-none px-2.5 py-1.5 font-mono text-[11px] text-[#ECEFF4]"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[10px] font-mono uppercase text-[#838C9C] flex items-center gap-1">
+                <KeyRound className="w-3 h-3" />
+                <span>Custom API Key (9router / Bearer Token)</span>
+              </label>
+              <input
+                type="password"
+                value={gatewayApiKey}
+                onChange={(e) => setGatewayApiKey(e.target.value)}
+                placeholder="Paste your 9router or custom gateway API key..."
+                className="w-full rounded bg-[#0C0E12] border border-[#2B3240] focus:border-[#E5A93B] focus:outline-none px-2.5 py-1.5 font-mono text-[11px] text-[#ECEFF4]"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* 5 Individual Pipeline Cards — ALL support Custom API Key + Custom Base URL */}
         <div className="grid grid-cols-1 gap-4">
           {CATEGORIES.map(({ key, title, desc, icon }) => {
             const current = config[key];
             const catalog = PROVIDER_CATALOG[key];
             const meta = catalog.find((item) => item.id === current.provider) || catalog[0];
             const status = statusMap[key];
+            const isDemo = current.provider === 'demo';
 
             return (
               <div
@@ -142,7 +255,7 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
                   {/* Provider Select */}
                   <div className="space-y-1">
                     <label className="text-[10px] font-mono uppercase text-[#7C8594]">
@@ -179,7 +292,7 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                       list={`models-${key}`}
                       value={current.model}
                       onChange={(e) => updateCategory(key, { model: e.target.value })}
-                      className="w-full rounded bg-[#0D0F12] border border-[#262B36] px-2.5 py-1.5 font-mono text-[11px] text-[#ECEFF4]"
+                      className="w-full rounded bg-[#0D0F12] border border-[#262B36] focus:border-[#E5A93B] focus:outline-none px-2.5 py-1.5 font-mono text-[11px] text-[#ECEFF4]"
                     />
                     <datalist id={`models-${key}`}>
                       {meta.models.map((m) => (
@@ -188,38 +301,50 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                     </datalist>
                   </div>
 
-                  {/* API Key or Local Base URL */}
+                  {/* Custom API Key (ALWAYS available for every non-demo provider!) */}
                   <div className="space-y-1">
                     <label className="text-[10px] font-mono uppercase text-[#7C8594] flex items-center gap-1">
                       <KeyRound className="w-3 h-3" />
-                      <span>
-                        {meta.needsKey ? 'API Key (Browser Local)' : 'Endpoint URL (Optional)'}
-                      </span>
+                      <span>Custom API Key</span>
                     </label>
-                    {meta.needsKey ? (
-                      <input
-                        type="password"
-                        value={current.apiKey}
-                        onChange={(e) => updateCategory(key, { apiKey: e.target.value })}
-                        placeholder={`Paste ${meta.label.split(' ')[0]} API key...`}
-                        className="w-full rounded bg-[#0D0F12] border border-[#262B36] focus:border-[#E5A93B] focus:outline-none px-2.5 py-1.5 font-mono text-[11px] text-[#ECEFF4]"
-                      />
-                    ) : (
-                      <input
-                        value={current.baseUrl || ''}
-                        onChange={(e) => updateCategory(key, { baseUrl: e.target.value })}
-                        placeholder={meta.defaultBaseUrl || 'Built-in engine (no endpoint needed)'}
-                        disabled={current.provider === 'demo'}
-                        className="w-full rounded bg-[#0D0F12] border border-[#262B36] px-2.5 py-1.5 font-mono text-[11px] text-[#ECEFF4] disabled:opacity-45"
-                      />
-                    )}
+                    <input
+                      type="password"
+                      value={current.apiKey}
+                      disabled={isDemo}
+                      onChange={(e) => updateCategory(key, { apiKey: e.target.value })}
+                      placeholder={
+                        isDemo
+                          ? 'No key needed in local mode'
+                          : 'Paste API key (or 9router key)...'
+                      }
+                      className="w-full rounded bg-[#0D0F12] border border-[#262B36] focus:border-[#E5A93B] focus:outline-none px-2.5 py-1.5 font-mono text-[11px] text-[#ECEFF4] disabled:opacity-40"
+                    />
+                  </div>
+
+                  {/* Custom Base URL / Gateway Override (ALWAYS available for every non-demo provider!) */}
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-mono uppercase text-[#7C8594] flex items-center gap-1">
+                      <Globe className="w-3 h-3" />
+                      <span>Base URL / Gateway</span>
+                    </label>
+                    <input
+                      value={current.baseUrl || ''}
+                      disabled={isDemo}
+                      onChange={(e) => updateCategory(key, { baseUrl: e.target.value })}
+                      placeholder={
+                        isDemo
+                          ? 'Built-in local engine'
+                          : meta.defaultBaseUrl || 'Optional custom base URL (e.g. 9router)'
+                      }
+                      className="w-full rounded bg-[#0D0F12] border border-[#262B36] focus:border-[#E5A93B] focus:outline-none px-2.5 py-1.5 font-mono text-[11px] text-[#ECEFF4] disabled:opacity-40"
+                    />
                   </div>
                 </div>
 
-                {/* Footer Row: Provider Note + Local Proxy Toggle */}
+                {/* Footer Row */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-[11px] text-[#7D8696]">
                   <span>{meta.note}</span>
-                  {current.provider !== 'demo' && (
+                  {!isDemo && (
                     <label className="flex items-center gap-1.5 text-[11px] text-[#B8C0CE] cursor-pointer shrink-0">
                       <input
                         type="checkbox"

@@ -1,6 +1,57 @@
 export type Locale = 'en' | 'id';
 
-export type WorkspaceTab = 'studio' | 'script' | 'casting' | 'bible' | 'providers';
+export type WorkspaceTab = 'studio' | 'script' | 'casting' | 'ugc' | 'bible' | 'providers';
+
+export type UgcFramework =
+  | 'pas'
+  | 'honest-review'
+  | 'unboxing-asmr'
+  | 'three-reasons'
+  | 'before-after';
+
+export type UgcPlatform = 'tiktok-shop' | 'shopee-video' | 'reels' | 'shorts';
+
+export interface UgcHookVariant {
+  id: string;
+  angle: string;
+  text: string;
+}
+
+export interface UgcBeatDraft {
+  id: string;
+  stage: 'HOOK' | 'PROBLEM' | 'PRODUCT B-ROLL' | 'DEMO & PROOF' | 'CTA';
+  duration: number;
+  shotType: string;
+  cameraMotion: CameraMotion;
+  visualDirection: string;
+  voiceOver: string;
+  onScreenCaption: string;
+  sfxPreset: SfxPreset;
+  previewUrl: string;
+}
+
+export interface UgcProductBrief {
+  productName: string;
+  brandName: string;
+  category: string;
+  pricePromo: string;
+  sellingPoints: string[];
+  targetAudience: string;
+  painPoint: string;
+  ctaText: string;
+  productImageUrl: string;
+  platform: UgcPlatform;
+  framework: UgcFramework;
+  language: Locale;
+  durationSeconds: number;
+  creatorId: string;
+  creatorName: string;
+  creatorVibe: string;
+  creatorOutfit: string;
+  creatorSetting: string;
+  creatorAvatarUrl: string;
+  cameraStyle: string;
+}
 
 export type VisualArtStyle =
   | 'realistic'

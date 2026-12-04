@@ -2,28 +2,11 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 /**
- * Local development relay middleware for AI APIs that restrict browser CORS
- * (e.g., Anthropic, Kling, Runway, Luma, Replicate, Stability, local ComfyUI).
- * Only active during local `vite` dev/preview sessions.
+ * Local development relay middleware for AI APIs and custom OpenAI-compatible gateways
+ * (e.g., 9router, OpenRouter, LiteLLM, Anthropic, Kling, Runway, Luma, Replicate, ComfyUI).
+ * Only active during local `vite` dev sessions.
  */
 function localAiProxyPlugin(): Plugin {
-  const ALLOWED_HOSTS = [
-    'api.openai.com',
-    'generativelanguage.googleapis.com',
-    'api.anthropic.com',
-    'openrouter.ai',
-    'fal.run',
-    'queue.fal.run',
-    'api.replicate.com',
-    'api.stability.ai',
-    'api.elevenlabs.io',
-    'api.klingai.com',
-    'api.dev.runwayml.com',
-    'api.lumalabs.ai',
-    'localhost',
-    '127.0.0.1',
-  ];
-
   return {
     name: 'shotroom-local-ai-proxy',
     configureServer(server) {
@@ -55,19 +38,12 @@ function localAiProxyPlugin(): Plugin {
           };
 
           const targetUrl = new URL(payload.url);
-          const isAllowed =
-            ALLOWED_HOSTS.some(
-              (host) =>
-                targetUrl.hostname === host ||
-                targetUrl.hostname.endsWith(`.${host}`)
-            ) || targetUrl.protocol === 'http:';
-
-          if (!isAllowed) {
-            res.statusCode = 403;
+          if (targetUrl.protocol !== 'http:' && targetUrl.protocol !== 'https:') {
+            res.statusCode = 400;
             res.setHeader('Content-Type', 'application/json');
             res.end(
               JSON.stringify({
-                error: `Host ${targetUrl.hostname} is not on the local AI proxy allowlist.`,
+                error: 'Only http:// and https:// endpoints are supported.',
               })
             );
             return;

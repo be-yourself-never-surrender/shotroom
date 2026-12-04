@@ -1,0 +1,1169 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  AIProvidersConfig,
+  CanvasMode,
+  CanvasPoint,
+  FilmProject,
+  Locale,
+  NormalizedBox,
+  RegionAnnotation,
+  Shot,
+  TransitionType,
+  WorkspaceTab,
+} from './types/studio';
+import { createBlankProject, createDemoProject } from './lib/demoProject';
+import {
+  applyRegionRevisionWithAI,
+  generateImageWithAI,
+  generateSfxWithAI,
+  generateVideoWithAI,
+  generateVoiceWithAI,
+} from './lib/aiProviders';
+import { compileShotPrompt } from './lib/continuityEngine';
+import { renderCinematicFrame } from './lib/demoRenderer';
+import { studioAudio } from './lib/foleyAudio';
+import { parseScreenplayToProject } from './lib/scriptParser';
+import {
+  loadProjectFromDb,
+  loadProvidersConfig,
+  saveProjectToDb,
+  saveProvidersConfig,
+} from './lib/storage';
+import { TopBar } from './components/TopBar';
+import { ShotSidebar } from './components/ShotSidebar';
+import { CanvasStage } from './components/CanvasStage';
+import { ShotInspector } from './components/ShotInspector';
+import { TimelineDock } from './components/TimelineDock';
+import { ScriptWorkspace } from './components/ScriptWorkspace';
+import { ContinuityBible } from './components/ContinuityBible';
+import { ProvidersWorkspace } from './components/ProvidersWorkspace';
+import { ExportModal, ShortcutsModal } from './components/ExportModal';
+
+export default function App() {
+  const [project, setProject] = useState<FilmProject>(() => createDemoProject());
+  const [history, setHistory] = useState<{ past: FilmProject[]; future: FilmProject[] }>({
+    past: [],
+    future: [],
+  });
+  const [providers, setProviders] = useState<AIProvidersConfig>(() => loadProvidersConfig());
+  const [locale, setLocale] = useState<Locale>('en');
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('studio');
+  const [canvasMode, setCanvasMode] = useState<CanvasMode>('graph');
+  const [selectedShotId, setSelectedShotId] = useState<string>('shot-1');
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [isBusy, setIsBusy] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Playback & Audio Mixer State
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [loop, setLoop] = useState(true);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [sfxEnabled, setSfxEnabled] = useState(true);
+  const [subtitlesEnabled, setSubtitlesEnabled] = useState(true);
+  const [masterVolume, setMasterVolume] = useState(0.85);
+
+  const toastTimerRef = useRef<number | null>(null);
+  const hydratedRef = useRef(false);
+
+  const notify = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3600);
+  }, []);
+
+  // Load persisted project from IndexedDB on initial mount
+  useEffect(() => {
+    void loadProjectFromDb().then((saved) => {
+      if (saved && saved.shots?.length > 0) {
+        setProject({
+          ...saved,
+          graphComments: saved.graphComments || [],
+        });
+        setSelectedShotId(saved.shots[0].id);
+      }
+      hydratedRef.current = true;
+    });
+  }, []);
+
+  // Persist project cleanly on changes
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    const id = window.setTimeout(() => {
+      void saveProjectToDb(project);
+    }, 450);
+    return () => window.clearTimeout(id);
+  }, [project]);
+
+  useEffect(() => {
+    saveProvidersConfig(providers);
+  }, [providers]);
+
+  const commitProject = useCallback((updater: (prev: FilmProject) => FilmProject, recordHistory = true) => {
+    setProject((prev) => {
+      const next = { ...updater(prev), updatedAt: new Date().toISOString() };
+      if (recordHistory) {
+        setHistory((h) => ({
+          past: [...h.past.slice(-24), prev],
+          future: [],
+        }));
+      }
+      return next;
+    });
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    setHistory((h) => {
+      if (h.past.length === 0) return h;
+      const previous = h.past[h.past.length - 1];
+      setProject(previous);
+      return {
+        past: h.past.slice(0, -1),
+        future: [project, ...h.future.slice(0, 24)],
+      };
+    });
+  }, [project]);
+
+  const handleRedo = useCallback(() => {
+    setHistory((h) => {
+      if (h.future.length === 0) return h;
+      const next = h.future[0];
+      setProject(next);
+      return {
+        past: [...h.past, project],
+        future: h.future.slice(1),
+      };
+    });
+  }, [project]);
+
+  const totalDuration = useMemo(
+    () => Math.max(1, project.shots.reduce((sum, s) => sum + s.duration, 0)),
+    [project.shots]
+  );
+
+  // Locate shot & progress at any timeline timestamp
+  const playheadShotInfo = useMemo(() => {
+    let cursor = 0;
+    for (const s of project.shots) {
+      if (currentTime <= cursor + s.duration || s === project.shots[project.shots.length - 1]) {
+        const localTime = Math.max(0, currentTime - cursor);
+        return {
+          shot: s,
+          start: cursor,
+          progress: Math.min(1, localTime / Math.max(0.1, s.duration)),
+        };
+      }
+      cursor += s.duration;
+    }
+    return { shot: project.shots[0], start: 0, progress: 0 };
+  }, [project.shots, currentTime]);
+
+  const selectedShot = useMemo(() => {
+    if (isPlaying && playheadShotInfo.shot) return playheadShotInfo.shot;
+    return project.shots.find((s) => s.id === selectedShotId) || project.shots[0];
+  }, [isPlaying, playheadShotInfo.shot, project.shots, selectedShotId]);
+
+  // Playback RAF Loop + Audio Sync
+  useEffect(() => {
+    if (!isPlaying) {
+      studioAudio.stopAll();
+      return;
+    }
+
+    let last = performance.now();
+    let rafId = 0;
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      setCurrentTime((prev) => {
+        const next = prev + dt;
+        if (next >= totalDuration) {
+          if (loop) return 0;
+          setIsPlaying(false);
+          return totalDuration;
+        }
+        return next;
+      });
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [isPlaying, totalDuration, loop]);
+
+  // Trigger voice & foley SFX whenever active shot changes during playback
+  useEffect(() => {
+    if (!isPlaying || !playheadShotInfo.shot) return;
+    setSelectedShotId(playheadShotInfo.shot.id);
+    studioAudio.triggerShotAudio(playheadShotInfo.shot, {
+      voiceEnabled,
+      sfxEnabled,
+      masterVolume,
+    });
+  }, [isPlaying, playheadShotInfo.shot?.id, voiceEnabled, sfxEnabled, masterVolume]);
+
+  const seekToShot = useCallback(
+    (shotId: string) => {
+      let cursor = 0;
+      for (const s of project.shots) {
+        if (s.id === shotId) {
+          setSelectedShotId(shotId);
+          setCurrentTime(cursor + 0.01);
+          return;
+        }
+        cursor += s.duration;
+      }
+    },
+    [project.shots]
+  );
+
+  // Global Keyboard Shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const inField =
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        if (!inField) {
+          e.preventDefault();
+          if (e.shiftKey) handleRedo();
+          else handleUndo();
+        }
+        return;
+      }
+      if (inField) return;
+
+      if (e.code === 'Space' && activeTab === 'studio') {
+        e.preventDefault();
+        setIsPlaying((p) => !p);
+      } else if (e.key === 'ArrowLeft' && activeTab === 'studio') {
+        const idx = project.shots.findIndex((s) => s.id === selectedShot.id);
+        if (idx > 0) seekToShot(project.shots[idx - 1].id);
+      } else if (e.key === 'ArrowRight' && activeTab === 'studio') {
+        const idx = project.shots.findIndex((s) => s.id === selectedShot.id);
+        if (idx >= 0 && idx < project.shots.length - 1) seekToShot(project.shots[idx + 1].id);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTab, handleRedo, handleUndo, project.shots, seekToShot, selectedShot.id]);
+
+  // Shot Updates & Node Operations
+  const updateShot = useCallback(
+    (shotId: string, updater: (prev: Shot) => Shot, record = true) => {
+      commitProject(
+        (prev) => ({
+          ...prev,
+          shots: prev.shots.map((s) => (s.id === shotId ? updater(s) : s)),
+        }),
+        record
+      );
+    },
+    [commitProject]
+  );
+
+  const handleAddShot = () => {
+    const idx = project.shots.length + 1;
+    const prevShot = project.shots[project.shots.length - 1];
+    const sceneNum = prevShot ? prevShot.sceneNumber : 1;
+    const shotId = `shot-${Date.now()}`;
+    const revId = `rev-${shotId}-v1`;
+
+    const draft: Shot = {
+      id: shotId,
+      code: `SH${String(idx).padStart(2, '0')}`,
+      sceneNumber: sceneNum,
+      title: `New Shot ${idx}`,
+      shotType: 'Medium Shot, 40mm',
+      duration: 4.5,
+      transition: 'cut',
+      actionPrompt: prevShot
+        ? `Continuation beat following ${prevShot.code} in consistent set lighting.`
+        : 'New cinematic frame.',
+      cameraMotion: 'push-in',
+      characterIds: prevShot?.characterIds || [],
+      propIds: prevShot?.propIds || [],
+      locationId: prevShot?.locationId || project.bible.locations[0]?.id,
+      parentShotId: prevShot?.id,
+      canvasPos: {
+        x: prevShot ? prevShot.canvasPos.x : 60,
+        y: prevShot ? prevShot.canvasPos.y + 200 : 270,
+      },
+      seed: (prevShot?.seed || 482910) + 37,
+      mediaType: 'image',
+      mediaUrl: '',
+      activeRevisionId: revId,
+      revisions: [],
+      annotations: [],
+      grade: prevShot
+        ? { ...prevShot.grade }
+        : {
+            lut: project.bible.look.defaultLut,
+            exposure: 0,
+            contrast: 4,
+            saturation: 0,
+            temperature: 0,
+            vignette: 25,
+            grain: 18,
+            letterbox: false,
+          },
+      transform: { scale: 1, offsetX: 0, offsetY: 0, flipX: false },
+      voice: {
+        speakerName: project.bible.characters[0]?.name || 'Narrator',
+        characterId: project.bible.characters[0]?.id,
+        text: '',
+        pitch: project.bible.characters[0]?.voiceProfile.pitch ?? 1,
+        rate: project.bible.characters[0]?.voiceProfile.rate ?? 0.96,
+        volume: 0.9,
+        status: 'idle',
+      },
+      sfx: {
+        preset: prevShot?.sfx.preset || 'rain-night',
+        prompt: 'Consistent set ambient atmosphere',
+        volume: 0.5,
+        status: 'ready',
+      },
+      subtitle: '',
+      demoSceneKey: ['establishing', 'mcu-character', 'prop-insert', 'confrontation', 'departure'][
+        idx % 5
+      ],
+    };
+
+    draft.mediaUrl = renderCinematicFrame(draft, project.bible, idx);
+    draft.revisions = [
+      {
+        id: revId,
+        version: 1,
+        mediaType: 'image',
+        mediaUrl: draft.mediaUrl,
+        promptUsed: draft.actionPrompt,
+        providerUsed: 'Built-in Cinematic Renderer',
+        seed: draft.seed,
+        note: 'Initial frame',
+        createdAt: new Date().toISOString(),
+      },
+    ];
+
+    commitProject((prev) => ({ ...prev, shots: [...prev.shots, draft] }));
+    setSelectedShotId(shotId);
+    notify(`Added ${draft.code} linked to Continuity Bible.`);
+  };
+
+  const handleDuplicateShot = (shotId: string) => {
+    const source = project.shots.find((s) => s.id === shotId);
+    if (!source) return;
+    const newId = `shot-${Date.now()}`;
+    const clone: Shot = {
+      ...source,
+      id: newId,
+      code: `SH${String(project.shots.length + 1).padStart(2, '0')}`,
+      title: `${source.title} (Alt)`,
+      parentShotId: source.id,
+      canvasPos: { x: source.canvasPos.x + 28, y: source.canvasPos.y + 188 },
+      annotations: [],
+    };
+    commitProject((prev) => ({ ...prev, shots: [...prev.shots, clone] }));
+    setSelectedShotId(newId);
+    notify(`Duplicated ${source.code} as ${clone.code}.`);
+  };
+
+  const handleDeleteShot = (shotId: string) => {
+    if (project.shots.length <= 1) return;
+    const nextShots = project.shots.filter((s) => s.id !== shotId);
+    commitProject((prev) => ({ ...prev, shots: nextShots }));
+    if (selectedShotId === shotId) setSelectedShotId(nextShots[0].id);
+    notify('Removed shot from timeline and canvas.');
+  };
+
+  const handleMoveShotOrder = (shotId: string, dir: -1 | 1) => {
+    const idx = project.shots.findIndex((s) => s.id === shotId);
+    const target = idx + dir;
+    if (idx < 0 || target < 0 || target >= project.shots.length) return;
+    commitProject((prev) => {
+      const arr = [...prev.shots];
+      const [moved] = arr.splice(idx, 1);
+      arr.splice(target, 0, moved);
+      return {
+        ...prev,
+        shots: arr.map((s, i) => ({ ...s, code: `SH${String(i + 1).padStart(2, '0')}` })),
+      };
+    });
+  };
+
+  const handleTidyGraphLayout = () => {
+    commitProject((prev) => {
+      const characters = prev.bible.characters.map((c, i) => ({
+        ...c,
+        canvasPos: { x: 40 + i * 238, y: 36 },
+      }));
+      const propsStart = 40 + characters.length * 238;
+      const props = prev.bible.props.map((p, i) => ({
+        ...p,
+        canvasPos: { x: propsStart + i * 238, y: 36 },
+      }));
+      const locsStart = propsStart + props.length * 238;
+      const locations = prev.bible.locations.map((l, i) => ({
+        ...l,
+        canvasPos: { x: locsStart + i * 238, y: 36 },
+      }));
+
+      const sceneRowCounter = new Map<number, number>();
+      const sceneColOrder: number[] = [];
+      prev.shots.forEach((s) => {
+        if (!sceneColOrder.includes(s.sceneNumber)) sceneColOrder.push(s.sceneNumber);
+      });
+
+      const shots = prev.shots.map((s) => {
+        const colIdx = sceneColOrder.indexOf(s.sceneNumber);
+        const rowIdx = sceneRowCounter.get(s.sceneNumber) || 0;
+        sceneRowCounter.set(s.sceneNumber, rowIdx + 1);
+        return {
+          ...s,
+          canvasPos: {
+            x: 60 + colIdx * 580,
+            y: 270 + rowIdx * 205,
+          },
+        };
+      });
+
+      return {
+        ...prev,
+        bible: { ...prev.bible, characters, props, locations },
+        shots,
+      };
+    });
+    notify('Aligned reference nodes and scene columns.');
+  };
+
+  // AI Pipeline Handlers
+  const handleGenerateImage = async (shotId: string) => {
+    const shot = project.shots.find((s) => s.id === shotId);
+    if (!shot) return;
+    setIsBusy(true);
+    try {
+      const compiled = compileShotPrompt(shot, project.bible);
+      const res = await generateImageWithAI(
+        compiled,
+        shot,
+        project.bible,
+        providers,
+        shot.revisions.length + 1
+      );
+      const revId = `rev-${Date.now()}`;
+      const nextVersion = shot.revisions.length + 1;
+      updateShot(shotId, (prev) => ({
+        ...prev,
+        mediaType: 'image',
+        mediaUrl: res.mediaUrl,
+        activeRevisionId: revId,
+        revisions: [
+          ...prev.revisions,
+          {
+            id: revId,
+            version: nextVersion,
+            mediaType: 'image',
+            mediaUrl: res.mediaUrl,
+            promptUsed: compiled.fullPrompt,
+            providerUsed: res.providerUsed,
+            seed: compiled.lockedSeed,
+            note: `Generated frame V${nextVersion}`,
+            createdAt: new Date().toISOString(),
+          },
+        ],
+      }));
+      notify(`${shot.code} V${nextVersion} generated via ${res.providerUsed}`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Image generation error');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleGenerateVideo = async (shotId: string, mode: 'img2vid' | 'direct') => {
+    const shot = project.shots.find((s) => s.id === shotId);
+    if (!shot) return;
+    setIsBusy(true);
+    try {
+      const compiled = compileShotPrompt(shot, project.bible);
+      const res = await generateVideoWithAI(mode, compiled, shot, project.bible, providers);
+      const revId = `rev-vid-${Date.now()}`;
+      const nextVersion = shot.revisions.length + 1;
+      updateShot(shotId, (prev) => ({
+        ...prev,
+        mediaType: res.mediaType,
+        mediaUrl: res.mediaUrl,
+        activeRevisionId: revId,
+        revisions: [
+          ...prev.revisions,
+          {
+            id: revId,
+            version: nextVersion,
+            mediaType: res.mediaType,
+            mediaUrl: res.mediaUrl,
+            promptUsed: compiled.fullPrompt,
+            providerUsed: res.providerUsed,
+            seed: compiled.lockedSeed,
+            note: mode === 'img2vid' ? `Img2Vid V${nextVersion}` : `Direct Video V${nextVersion}`,
+            createdAt: new Date().toISOString(),
+          },
+        ],
+      }));
+      notify(`${shot.code} animated via ${res.providerUsed}`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Video generation error');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleSubmitRegionRevision = async (
+    shotId: string,
+    payload: {
+      box: NormalizedBox;
+      comment: string;
+      tag: string;
+      linkedEntityId?: string;
+      scope: 'inpaint' | 'video' | 'note';
+    }
+  ) => {
+    const shot = project.shots.find((s) => s.id === shotId);
+    if (!shot) return;
+
+    const annId = `ann-${Date.now()}`;
+    const newAnnotation: RegionAnnotation = {
+      id: annId,
+      index: shot.annotations.length + 1,
+      box: payload.box,
+      comment: payload.comment,
+      tag: payload.tag,
+      linkedEntityId: payload.linkedEntityId,
+      scope: payload.scope,
+      status: payload.scope === 'note' ? 'open' : 'applying',
+      createdAt: new Date().toISOString(),
+    };
+
+    updateShot(shotId, (prev) => ({
+      ...prev,
+      annotations: [...prev.annotations, newAnnotation],
+    }));
+
+    if (payload.scope === 'note') {
+      notify(`Saved region note #${newAnnotation.index} on ${shot.code}.`);
+      return;
+    }
+
+    setIsBusy(true);
+    try {
+      const res = await applyRegionRevisionWithAI(
+        shot,
+        newAnnotation,
+        project.bible,
+        providers
+      );
+      const revId = `rev-fix-${Date.now()}`;
+      const nextVersion = shot.revisions.length + 1;
+      updateShot(shotId, (prev) => ({
+        ...prev,
+        mediaType: 'image',
+        mediaUrl: res.mediaUrl,
+        activeRevisionId: revId,
+        revisions: [
+          ...prev.revisions,
+          {
+            id: revId,
+            version: nextVersion,
+            mediaType: 'image',
+            mediaUrl: res.mediaUrl,
+            promptUsed: res.promptUsed,
+            providerUsed: res.providerUsed,
+            seed: prev.seed + nextVersion * 13,
+            note: `Fix #${newAnnotation.index}: ${payload.comment.slice(0, 48)}`,
+            regionBox: payload.box,
+            createdAt: new Date().toISOString(),
+          },
+        ],
+        annotations: prev.annotations.map((a) =>
+          a.id === annId ? { ...a, status: 'applied', resultRevisionId: revId } : a
+        ),
+      }));
+      notify(
+        `Applied AI region fix #${newAnnotation.index} -> created V${nextVersion} (toggle Compare V1/V2 to inspect).`
+      );
+    } catch (err) {
+      updateShot(shotId, (prev) => ({
+        ...prev,
+        annotations: prev.annotations.map((a) =>
+          a.id === annId ? { ...a, status: 'open' } : a
+        ),
+      }));
+      notify(err instanceof Error ? err.message : 'Region revision error');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleRerunAnnotation = async (shotId: string, ann: RegionAnnotation) => {
+    const shot = project.shots.find((s) => s.id === shotId);
+    if (!shot) return;
+    setIsBusy(true);
+    try {
+      const res = await applyRegionRevisionWithAI(shot, ann, project.bible, providers);
+      const revId = `rev-rerun-${Date.now()}`;
+      const nextVersion = shot.revisions.length + 1;
+      updateShot(shotId, (prev) => ({
+        ...prev,
+        mediaType: 'image',
+        mediaUrl: res.mediaUrl,
+        activeRevisionId: revId,
+        revisions: [
+          ...prev.revisions,
+          {
+            id: revId,
+            version: nextVersion,
+            mediaType: 'image',
+            mediaUrl: res.mediaUrl,
+            promptUsed: res.promptUsed,
+            providerUsed: res.providerUsed,
+            seed: prev.seed + nextVersion * 19,
+            note: `Re-run #${ann.index}: ${ann.comment.slice(0, 44)}`,
+            regionBox: ann.box,
+            createdAt: new Date().toISOString(),
+          },
+        ],
+        annotations: prev.annotations.map((a) =>
+          a.id === ann.id ? { ...a, status: 'applied', resultRevisionId: revId } : a
+        ),
+      }));
+      notify(`Updated ${shot.code} -> V${nextVersion} from region comment #${ann.index}.`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Re-run failed');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleSubmitGraphBoxRevision = async (payload: {
+    worldRect: { x: number; y: number; w: number; h: number };
+    targetShotIds: string[];
+    comment: string;
+    tag: string;
+  }) => {
+    setIsBusy(true);
+    try {
+      const commentId = `gc-${Date.now()}`;
+      commitProject((prev) => ({
+        ...prev,
+        graphComments: [
+          ...prev.graphComments,
+          {
+            id: commentId,
+            x: payload.worldRect.x,
+            y: payload.worldRect.y,
+            w: payload.worldRect.w,
+            h: payload.worldRect.h,
+            comment: payload.comment,
+            tag: payload.tag,
+            targetShotIds: payload.targetShotIds,
+            status: 'applied',
+            createdAt: new Date().toISOString(),
+          },
+        ],
+      }));
+
+      for (const sid of payload.targetShotIds) {
+        const sh = project.shots.find((s) => s.id === sid);
+        if (!sh) continue;
+        const syntheticAnn: RegionAnnotation = {
+          id: `ann-g-${Date.now()}-${sid}`,
+          index: sh.annotations.length + 1,
+          box: { x: 0.1, y: 0.1, w: 0.8, h: 0.8 },
+          comment: payload.comment,
+          tag: payload.tag,
+          scope: 'inpaint',
+          status: 'applied',
+          createdAt: new Date().toISOString(),
+        };
+        const res = await applyRegionRevisionWithAI(sh, syntheticAnn, project.bible, providers);
+        const revId = `rev-g-${Date.now()}-${sid}`;
+        const nextVer = sh.revisions.length + 1;
+        updateShot(sid, (prev) => ({
+          ...prev,
+          mediaType: 'image',
+          mediaUrl: res.mediaUrl,
+          activeRevisionId: revId,
+          revisions: [
+            ...prev.revisions,
+            {
+              id: revId,
+              version: nextVer,
+              mediaType: 'image',
+              mediaUrl: res.mediaUrl,
+              promptUsed: res.promptUsed,
+              providerUsed: res.providerUsed,
+              seed: prev.seed + nextVer * 23,
+              note: `Canvas note: ${payload.comment.slice(0, 44)}`,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+        }));
+      }
+
+      notify(
+        `AI created revised takes for ${payload.targetShotIds.length} boxed shot(s) on the Node Canvas.`
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Batch graph revision failed');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleGenerateVoice = async (shotId: string) => {
+    const shot = project.shots.find((s) => s.id === shotId);
+    if (!shot) return;
+    setIsBusy(true);
+    try {
+      const res = await generateVoiceWithAI(shot, providers);
+      updateShot(shotId, (prev) => ({
+        ...prev,
+        voice: {
+          ...prev.voice,
+          audioUrl: res.audioUrl ?? prev.voice.audioUrl,
+          status: 'ready',
+        },
+      }));
+      studioAudio.playVoice({ ...shot, voice: { ...shot.voice, audioUrl: res.audioUrl } }, masterVolume);
+      notify(`Voice Over ready via ${res.providerUsed}`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Voice generation error');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleGenerateSfx = async (shotId: string) => {
+    const shot = project.shots.find((s) => s.id === shotId);
+    if (!shot) return;
+    setIsBusy(true);
+    try {
+      const res = await generateSfxWithAI(shot, providers);
+      updateShot(shotId, (prev) => ({
+        ...prev,
+        sfx: {
+          ...prev.sfx,
+          audioUrl: res.audioUrl ?? prev.sfx.audioUrl,
+          status: 'ready',
+        },
+      }));
+      studioAudio.playSfxPreset(
+        shot.sfx.preset,
+        Math.min(3.5, shot.duration),
+        shot.sfx.volume * masterVolume,
+        res.audioUrl
+      );
+      notify(`SFX ready via ${res.providerUsed}`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'SFX generation error');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleUploadMedia = (shotId: string, file: File) => {
+    const isVideo = file.type.startsWith('video/');
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = typeof reader.result === 'string' ? reader.result : '';
+      if (!url) return;
+      const revId = `rev-up-${Date.now()}`;
+      updateShot(shotId, (prev) => ({
+        ...prev,
+        mediaType: isVideo ? 'video' : 'image',
+        mediaUrl: url,
+        activeRevisionId: revId,
+        revisions: [
+          ...prev.revisions,
+          {
+            id: revId,
+            version: prev.revisions.length + 1,
+            mediaType: isVideo ? 'video' : 'image',
+            mediaUrl: url,
+            promptUsed: 'Manual director media upload',
+            providerUsed: file.name,
+            seed: prev.seed,
+            note: `Uploaded ${file.name}`,
+            createdAt: new Date().toISOString(),
+          },
+        ],
+      }));
+      notify(`Attached "${file.name}" to shot.`);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleApplyScriptBreakdown = (scriptText: string) => {
+    const parsed = parseScreenplayToProject(scriptText, project.bible);
+    if (parsed.shots.length === 0) {
+      notify('Could not detect any scenes or shots in script.');
+      return;
+    }
+    commitProject((prev) => ({
+      ...prev,
+      title: parsed.detectedTitle || prev.title,
+      scriptText,
+      bible: parsed.bible,
+      shots: parsed.shots,
+    }));
+    setSelectedShotId(parsed.shots[0].id);
+    setCurrentTime(0);
+    setActiveTab('studio');
+    setCanvasMode('graph');
+    notify(
+      `Built ${parsed.shots.length} continuity-locked shots and ${parsed.bible.characters.length} character(s) onto the Node Canvas.`
+    );
+  };
+
+  const handleImportProjectFile = async (file: File) => {
+    try {
+      const parsed = JSON.parse(await file.text()) as FilmProject;
+      if (!parsed.shots || !parsed.bible) throw new Error('Invalid .shotroom.json file');
+      commitProject(() => ({ ...parsed, graphComments: parsed.graphComments || [] }));
+      setSelectedShotId(parsed.shots[0].id);
+      setCurrentTime(0);
+      notify(`Loaded project "${parsed.title}".`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to import project JSON');
+    }
+  };
+
+  const activeProviderBadge =
+    providers.image.provider === 'demo' && providers.video.provider === 'demo'
+      ? 'Local Studio Engine'
+      : `${providers.image.provider} + ${providers.video.provider}`;
+
+  return (
+    <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#0B0C0E] text-[#F0F2F5]">
+      <TopBar
+        title={project.title}
+        onTitleChange={(title) => commitProject((p) => ({ ...p, title }), false)}
+        activeTab={activeTab}
+        onTabChange={(tab) => {
+          setIsPlaying(false);
+          setActiveTab(tab);
+        }}
+        locale={locale}
+        onLocaleToggle={() => setLocale((l) => (l === 'en' ? 'id' : 'en'))}
+        canUndo={history.past.length > 0}
+        canRedo={history.future.length > 0}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        onNewProject={() => {
+          setIsPlaying(false);
+          const blank = createBlankProject();
+          commitProject(() => blank);
+          setSelectedShotId(blank.shots[0].id);
+          setCurrentTime(0);
+          notify('Created new blank film project.');
+        }}
+        onLoadDemo={() => {
+          setIsPlaying(false);
+          const demo = createDemoProject();
+          commitProject(() => demo);
+          setSelectedShotId(demo.shots[0].id);
+          setCurrentTime(0);
+          setActiveTab('studio');
+          setCanvasMode('graph');
+          notify('Loaded "RAIN AT STATION NINE" demo film.');
+        }}
+        onImportProjectFile={(f) => void handleImportProjectFile(f)}
+        onOpenExport={() => setExportOpen(true)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+        activeProviderBadge={activeProviderBadge}
+      />
+
+      {/* WORKSPACE BODY */}
+      {activeTab === 'studio' && (
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          <div className="flex-1 min-h-0 flex overflow-hidden">
+            <ShotSidebar
+              shots={project.shots}
+              selectedShotId={selectedShot.id}
+              bible={project.bible}
+              collapsed={sidebarCollapsed}
+              onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+              onSelectShot={(id) => seekToShot(id)}
+              onDoubleClickShot={(id) => {
+                seekToShot(id);
+                setCanvasMode('frame');
+              }}
+              onAddShot={handleAddShot}
+              onMoveShotOrder={handleMoveShotOrder}
+              locale={locale}
+            />
+
+            <CanvasStage
+              shots={project.shots}
+              selectedShot={selectedShot}
+              bible={project.bible}
+              graphComments={project.graphComments}
+              canvasMode={canvasMode}
+              onCanvasModeChange={setCanvasMode}
+              onSelectShot={(id) => seekToShot(id)}
+              onSelectRevision={(shotId, revId) => {
+                updateShot(shotId, (prev) => {
+                  const found = prev.revisions.find((r) => r.id === revId);
+                  if (!found) return prev;
+                  return {
+                    ...prev,
+                    activeRevisionId: found.id,
+                    mediaType: found.mediaType,
+                    mediaUrl: found.mediaUrl,
+                  };
+                });
+              }}
+              onMoveShotNode={(shotId, pos: CanvasPoint) =>
+                updateShot(shotId, (prev) => ({ ...prev, canvasPos: pos }), false)
+              }
+              onMoveBibleNode={(kind, id, pos) =>
+                commitProject(
+                  (prev) => ({
+                    ...prev,
+                    bible: {
+                      ...prev.bible,
+                      characters:
+                        kind === 'character'
+                          ? prev.bible.characters.map((c) =>
+                              c.id === id ? { ...c, canvasPos: pos } : c
+                            )
+                          : prev.bible.characters,
+                      props:
+                        kind === 'prop'
+                          ? prev.bible.props.map((p) =>
+                              p.id === id ? { ...p, canvasPos: pos } : p
+                            )
+                          : prev.bible.props,
+                      locations:
+                        kind === 'location'
+                          ? prev.bible.locations.map((l) =>
+                              l.id === id ? { ...l, canvasPos: pos } : l
+                            )
+                          : prev.bible.locations,
+                    },
+                  }),
+                  false
+                )
+              }
+              onLinkEntityToShot={(kind, entityId, shotId) => {
+                updateShot(shotId, (prev) => {
+                  if (kind === 'character') {
+                    const exists = prev.characterIds.includes(entityId);
+                    return {
+                      ...prev,
+                      characterIds: exists
+                        ? prev.characterIds
+                        : [...prev.characterIds, entityId],
+                    };
+                  }
+                  if (kind === 'prop') {
+                    const exists = prev.propIds.includes(entityId);
+                    return {
+                      ...prev,
+                      propIds: exists ? prev.propIds : [...prev.propIds, entityId],
+                    };
+                  }
+                  return { ...prev, locationId: entityId };
+                });
+                notify('Wired Continuity Bible lock onto shot node.');
+              }}
+              onTidyGraphLayout={handleTidyGraphLayout}
+              onAddShot={handleAddShot}
+              onSubmitRegionRevision={handleSubmitRegionRevision}
+              onSubmitGraphBoxRevision={handleSubmitGraphBoxRevision}
+              onDeleteAnnotation={(shotId, annId) =>
+                updateShot(shotId, (prev) => ({
+                  ...prev,
+                  annotations: prev.annotations.filter((a) => a.id !== annId),
+                }))
+              }
+              onResolveAnnotation={(shotId, annId) =>
+                updateShot(shotId, (prev) => ({
+                  ...prev,
+                  annotations: prev.annotations.map((a) =>
+                    a.id === annId
+                      ? { ...a, status: a.status === 'resolved' ? 'open' : 'resolved' }
+                      : a
+                  ),
+                }))
+              }
+              onRerunAnnotation={handleRerunAnnotation}
+              onDeleteGraphComment={(commentId) =>
+                commitProject((prev) => ({
+                  ...prev,
+                  graphComments: prev.graphComments.filter((c) => c.id !== commentId),
+                }))
+              }
+              onQuickGenerateImage={handleGenerateImage}
+              onQuickGenerateVideo={(sid) => handleGenerateVideo(sid, 'img2vid')}
+              isPlaying={isPlaying}
+              shotProgress={playheadShotInfo.progress}
+              subtitlesEnabled={subtitlesEnabled}
+              onPauseForFix={() => {
+                setIsPlaying(false);
+                setCanvasMode('frame');
+                notify(
+                  locale === 'id'
+                    ? 'Dijeda pada frame aktif. Tarik kotak di area bermasalah lalu klik kanan untuk komentar AI.'
+                    : 'Paused on active frame. Drag a box over any detail and right-click to instruct AI.'
+                );
+              }}
+              isBusy={isBusy}
+              locale={locale}
+            />
+
+            <ShotInspector
+              shot={selectedShot}
+              bible={project.bible}
+              collapsed={inspectorCollapsed}
+              onToggleCollapse={() => setInspectorCollapsed((c) => !c)}
+              onUpdateShot={(sid, fn) => updateShot(sid, fn)}
+              onGenerateImage={handleGenerateImage}
+              onGenerateVideo={handleGenerateVideo}
+              onGenerateVoice={handleGenerateVoice}
+              onGenerateSfx={handleGenerateSfx}
+              onUploadMedia={handleUploadMedia}
+              onSelectRevision={(shotId, revId) => {
+                updateShot(shotId, (prev) => {
+                  const found = prev.revisions.find((r) => r.id === revId);
+                  if (!found) return prev;
+                  return {
+                    ...prev,
+                    activeRevisionId: found.id,
+                    mediaType: found.mediaType,
+                    mediaUrl: found.mediaUrl,
+                  };
+                });
+              }}
+              onRerunAnnotation={handleRerunAnnotation}
+              onResolveAnnotation={(shotId, annId) =>
+                updateShot(shotId, (prev) => ({
+                  ...prev,
+                  annotations: prev.annotations.map((a) =>
+                    a.id === annId ? { ...a, status: 'resolved' } : a
+                  ),
+                }))
+              }
+              onDeleteAnnotation={(shotId, annId) =>
+                updateShot(shotId, (prev) => ({
+                  ...prev,
+                  annotations: prev.annotations.filter((a) => a.id !== annId),
+                }))
+              }
+              onOpenFrameEditor={() => setCanvasMode('frame')}
+              isBusy={isBusy}
+              locale={locale}
+            />
+          </div>
+
+          <TimelineDock
+            shots={project.shots}
+            selectedShotId={selectedShot.id}
+            onSelectShot={(id) => seekToShot(id)}
+            currentTime={currentTime}
+            totalDuration={totalDuration}
+            fps={project.bible.look.fps}
+            isPlaying={isPlaying}
+            loop={loop}
+            onTogglePlay={() => setIsPlaying((p) => !p)}
+            onSeek={(sec) => setCurrentTime(sec)}
+            onToggleLoop={() => setLoop((v) => !v)}
+            onPrevShot={() => {
+              const idx = project.shots.findIndex((s) => s.id === selectedShot.id);
+              if (idx > 0) seekToShot(project.shots[idx - 1].id);
+            }}
+            onNextShot={() => {
+              const idx = project.shots.findIndex((s) => s.id === selectedShot.id);
+              if (idx >= 0 && idx < project.shots.length - 1) {
+                seekToShot(project.shots[idx + 1].id);
+              }
+            }}
+            onJumpStart={() => {
+              setCurrentTime(0);
+              if (project.shots[0]) setSelectedShotId(project.shots[0].id);
+            }}
+            voiceEnabled={voiceEnabled}
+            sfxEnabled={sfxEnabled}
+            subtitlesEnabled={subtitlesEnabled}
+            masterVolume={masterVolume}
+            onToggleVoice={() => setVoiceEnabled((v) => !v)}
+            onToggleSfx={() => setSfxEnabled((v) => !v)}
+            onToggleSubtitles={() => setSubtitlesEnabled((v) => !v)}
+            onMasterVolumeChange={setMasterVolume}
+            onResizeShotDuration={(sid, duration) =>
+              updateShot(sid, (prev) => ({ ...prev, duration }), false)
+            }
+            onCycleTransition={(sid, transition: TransitionType) =>
+              updateShot(sid, (prev) => ({ ...prev, transition }))
+            }
+            onAddShot={handleAddShot}
+            onDuplicateShot={handleDuplicateShot}
+            onDeleteShot={handleDeleteShot}
+            onPauseAndFix={() => {
+              setIsPlaying(false);
+              setCanvasMode('frame');
+            }}
+            locale={locale}
+          />
+        </div>
+      )}
+
+      {activeTab === 'script' && (
+        <ScriptWorkspace
+          scriptText={project.scriptText}
+          genre={project.genre}
+          logline={project.logline}
+          providers={providers}
+          locale={locale}
+          onScriptChange={(text) => commitProject((p) => ({ ...p, scriptText: text }), false)}
+          onMetaChange={(patch) => commitProject((p) => ({ ...p, ...patch }), false)}
+          onApplyBreakdown={handleApplyScriptBreakdown}
+          onNotify={notify}
+        />
+      )}
+
+      {activeTab === 'bible' && (
+        <ContinuityBible
+          bible={project.bible}
+          onChange={(bible) => commitProject((p) => ({ ...p, bible }))}
+          locale={locale}
+        />
+      )}
+
+      {activeTab === 'providers' && (
+        <ProvidersWorkspace config={providers} onChange={setProviders} locale={locale} />
+      )}
+
+      {/* Modals & Status Toast */}
+      <ExportModal
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        project={project}
+        locale={locale}
+        onNotify={notify}
+      />
+      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+
+      {toast && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-2 rounded-md bg-[#181C24] border border-[#E5A93B]/60 text-[12px] text-[#F2F4F8] shadow-2xl z-50 pointer-events-none">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}

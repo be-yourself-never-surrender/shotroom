@@ -38,6 +38,7 @@ import { ShotInspector } from './components/ShotInspector';
 import { TimelineDock } from './components/TimelineDock';
 import { ScriptWorkspace } from './components/ScriptWorkspace';
 import { CastingWorkspace } from './components/CastingWorkspace';
+import { UGCStudioWorkspace } from './components/UGCStudioWorkspace';
 import { ContinuityBible } from './components/ContinuityBible';
 import { ProvidersWorkspace } from './components/ProvidersWorkspace';
 import { ExportModal, ShortcutsModal } from './components/ExportModal';
@@ -1239,6 +1240,33 @@ export default function App() {
             handleAnalyzeCharactersAndCast(project.scriptText, project.targetDurationSeconds)
           }
           onProceedToVideoProduction={handleProceedCastToProduction}
+          onNotify={notify}
+        />
+      )}
+
+      {activeTab === 'ugc' && (
+        <UGCStudioWorkspace
+          providers={providers}
+          locale={locale}
+          onLaunchUgcProduction={(pkg) => {
+            commitProject((prev) => ({
+              ...prev,
+              title: pkg.title,
+              genre: pkg.genre,
+              logline: pkg.logline,
+              scriptText: pkg.scriptText,
+              bible: pkg.bible,
+              shots: pkg.shots,
+              graphComments: [],
+            }));
+            setSelectedShotId(pkg.shots[0].id);
+            setCurrentTime(0);
+            setActiveTab('studio');
+            setCanvasMode('graph');
+            notify(
+              `Launched 9:16 UGC Affiliate campaign "${pkg.title}" with locked product photo & creator on Node Canvas!`
+            );
+          }}
           onNotify={notify}
         />
       )}

@@ -9,18 +9,20 @@ import type {
   RegionAnnotation,
   Shot,
   TransitionType,
+  VisualArtStyle,
   WorkspaceTab,
 } from './types/studio';
 import { createBlankProject, createDemoProject } from './lib/demoProject';
 import {
   applyRegionRevisionWithAI,
+  extractCharactersFromScriptWithAI,
   generateImageWithAI,
   generateSfxWithAI,
   generateVideoWithAI,
   generateVoiceWithAI,
 } from './lib/aiProviders';
 import { compileShotPrompt } from './lib/continuityEngine';
-import { renderCinematicFrame } from './lib/demoRenderer';
+import { ART_STYLE_META, renderCinematicFrame } from './lib/demoRenderer';
 import { studioAudio } from './lib/foleyAudio';
 import { parseScreenplayToProject } from './lib/scriptParser';
 import {
@@ -35,6 +37,7 @@ import { CanvasStage } from './components/CanvasStage';
 import { ShotInspector } from './components/ShotInspector';
 import { TimelineDock } from './components/TimelineDock';
 import { ScriptWorkspace } from './components/ScriptWorkspace';
+import { CastingWorkspace } from './components/CastingWorkspace';
 import { ContinuityBible } from './components/ContinuityBible';
 import { ProvidersWorkspace } from './components/ProvidersWorkspace';
 import { ExportModal, ShortcutsModal } from './components/ExportModal';
@@ -808,8 +811,12 @@ export default function App() {
     reader.readAsDataURL(file);
   };
 
-  const handleApplyScriptBreakdown = (scriptText: string) => {
-    const parsed = parseScreenplayToProject(scriptText, project.bible);
+  const handleApplyScriptBreakdown = (scriptText: string, targetDurationSec?: number) => {
+    const parsed = parseScreenplayToProject(
+      scriptText,
+      project.bible,
+      targetDurationSec ?? project.targetDurationSeconds
+    );
     if (parsed.shots.length === 0) {
       notify('Could not detect any scenes or shots in script.');
       return;
@@ -817,6 +824,7 @@ export default function App() {
     commitProject((prev) => ({
       ...prev,
       title: parsed.detectedTitle || prev.title,
+      targetDurationSeconds: targetDurationSec ?? prev.targetDurationSeconds,
       scriptText,
       bible: parsed.bible,
       shots: parsed.shots,
@@ -826,7 +834,88 @@ export default function App() {
     setActiveTab('studio');
     setCanvasMode('graph');
     notify(
-      `Built ${parsed.shots.length} continuity-locked shots and ${parsed.bible.characters.length} character(s) onto the Node Canvas.`
+      `Built ${parsed.shots.length} shots wired to ${parsed.bible.characters.length} approved character(s) onto the Node Canvas.`
+    );
+  };
+
+  const handleAnalyzeCharactersAndCast = async (
+    scriptText: string,
+    targetDurationSec?: number
+  ) => {
+    setIsBusy(true);
+    try {
+      const style = project.bible.look.artStyle || 'realistic';
+      const extracted = await extractCharactersFromScriptWithAI(
+        scriptText,
+        project.bible.characters,
+        style,
+        providers
+      );
+      commitProject((prev) => ({
+        ...prev,
+        scriptText,
+        targetDurationSeconds: targetDurationSec ?? prev.targetDurationSeconds,
+        bible: {
+          ...prev.bible,
+          characters: extracted.characters,
+        },
+      }));
+      setActiveTab('casting');
+      notify(
+        `Detected ${extracted.characters.length} character(s) via ${extracted.providerUsed}. Review or revise their portraits, then lock cast to build video shots.`
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Character extraction failed');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleProceedCastToProduction = (
+    artStyle: VisualArtStyle,
+    customStyleText: string
+  ) => {
+    const stylePrefix =
+      artStyle === 'custom' && customStyleText.trim()
+        ? customStyleText.trim()
+        : ART_STYLE_META[artStyle].promptPrefix;
+
+    const updatedBible = {
+      ...project.bible,
+      characters: project.bible.characters.map((c) => ({ ...c, castingApproved: true })),
+      look: {
+        ...project.bible.look,
+        artStyle,
+        customArtStyle: customStyleText,
+        stylePrefix,
+      },
+    };
+
+    const parsed = parseScreenplayToProject(
+      project.scriptText,
+      updatedBible,
+      project.targetDurationSeconds
+    );
+
+    if (parsed.shots.length === 0) {
+      commitProject((prev) => ({ ...prev, bible: updatedBible }));
+      setActiveTab('studio');
+      notify('Locked approved cast into Continuity Bible.');
+      return;
+    }
+
+    commitProject((prev) => ({
+      ...prev,
+      title: parsed.detectedTitle || prev.title,
+      bible: parsed.bible,
+      shots: parsed.shots,
+    }));
+    setSelectedShotId(parsed.shots[0].id);
+    setCurrentTime(0);
+    setActiveTab('studio');
+    setCanvasMode('graph');
+    notify(
+      `Locked ${parsed.bible.characters.length} character(s) in ${ART_STYLE_META[artStyle].badge} style and built ${parsed.shots.length} production shots from your script.`
     );
   };
 
@@ -1128,11 +1217,28 @@ export default function App() {
           scriptText={project.scriptText}
           genre={project.genre}
           logline={project.logline}
+          targetDurationSeconds={project.targetDurationSeconds || 30}
           providers={providers}
           locale={locale}
           onScriptChange={(text) => commitProject((p) => ({ ...p, scriptText: text }), false)}
           onMetaChange={(patch) => commitProject((p) => ({ ...p, ...patch }), false)}
+          onAnalyzeCharactersAndCast={handleAnalyzeCharactersAndCast}
           onApplyBreakdown={handleApplyScriptBreakdown}
+          onNotify={notify}
+        />
+      )}
+
+      {activeTab === 'casting' && (
+        <CastingWorkspace
+          scriptText={project.scriptText}
+          bible={project.bible}
+          providers={providers}
+          locale={locale}
+          onUpdateBible={(bible) => commitProject((p) => ({ ...p, bible }))}
+          onRescanScriptCharacters={() =>
+            handleAnalyzeCharactersAndCast(project.scriptText, project.targetDurationSeconds)
+          }
+          onProceedToVideoProduction={handleProceedCastToProduction}
           onNotify={notify}
         />
       )}

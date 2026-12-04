@@ -4,6 +4,7 @@ export const DICTIONARY: Record<Locale, Record<string, string>> = {
   en: {
     studio: 'Studio',
     script: 'Script',
+    casting: 'Casting',
     bible: 'Continuity Bible',
     providers: 'AI Providers',
     exportFilm: 'Export',
@@ -69,6 +70,7 @@ export const DICTIONARY: Record<Locale, Record<string, string>> = {
   id: {
     studio: 'Studio',
     script: 'Naskah',
+    casting: 'Casting Karakter',
     bible: 'Continuity Bible',
     providers: 'Koneksi AI',
     exportFilm: 'Ekspor',

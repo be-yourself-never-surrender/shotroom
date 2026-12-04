@@ -17,6 +17,8 @@ export function createDemoProject(): FilmProject {
     colorTokens: ['#B86B2B', '#1D3340', '#D4A688'],
     lockedSeed: 482910,
     referenceImageUrl: '',
+    castingApproved: true,
+    scriptAppearances: 5,
     canvasPos: { x: 40, y: 36 },
     voiceProfile: {
       providerVoiceId: 'EXAVITQu4vr4xnSDxMaL',
@@ -38,6 +40,8 @@ export function createDemoProject(): FilmProject {
     colorTokens: ['#2D3846', '#7A2E2E', '#C9B199'],
     lockedSeed: 619402,
     referenceImageUrl: '',
+    castingApproved: true,
+    scriptAppearances: 2,
     canvasPos: { x: 278, y: 36 },
     voiceProfile: {
       providerVoiceId: 'TxGEqnHWrfWFTfGW9XjX',
@@ -79,6 +83,7 @@ export function createDemoProject(): FilmProject {
     look: {
       aspectRatio: '16:9',
       fps: 24,
+      artStyle: 'neo-noir',
       cameraSpec: 'ARRI Alexa Mini LF',
       lensSpec: 'Cooke Anamorphic/i 40mm T2.3',
       lightingStyle: 'Neo-noir chiaroscuro, warm tungsten practicals vs deep teal nocturnal shadows',
@@ -499,6 +504,7 @@ Then I will be the first one to remember.`;
     title: 'RAIN AT STATION NINE',
     logline: 'At 11:58 PM on a decommissioned transit platform, an archivist races to break a twenty-year time loop before the midnight express departs.',
     genre: 'Neo-Noir Sci-Fi',
+    targetDurationSeconds: 30,
     scriptText,
     bible,
     shots,
@@ -528,6 +534,7 @@ export function createBlankProject(): FilmProject {
     look: {
       aspectRatio: '16:9',
       fps: 24,
+      artStyle: 'neo-noir',
       cameraSpec: 'ARRI Alexa Mini LF',
       lensSpec: '35mm Prime T2.0',
       lightingStyle: 'Naturalistic cinematic lighting, motivated practicals',

@@ -3,6 +3,7 @@ import type {
   ContinuityBibleData,
   NormalizedBox,
   Shot,
+  VisualArtStyle,
 } from '../types/studio';
 
 function seededRand(seed: number): () => number {
@@ -605,6 +606,244 @@ export function renderEntityBoard(
   });
 
   return canvas.toDataURL('image/jpeg', 0.88);
+}
+
+export const ART_STYLE_META: Record<
+  VisualArtStyle,
+  { label: string; promptPrefix: string; badge: string }
+> = {
+  realistic: {
+    label: 'Photorealistic Live-Action (35mm)',
+    promptPrefix: '35mm live-action film portrait, photorealistic skin pores and fabric weave, ARRI Alexa Mini LF optics, cinematic studio key lighting',
+    badge: 'REALISTIC 35MM',
+  },
+  anime: {
+    label: 'Anime Film (Makoto Shinkai / Cel)',
+    promptPrefix: 'high-budget theatrical anime feature film character sheet, crisp cel-shaded linework, expressive anime eyes, luminous rim highlights, Makoto Shinkai atmosphere',
+    badge: 'ANIME FILM',
+  },
+  'stylized-3d': {
+    label: '3D Stylized Feature CGI',
+    promptPrefix: 'feature-film 3D animated character turnaround, Pixar / Arcane inspired subsurface scattering, sculpted stylized facial proportions, studio rim light',
+    badge: '3D CGI',
+  },
+  'neo-noir': {
+    label: 'Neo-Noir Chiaroscuro',
+    promptPrefix: 'moody neo-noir live-action cinematography, high-contrast tungsten and teal shadows, wet reflections, anamorphic depth of field',
+    badge: 'NEO-NOIR',
+  },
+  painterly: {
+    label: 'Painterly / Ghibli Watercolor',
+    promptPrefix: 'hand-painted gouache and watercolor concept art portrait, soft warm brushstroke texture, Studio Ghibli inspired character silhouette',
+    badge: 'PAINTERLY',
+  },
+  comic: {
+    label: 'Graphic Novel / Ink Noir',
+    promptPrefix: 'graphic novel ink illustration character portrait, bold India ink crosshatching, selective spot amber lighting, textured paper grain',
+    badge: 'COMIC INK',
+  },
+  custom: {
+    label: 'Custom Director Style',
+    promptPrefix: 'custom stylized cinematic character portrait',
+    badge: 'CUSTOM',
+  },
+};
+
+/**
+ * Renders a style-distinct character casting portrait in Built-in Local Mode
+ * (Realistic, Anime, 3D CGI, Neo-Noir, Painterly, Comic, or Custom) and reacts
+ * to character revision directions (coat color, hair, lighting, mood).
+ */
+export function renderStyledCharacterPortrait(
+  character: BibleCharacter,
+  artStyle: VisualArtStyle,
+  revisionNote = '',
+  variantOffset = 0
+): string {
+  const w = 640;
+  const h = 420;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+
+  const seed = character.lockedSeed + variantOffset * 131 + revisionNote.length * 17;
+  const rand = seededRand(seed);
+  const note = `${character.visualDna} ${character.wardrobe} ${revisionNote}`.toLowerCase();
+
+  // Derive responsive palette overrides if user asks for color changes
+  let coatColor = character.colorTokens[0] || '#B86B2B';
+  let accentColor = character.colorTokens[1] || '#1D3340';
+  if (/black|hitam|leather|kulit/.test(revisionNote.toLowerCase())) coatColor = '#1E2229';
+  else if (/red|merah|crimson/.test(revisionNote.toLowerCase())) coatColor = '#9B2D30';
+  else if (/blue|biru|navy/.test(revisionNote.toLowerCase())) coatColor = '#224163';
+  else if (/white|putih|cream/.test(revisionNote.toLowerCase())) coatColor = '#CFCBC2';
+  else if (/green|hijau|olive/.test(revisionNote.toLowerCase())) coatColor = '#2E4F3E';
+  else if (/gold|amber|ochre|kuning/.test(revisionNote.toLowerCase())) coatColor = '#C47B2B';
+
+  let hairColor = '#151820';
+  if (/blonde|pirang|gold hair/.test(note)) hairColor = '#C8A565';
+  else if (/silver|white hair|putih|uban/.test(note)) hairColor = '#B9C0CC';
+  else if (/red hair|ginger|auburn/.test(note)) hairColor = '#7F3223';
+  else if (/brown hair|coklat/.test(note)) hairColor = '#463022';
+
+  // Style-specific backdrop
+  if (artStyle === 'anime') {
+    const sky = ctx.createLinearGradient(0, 0, w, h);
+    sky.addColorStop(0, '#1B2D52');
+    sky.addColorStop(0.55, '#3E4878');
+    sky.addColorStop(1, '#1A1C30');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+    drawBokehLights(ctx, w, h, rand, ['rgba(255,192,216,0.55)', 'rgba(126,216,255,0.55)', 'rgba(255,224,142,0.5)'], 20);
+  } else if (artStyle === 'painterly') {
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#27383E');
+    bg.addColorStop(0.5, '#4A5B56');
+    bg.addColorStop(1, '#1E2528');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+    drawBokehLights(ctx, w, h, rand, ['rgba(244,210,145,0.45)', 'rgba(154,204,180,0.4)'], 16);
+  } else if (artStyle === 'comic') {
+    ctx.fillStyle = '#141518';
+    ctx.fillRect(0, 0, w, h);
+    // Halftone / diagonal ink hatch
+    ctx.strokeStyle = 'rgba(229, 169, 59, 0.14)';
+    ctx.lineWidth = 2;
+    for (let i = -h; i < w + h; i += 16) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i - h * 0.6, h);
+      ctx.stroke();
+    }
+  } else if (artStyle === 'stylized-3d') {
+    const bg = ctx.createRadialGradient(w * 0.5, h * 0.42, 30, w * 0.5, h * 0.5, w * 0.65);
+    bg.addColorStop(0, '#2B3A52');
+    bg.addColorStop(0.65, '#151B27');
+    bg.addColorStop(1, '#0B0E14');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+  } else {
+    // Realistic / Neo-Noir studio backdrop
+    const bg = ctx.createRadialGradient(w * 0.46, h * 0.36, 20, w * 0.5, h * 0.5, w * 0.62);
+    bg.addColorStop(0, '#232B36');
+    bg.addColorStop(0.6, '#13171E');
+    bg.addColorStop(1, '#090B0E');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+    drawBokehLights(ctx, w, h, rand, ['rgba(229,169,59,0.38)', 'rgba(78,196,219,0.32)'], 12);
+  }
+
+  // Hero Portrait (left-center) + 3/4 Turnaround inset (right)
+  const rimCol = /cool|dingin|blue|biru|cyan/.test(revisionNote.toLowerCase())
+    ? 'rgba(92, 214, 240, 0.58)'
+    : 'rgba(244, 188, 92, 0.56)';
+
+  // Main close-up portrait
+  ctx.save();
+  if (artStyle === 'comic') ctx.filter = 'contrast(1.28)';
+  if (artStyle === 'anime') ctx.filter = 'saturate(1.22) contrast(1.08)';
+  drawCharacterSilhouette(ctx, 220, 322, 1.62, coatColor, accentColor, rimCol, 'right');
+
+  // Override hair silhouette & style eyes/details for clear visual differentiation
+  ctx.save();
+  ctx.translate(220, 322);
+  ctx.scale(1.62, 1.62);
+
+  // Hair tint & optional long hair
+  const isLongHair = /long hair|panjang|flowing/.test(note);
+  ctx.fillStyle = hairColor;
+  ctx.beginPath();
+  ctx.arc(0, -88, 30.5, Math.PI * 0.9, Math.PI * 2.1);
+  if (isLongHair) {
+    ctx.lineTo(35, -18);
+    ctx.quadraticCurveTo(22, -32, 19, -86);
+    ctx.quadraticCurveTo(0, -104, -21, -84);
+    ctx.lineTo(-34, -18);
+  } else {
+    ctx.lineTo(31, -56);
+    ctx.quadraticCurveTo(22, -62, 19, -86);
+    ctx.quadraticCurveTo(0, -104, -21, -84);
+    ctx.lineTo(-27, -54);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  // Style-specific facial detail (Anime luminous eyes, Comic ink contour, Realistic brow)
+  if (artStyle === 'anime') {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.ellipse(-9, -82, 5.2, 3.8, 0, 0, Math.PI * 2);
+    ctx.ellipse(9, -82, 5.2, 3.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#2A5588';
+    ctx.beginPath();
+    ctx.arc(-8.5, -82, 2.8, 0, Math.PI * 2);
+    ctx.arc(9.5, -82, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(-10, -84, 1.5, 1.5);
+    ctx.fillRect(8, -84, 1.5, 1.5);
+  } else if (artStyle === 'comic') {
+    ctx.strokeStyle = '#07080A';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(0, -82, 27, 34, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#0B0C0E';
+    ctx.fillRect(-14, -85, 9, 3);
+    ctx.fillRect(5, -85, 9, 3);
+  } else {
+    // Subtle realistic eyes & brow shadow
+    ctx.fillStyle = 'rgba(20, 18, 22, 0.72)';
+    ctx.fillRect(-13, -84, 8, 2.2);
+    ctx.fillRect(5, -84, 8, 2.2);
+    ctx.fillStyle = 'rgba(130, 82, 62, 0.55)';
+    ctx.fillRect(-5, -67, 10, 1.8);
+  }
+
+  // Optional glasses if mentioned in revision or DNA
+  if (/glasses|kacamata|spectacles/.test(note)) {
+    ctx.strokeStyle = '#E5C47A';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(-16, -86, 13, 8);
+    ctx.strokeRect(3, -86, 13, 8);
+    ctx.beginPath();
+    ctx.moveTo(-3, -82);
+    ctx.lineTo(3, -82);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Secondary right-side full-body / profile turnaround reference
+  drawCharacterSilhouette(ctx, 488, 266, 0.92, coatColor, accentColor, rimCol, 'left');
+  ctx.restore();
+
+  // Studio casting slate overlay
+  ctx.fillStyle = 'rgba(10, 12, 16, 0.84)';
+  ctx.fillRect(0, 0, w, 36);
+  ctx.fillStyle = '#E5A93B';
+  ctx.font = '600 12px "JetBrains Mono", monospace';
+  ctx.fillText(`CASTING // ${character.name.toUpperCase()} (${character.handle})`, 14, 22);
+  ctx.fillStyle = '#7DE6F8';
+  ctx.fillText(ART_STYLE_META[artStyle].badge, w - 128, 22);
+
+  // Bottom bar with swatches & seed
+  ctx.fillStyle = 'rgba(10, 12, 16, 0.82)';
+  ctx.fillRect(0, h - 30, w, 30);
+  [coatColor, accentColor, hairColor].forEach((c, i) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(14 + i * 28, h - 21, 20, 12);
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.strokeRect(14 + i * 28, h - 21, 20, 12);
+  });
+  ctx.fillStyle = '#9BA3B0';
+  ctx.font = '500 11px "JetBrains Mono", monospace';
+  ctx.fillText(`LOCKED SEED #${character.lockedSeed}`, w - 165, h - 11);
+
+  drawFilmGrain(ctx, w, h, rand);
+  return canvas.toDataURL('image/jpeg', 0.92);
 }
 
 /**

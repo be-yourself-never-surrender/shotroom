@@ -1,12 +1,19 @@
 import type {
   AIProvidersConfig,
+  BibleCharacter,
   CompiledPromptResult,
   ContinuityBibleData,
   RegionAnnotation,
   Shot,
+  VisualArtStyle,
 } from '../types/studio';
 import { compileShotPrompt, generateMaskDataUrl } from './continuityEngine';
-import { applyLocalizedRegionRevision, renderCinematicFrame } from './demoRenderer';
+import {
+  applyLocalizedRegionRevision,
+  ART_STYLE_META,
+  renderCinematicFrame,
+  renderStyledCharacterPortrait,
+} from './demoRenderer';
 
 export const DEFAULT_PROVIDERS_CONFIG: AIProvidersConfig = {
   script: {
@@ -68,6 +75,15 @@ export const PROVIDER_CATALOG = {
       note: 'Instant offline screenplay generator and Fountain parser.',
     },
     {
+      id: 'custom',
+      label: 'Custom API / 9router (OpenAI-Compatible)',
+      defaultModel: 'gpt-4.1',
+      models: ['gpt-4.1', 'claude-sonnet-4', 'gemini-2.5-pro', 'deepseek-r1'],
+      needsKey: true,
+      defaultBaseUrl: 'https://api.9router.com/v1',
+      note: 'Use 9router, OneAPI, LiteLLM, vLLM, or any custom OpenAI-compatible gateway with your own API key.',
+    },
+    {
       id: 'gemini',
       label: 'Google Gemini',
       defaultModel: 'gemini-2.5-pro',
@@ -81,7 +97,7 @@ export const PROVIDER_CATALOG = {
       defaultModel: 'gpt-4.1',
       models: ['gpt-4.1', 'gpt-4o', 'gpt-4o-mini'],
       needsKey: true,
-      note: 'Structured Fountain scripts and shot breakdown.',
+      note: 'Structured Fountain scripts and long-form scene breakdown.',
     },
     {
       id: 'anthropic',
@@ -105,17 +121,8 @@ export const PROVIDER_CATALOG = {
       defaultModel: 'llama3.1:8b',
       models: ['llama3.1:8b', 'qwen2.5:14b', 'mistral-nemo'],
       needsKey: false,
-      defaultBaseUrl: 'http://localhost:11434',
+      defaultBaseUrl: 'http://localhost:11434/v1',
       note: '100% local private script writing via Ollama.',
-    },
-    {
-      id: 'custom',
-      label: 'Custom OpenAI-Compatible Endpoint',
-      defaultModel: 'custom-model',
-      models: ['custom-model'],
-      needsKey: false,
-      defaultBaseUrl: 'http://localhost:8000/v1',
-      note: 'Connect vLLM, LM Studio, or any OpenAI-compatible server.',
     },
   ] as ProviderOptionMeta[],
   image: [
@@ -125,7 +132,16 @@ export const PROVIDER_CATALOG = {
       defaultModel: 'shotroom-render-v1',
       models: ['shotroom-render-v1'],
       needsKey: false,
-      note: 'Continuity-aware procedural cinema renderer + localized inpaint preview.',
+      note: 'Continuity-aware procedural renderer + character casting styles & region inpaint.',
+    },
+    {
+      id: 'custom',
+      label: 'Custom API / 9router (OpenAI Images Compatible)',
+      defaultModel: 'gpt-image-1',
+      models: ['gpt-image-1', 'flux-pro-1.1', 'flux-kontext', 'imagen-3', 'dall-e-3'],
+      needsKey: true,
+      defaultBaseUrl: 'https://api.9router.com/v1',
+      note: 'Route image generation and character portraits through 9router or any custom gateway with your Custom API Key.',
     },
     {
       id: 'openai',
@@ -133,7 +149,7 @@ export const PROVIDER_CATALOG = {
       defaultModel: 'gpt-image-1',
       models: ['gpt-image-1', 'dall-e-3'],
       needsKey: true,
-      note: 'Supports image generation and masked region inpainting.',
+      note: 'Supports image generation, character portraits, and masked edits.',
     },
     {
       id: 'gemini',
@@ -177,8 +193,8 @@ export const PROVIDER_CATALOG = {
       defaultModel: 'comfy-workflow',
       models: ['comfy-workflow'],
       needsKey: false,
-      defaultBaseUrl: 'http://127.0.0.1:8188',
-      note: 'Connect local Flux/IP-Adapter/ControlNet pipelines.',
+      defaultBaseUrl: 'http://127.0.0.1:8188/prompt',
+      note: 'Connect local Flux/IP-Adapter/ControlNet pipelines (supports optional API key header).',
     },
   ] as ProviderOptionMeta[],
   video: [
@@ -188,7 +204,16 @@ export const PROVIDER_CATALOG = {
       defaultModel: 'shotroom-motion-24fps',
       models: ['shotroom-motion-24fps'],
       needsKey: false,
-      note: 'Real-time 24fps camera motion (Push, Pan, Tilt, Handheld) & WebM clip synth.',
+      note: 'Real-time 24fps camera motion (Push, Pan, Tilt, Handheld) & WebM clip export.',
+    },
+    {
+      id: 'custom',
+      label: 'Custom API / 9router (Video Gateway)',
+      defaultModel: 'kling-v2-master',
+      models: ['kling-v2-master', 'veo-2', 'runway-gen4', 'luma-ray-2', 'wan-2.1'],
+      needsKey: true,
+      defaultBaseUrl: 'https://api.9router.com/v1/videos/generations',
+      note: 'Route img2vid and direct video requests through 9router or your own video gateway using a Custom API Key.',
     },
     {
       id: 'kling',
@@ -234,15 +259,6 @@ export const PROVIDER_CATALOG = {
       needsKey: true,
       note: 'Unified video generation API supporting multiple open & frontier models.',
     },
-    {
-      id: 'custom',
-      label: 'Custom Video Webhook',
-      defaultModel: 'custom-video',
-      models: ['custom-video'],
-      needsKey: false,
-      defaultBaseUrl: 'http://localhost:8090/generate-video',
-      note: 'Connect Wan2.1, LTX-Video, or CogVideoX self-hosted workers.',
-    },
   ] as ProviderOptionMeta[],
   voice: [
     {
@@ -254,12 +270,21 @@ export const PROVIDER_CATALOG = {
       note: 'Instant zero-latency voice auditioning using character pitch/rate lock.',
     },
     {
+      id: 'custom',
+      label: 'Custom API / 9router (OpenAI TTS Compatible)',
+      defaultModel: 'gpt-4o-mini-tts',
+      models: ['gpt-4o-mini-tts', 'tts-1-hd', 'kokoro-v1', 'eleven_multilingual_v2'],
+      needsKey: true,
+      defaultBaseUrl: 'https://api.9router.com/v1/audio/speech',
+      note: 'Use 9router or any custom TTS endpoint with your own Custom API Key.',
+    },
+    {
       id: 'elevenlabs',
       label: 'ElevenLabs (Voice Cloning & Acting)',
       defaultModel: 'eleven_multilingual_v2',
       models: ['eleven_multilingual_v2', 'eleven_turbo_v2_5'],
       needsKey: true,
-      note: 'Lock a unique Voice ID per character in the Continuity Bible.',
+      note: 'Lock a unique Voice ID per character in Casting & Continuity Bible.',
     },
     {
       id: 'openai-tts',
@@ -277,15 +302,6 @@ export const PROVIDER_CATALOG = {
       needsKey: true,
       note: 'Expressive multi-speaker audio dialogue generation.',
     },
-    {
-      id: 'custom',
-      label: 'Custom TTS Endpoint (Kokoro / XTTS)',
-      defaultModel: 'kokoro-v1',
-      models: ['kokoro-v1'],
-      needsKey: false,
-      defaultBaseUrl: 'http://localhost:8880/v1/audio/speech',
-      note: 'Open-source local neural TTS server.',
-    },
   ] as ProviderOptionMeta[],
   sfx: [
     {
@@ -295,6 +311,15 @@ export const PROVIDER_CATALOG = {
       models: ['shotroom-foley-dsp'],
       needsKey: false,
       note: 'Procedural cinema ambience, rain, rumble, footsteps, clock ticks, and chimes.',
+    },
+    {
+      id: 'custom',
+      label: 'Custom API / 9router (SFX & Audio Gateway)',
+      defaultModel: 'elevenlabs-sfx-v1',
+      models: ['elevenlabs-sfx-v1', 'stable-audio-2', 'mmaudio-v2'],
+      needsKey: true,
+      defaultBaseUrl: 'https://api.9router.com/v1/audio/sound-effects',
+      note: 'Use 9router or any self-hosted SFX / AudioGen API with your Custom API Key.',
     },
     {
       id: 'elevenlabs-sfx',
@@ -312,17 +337,30 @@ export const PROVIDER_CATALOG = {
       needsKey: true,
       note: 'Video-to-audio and text-to-SFX cinema sound design.',
     },
-    {
-      id: 'custom',
-      label: 'Custom SFX Webhook',
-      defaultModel: 'custom-sfx',
-      models: ['custom-sfx'],
-      needsKey: false,
-      defaultBaseUrl: 'http://localhost:8890/generate-sfx',
-      note: 'Connect AudioGen / Stable Audio Open locally.',
-    },
   ] as ProviderOptionMeta[],
 };
+
+export function formatHumanDuration(totalSeconds: number): string {
+  const sec = Math.max(1, Math.round(totalSeconds));
+  const hrs = Math.floor(sec / 3600);
+  const mins = Math.floor((sec % 3600) / 60);
+  const rem = sec % 60;
+  const parts: string[] = [];
+  if (hrs > 0) parts.push(`${hrs}h`);
+  if (mins > 0) parts.push(`${mins}m`);
+  if (rem > 0 || parts.length === 0) parts.push(`${rem}s`);
+  return parts.join(' ');
+}
+
+function resolveGatewayEndpoint(baseUrl: string | undefined, defaultUrl: string, suffix: string): string {
+  const clean = (baseUrl || '').trim().replace(/\/$/, '');
+  if (!clean) return defaultUrl;
+  if (clean.endsWith(suffix)) return clean;
+  if (/\/(chat\/completions|images\/generations|videos\/generations|audio\/speech|sound-effects|prompt|inpaint)$/.test(clean)) {
+    return clean;
+  }
+  return `${clean}${suffix}`;
+}
 
 async function callUpstream(options: {
   url: string;
@@ -390,99 +428,169 @@ async function callUpstream(options: {
   return { ok: res.ok, status: res.status, data: parsed };
 }
 
+/**
+ * Generates a screenplay targeted to ANY video length (30s, 30m, 1h, 2h+, no artificial shot cap).
+ */
 export async function generateScriptWithAI(
   params: {
     premise: string;
     genre: string;
-    shotCount: number;
+    targetDurationSeconds: number;
+    avgBeatSeconds: number;
     visualStyle: string;
     language: 'en' | 'id';
   },
   config: AIProvidersConfig
 ): Promise<{ scriptText: string; providerUsed: string }> {
   const cfg = config.script;
+  const runtimeLabel = formatHumanDuration(params.targetDurationSeconds);
+  const estimatedBeats = Math.max(2, Math.round(params.targetDurationSeconds / Math.max(2, params.avgBeatSeconds)));
 
   if (cfg.provider === 'demo' || (!cfg.apiKey && !['ollama', 'custom'].includes(cfg.provider))) {
     const isId = params.language === 'id';
-    const title = params.premise.trim().slice(0, 46).toUpperCase() || 'UNTITLED SHORT';
-    const lines = isId
-      ? [
-          `TITLE: ${title}`,
-          `GENRE: ${params.genre}`,
-          `LOOK: ${params.visualStyle}`,
-          '',
-          'INT. STASIUN BAWAH TANAH - MALAM',
-          '',
-          `[SHOT: Wide Establishing, 35mm Anamorphic | MOTION: push-in | SFX: rain-night]`,
-          `Hujan malam turun deras di luar kanopi kaca. MAYA berdiri sendiri di peron basah mengenakan mantel burnt-ochre, menatap rel gelap yang berkilau memantulkan lampu tungsten. Premis: ${params.premise}`,
-          '',
-          'MAYA (V.O.)',
-          'Setiap kereta yang datang tengah malam selalu membawa sesuatu yang seharusnya tidak kembali.',
-          '',
-          '[SHOT: Medium Close-Up, 50mm | MOTION: handheld | SFX: footsteps-wet]',
-          'MAYA mengangkat KOMPAS KUNINGAN dari saku mantelnya. Cahaya neon biru memantul tipis di matanya saat langkah kaki mendekat dari balik kabut.',
-          '',
-          'MAYA',
-          'Kalau waktunya berhenti di sini, berarti kita tidak pernah terlambat.',
-          '',
-          '[SHOT: Macro Insert Detail, 85mm | MOTION: static | SFX: clock-tick]',
-          'Close-up ekstrem pada jarum KOMPAS KUNINGAN yang bergetar hebat di telapak tangan Maya tepat pukul 23:58.',
-          '',
-          'EXT. PERON UJUNG - MALAM',
-          '',
-          '[SHOT: Over-the-Shoulder Two-Shot, 40mm | MOTION: pan-right | SFX: tension-drone]',
-          'Dari balik bahu Maya, sosok JULIAN muncul menembus sorot lampu kereta dengan mantel wol abu-abu gelap.',
-          '',
-          'JULIAN',
-          'Jangan naik kereta nomor sembilan, Maya. Kali ini relnya tidak mengarah pulang.',
-          '',
-          '[SHOT: Wide Silhouette Departure, 35mm | MOTION: pull-out | SFX: subway-rumble]',
-          'Kereta ekspres melintas kencang membentuk garis cahaya emas dan biru di belakang Maya saat ia membuat keputusan terakhir.',
-        ]
-      : [
-          `TITLE: ${title}`,
-          `GENRE: ${params.genre}`,
-          `LOOK: ${params.visualStyle}`,
-          '',
-          'EXT. TRANSIT PLATFORM - NIGHT',
-          '',
-          `[SHOT: Wide Establishing, 35mm Anamorphic | MOTION: push-in | SFX: rain-night]`,
-          `Cold rain sheets across wet concrete under flickering tungsten lamps. MAYA stands alone in her signature burnt-ochre trench coat, studying the empty tracks. Premise: ${params.premise}`,
-          '',
-          'MAYA (V.O.)',
-          'Every midnight train arrives on schedule. Only the passengers forget which year they boarded.',
-          '',
-          '[SHOT: Medium Close-Up, 50mm | MOTION: handheld | SFX: footsteps-wet]',
-          'MAYA lifts the BRASS CHRONOMETER from her pocket. Neon cyan mist drifts behind her silhouette as measured footsteps echo down the corridor.',
-          '',
-          'MAYA',
-          'Two minutes left. Enough time to rewrite one mistake.',
-          '',
-          '[SHOT: Macro Insert Detail, 85mm | MOTION: static | SFX: clock-tick]',
-          'Extreme close-up on the weathered BRASS CHRONOMETER resting in Maya\'s gloved palm, its luminous cyan indicator trembling at 11:58.',
-          '',
-          'INT. STATION CORRIDOR - CONTINUOUS',
-          '',
-          '[SHOT: Over-the-Shoulder Two-Shot, 40mm | MOTION: pan-right | SFX: tension-drone]',
-          'Over Maya\'s shoulder, JULIAN emerges through the oncoming headlight haze in a dark slate wool overcoat.',
-          '',
-          'JULIAN',
-          'Put it away, Maya. If you board train nine tonight, none of us remember tomorrow.',
-          '',
-          '[SHOT: Wide Silhouette Finale, 35mm | MOTION: pull-out | SFX: subway-rumble]',
-          'The express train rockets past in a streak of amber and steel light while Maya holds her ground at the platform edge.',
-        ];
-    return { scriptText: lines.join('\n'), providerUsed: 'Built-in Local Screenplay Engine' };
+    const title = params.premise.trim().slice(0, 48).toUpperCase() || 'UNTITLED FILM';
+    // Build scalable multi-act screenplay sections tailored to requested runtime
+    const sceneTemplatesEn = [
+      {
+        slug: 'EXT. TRANSIT PLATFORM - NIGHT',
+        shot: 'Wide Establishing, 35mm Anamorphic',
+        motion: 'push-in',
+        sfx: 'rain-night',
+        action: `Cold rain sheets across wet concrete under warm tungsten lamps. MAYA stands alone in her burnt-ochre trench coat studying the empty tracks. Premise: ${params.premise}`,
+        speaker: 'MAYA (V.O.)',
+        line: 'Every story begins the moment you refuse to turn back.',
+      },
+      {
+        slug: 'INT. STATION CONCOURSE - NIGHT',
+        shot: 'Medium Close-Up, 50mm',
+        motion: 'handheld',
+        sfx: 'footsteps-wet',
+        action: 'MAYA checks the BRASS CHRONOMETER as deliberate footsteps echo down the corridor. Shadows stretch across wet tiles.',
+        speaker: 'MAYA',
+        line: 'We are running out of margin. Every second counts from here.',
+      },
+      {
+        slug: 'INT. ARCHIVE CORRIDOR - CONTINUOUS',
+        shot: 'Over-the-Shoulder Two-Shot, 40mm',
+        motion: 'pan-right',
+        sfx: 'tension-drone',
+        action: 'Over MAYA\'s shoulder, JULIAN emerges in his dark slate overcoat carrying a weathered leather dossier.',
+        speaker: 'JULIAN',
+        line: 'You already know what happens if we cross that line tonight.',
+      },
+      {
+        slug: 'INT. CONTROL ROOM - NIGHT',
+        shot: 'Macro Insert Detail, 85mm',
+        motion: 'static',
+        sfx: 'clock-tick',
+        action: 'Tight insert on the BRASS CHRONOMETER and glowing amber console indicators while ARIA monitors the incoming signal.',
+        speaker: 'ARIA',
+        line: 'Signal locked. The window opens in less than a minute.',
+      },
+      {
+        slug: 'EXT. ROOFTOP OVERLOOK - DAWN',
+        shot: 'Wide Silhouette Finale, 35mm',
+        motion: 'pull-out',
+        sfx: 'city-wind',
+        action: 'First light cuts across the misty skyline as MAYA and JULIAN watch the express train clear the horizon.',
+        speaker: 'MAYA (V.O.)',
+        line: 'Whatever comes next, at least it belongs to us.',
+      },
+    ];
+
+    const sceneTemplatesId = [
+      {
+        slug: 'EXT. PERON STASIUN - MALAM',
+        shot: 'Wide Establishing, 35mm Anamorphic',
+        motion: 'push-in',
+        sfx: 'rain-night',
+        action: `Hujan malam turun di atas peron basah di bawah lampu tungsten hangat. MAYA berdiri mengenakan mantel burnt-ochre menatap jalur gelap. Premis: ${params.premise}`,
+        speaker: 'MAYA (V.O.)',
+        line: 'Setiap perjalanan panjang dimulai saat kita memutuskan tidak mundur lagi.',
+      },
+      {
+        slug: 'INT. LORONG STASIUN - MALAM',
+        shot: 'Medium Close-Up, 50mm',
+        motion: 'handheld',
+        sfx: 'footsteps-wet',
+        action: 'MAYA memeriksa KOMPAS KUNINGAN di tangannya sementara langkah kaki terdengar semakin dekat dari balik kabut.',
+        speaker: 'MAYA',
+        line: 'Waktunya semakin sempit. Kita harus mengambil keputusan sekarang.',
+      },
+      {
+        slug: 'INT. KORIDOR ARSIP - CONTINUOUS',
+        shot: 'Over-the-Shoulder Two-Shot, 40mm',
+        motion: 'pan-right',
+        sfx: 'tension-drone',
+        action: 'Dari balik bahu MAYA, JULIAN muncul dengan mantel wol abu-abu gelap membawa berkas tua di tangannya.',
+        speaker: 'JULIAN',
+        line: 'Kau tahu risikonya kalau kita membuka pintu itu malam ini.',
+      },
+      {
+        slug: 'INT. RUANG KONTROL - MALAM',
+        shot: 'Macro Insert Detail, 85mm',
+        motion: 'static',
+        sfx: 'clock-tick',
+        action: 'Close-up tajam pada KOMPAS KUNINGAN dan panel konsol hangat saat ARIA memantau sinyal masuk di layar.',
+        speaker: 'ARIA',
+        line: 'Sinyal terkunci. Jendela waktu terbuka kurang dari satu menit lagi.',
+      },
+      {
+        slug: 'EXT. ATAP KOTA - FAJAR',
+        shot: 'Wide Silhouette Finale, 35mm',
+        motion: 'pull-out',
+        sfx: 'city-wind',
+        action: 'Cahaya fajar membelah kabut kota saat MAYA dan JULIAN menatap kereta melaju menembus cakrawala.',
+        speaker: 'MAYA (V.O.)',
+        line: 'Apa pun yang terjadi setelah ini, setidaknya kita yang memilihnya.',
+      },
+    ];
+
+    const pool = isId ? sceneTemplatesId : sceneTemplatesEn;
+    // Scale generated script sections proportionally to duration while staying readable
+    const chapters = Math.max(1, Math.min(24, Math.ceil(estimatedBeats / pool.length)));
+    const lines: string[] = [
+      `TITLE: ${title}`,
+      `GENRE: ${params.genre}`,
+      `DURATION: ${runtimeLabel} (${params.targetDurationSeconds}s target, ~${estimatedBeats} beats)`,
+      `LOOK: ${params.visualStyle}`,
+      '',
+    ];
+
+    let beatIndex = 0;
+    for (let ch = 1; ch <= chapters; ch++) {
+      if (chapters > 1) {
+        lines.push(`# ACT / CHAPTER ${ch} (Target Sequence ${Math.round(((ch - 1) / chapters) * params.targetDurationSeconds)}s - ${Math.round((ch / chapters) * params.targetDurationSeconds)}s)`);
+        lines.push('');
+      }
+      for (const tpl of pool) {
+        beatIndex++;
+        if (beatIndex > estimatedBeats && beatIndex > 3) break;
+        lines.push(tpl.slug);
+        lines.push('');
+        lines.push(`[SHOT: ${tpl.shot} | MOTION: ${tpl.motion} | SFX: ${tpl.sfx} | DUR: ${params.avgBeatSeconds}s]`);
+        lines.push(tpl.action);
+        lines.push('');
+        lines.push(tpl.speaker);
+        lines.push(tpl.line);
+        lines.push('');
+      }
+    }
+
+    return {
+      scriptText: lines.join('\n').trim(),
+      providerUsed: `Built-in Local Screenplay Engine (${runtimeLabel})`,
+    };
   }
 
-  const systemPrompt = `You are an expert film screenwriter and cinematographer. Write a concise, production-ready Fountain screenplay with exactly ${params.shotCount} visually distinct shots.
-For each shot include a bracketed director tag line like:
-[SHOT: <Shot Type, Lens> | MOTION: <static|push-in|pull-out|pan-left|pan-right|tilt-up|handheld> | SFX: <rain-night|subway-rumble|footsteps-wet|clock-tick|city-wind|tension-drone|camera-shutter|door-chime>]
-Use standard INT./EXT. sluglines, uppercase CHARACTER names for dialogue/V.O., and consistent character wardrobe and hero props across shots. Language: ${params.language === 'id' ? 'Indonesian' : 'English'}.`;
+  const systemPrompt = `You are a master film screenwriter and director. Write a structured Fountain screenplay scaled for a target finished runtime of ${runtimeLabel} (${params.targetDurationSeconds} seconds total, approximately ${estimatedBeats} visual beats at ~${params.avgBeatSeconds}s per beat; no hard cap, scale chapters/scenes naturally for short films, 30-minute episodes, or 1-hour+ features).
+For each visual beat include a bracketed director cue:
+[SHOT: <Shot Type, Lens> | MOTION: <static|push-in|pull-out|pan-left|pan-right|tilt-up|handheld> | SFX: <rain-night|subway-rumble|footsteps-wet|clock-tick|city-wind|tension-drone|camera-shutter|door-chime> | DUR: <seconds>]
+Always use standard INT./EXT. sluglines, uppercase CHARACTER names, and consistent wardrobe/visual details. Language: ${params.language === 'id' ? 'Indonesian' : 'English'}.`;
 
-  const userPrompt = `Premise: ${params.premise}\nGenre: ${params.genre}\nVisual Style: ${params.visualStyle}\nTarget Shots: ${params.shotCount}`;
+  const userPrompt = `Premise: ${params.premise}\nGenre: ${params.genre}\nTarget Video Duration: ${runtimeLabel} (${params.targetDurationSeconds} seconds)\nVisual Style: ${params.visualStyle}`;
 
-  if (cfg.provider === 'gemini') {
+  if (cfg.provider === 'gemini' && !cfg.baseUrl?.trim()) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${cfg.model}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
     const res = await callUpstream({
       url,
@@ -499,7 +607,7 @@ Use standard INT./EXT. sluglines, uppercase CHARACTER names for dialogue/V.O., a
     return { scriptText: text.trim(), providerUsed: `Gemini (${cfg.model})` };
   }
 
-  if (cfg.provider === 'anthropic') {
+  if (cfg.provider === 'anthropic' && !cfg.baseUrl?.trim()) {
     const res = await callUpstream({
       url: 'https://api.anthropic.com/v1/messages',
       headers: {
@@ -509,7 +617,7 @@ Use standard INT./EXT. sluglines, uppercase CHARACTER names for dialogue/V.O., a
       },
       body: {
         model: cfg.model,
-        max_tokens: 2048,
+        max_tokens: 4096,
         system: systemPrompt,
         messages: [{ role: 'user', content: userPrompt }],
       },
@@ -520,21 +628,22 @@ Use standard INT./EXT. sluglines, uppercase CHARACTER names for dialogue/V.O., a
     return { scriptText: (d.content?.[0]?.text || '').trim(), providerUsed: `Claude (${cfg.model})` };
   }
 
-  // OpenAI, OpenRouter, Ollama, or Custom OpenAI-compatible
-  const baseUrl =
+  // OpenAI, OpenRouter, Ollama, Custom / 9router, or any provider with Custom Base URL override
+  const defaultChatUrl =
     cfg.provider === 'openrouter'
       ? 'https://openrouter.ai/api/v1/chat/completions'
       : cfg.provider === 'ollama'
-        ? `${(cfg.baseUrl || 'http://localhost:11434').replace(/\/$/, '')}/v1/chat/completions`
+        ? 'http://localhost:11434/v1/chat/completions'
         : cfg.provider === 'custom'
-          ? `${(cfg.baseUrl || 'http://localhost:8000/v1').replace(/\/$/, '')}/chat/completions`
+          ? 'https://api.9router.com/v1/chat/completions'
           : 'https://api.openai.com/v1/chat/completions';
 
+  const endpoint = resolveGatewayEndpoint(cfg.baseUrl, defaultChatUrl, '/chat/completions');
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey}`;
 
   const res = await callUpstream({
-    url: baseUrl,
+    url: endpoint,
     headers,
     body: {
       model: cfg.model,
@@ -550,8 +659,424 @@ Use standard INT./EXT. sluglines, uppercase CHARACTER names for dialogue/V.O., a
   if (!res.ok) throw new Error(d?.error?.message || `LLM HTTP ${res.status}`);
   return {
     scriptText: (d.choices?.[0]?.message?.content || '').trim(),
-    providerUsed: `${cfg.provider} (${cfg.model})`,
+    providerUsed: `${cfg.provider === 'custom' ? 'Custom / 9router' : cfg.provider} (${cfg.model})`,
   };
+}
+
+/**
+ * Reads any screenplay (AI-generated or user-supplied) and extracts every character
+ * with visual descriptions, wardrobe cues, line counts, and locked seeds for the Casting stage.
+ */
+export async function extractCharactersFromScriptWithAI(
+  scriptText: string,
+  existingCharacters: BibleCharacter[],
+  artStyle: VisualArtStyle,
+  config: AIProvidersConfig
+): Promise<{ characters: BibleCharacter[]; providerUsed: string }> {
+  const existingByName = new Map(existingCharacters.map((c) => [c.name.toUpperCase(), c]));
+  const cfg = config.script;
+
+  const palettes = [
+    ['#B86B2B', '#1D3340', '#D4A688'],
+    ['#2D3846', '#7A2E2E', '#C9B199'],
+    ['#3B5249', '#C89B3C', '#D6B69C'],
+    ['#4A3556', '#22303C', '#D1A78A'],
+    ['#6B3A2C', '#243442', '#DFC0A3'],
+  ];
+
+  const hash = (s: string) => {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return Math.abs(h % 899999) + 100000;
+  };
+
+  // Try LLM extraction first if an external script provider is configured
+  if (cfg.provider !== 'demo' && (cfg.apiKey || cfg.provider === 'ollama')) {
+    try {
+      const prompt = `Read this film screenplay carefully and return ONLY a JSON array of every character present in the script.
+Each JSON object must have:
+{
+  "name": "Full Character Name",
+  "role": "Protagonist / Antagonist / Supporting",
+  "visualDna": "Age, ethnicity/face, hairstyle, build, facial expression inferred from script",
+  "wardrobe": "Specific clothing & signature outfit mentioned or fitting the script",
+  "distinguishingMarks": "Key visual anchor so AI keeps this character identical across scenes",
+  "voiceTone": "Voice pitch/acting style",
+  "appearances": 3
+}
+Return ONLY valid JSON array, no markdown fences.\n\nSCRIPT:\n${scriptText.slice(0, 14000)}`;
+
+      const defaultChatUrl =
+        cfg.provider === 'openrouter'
+          ? 'https://openrouter.ai/api/v1/chat/completions'
+          : cfg.provider === 'ollama'
+            ? 'http://localhost:11434/v1/chat/completions'
+            : cfg.provider === 'custom'
+              ? 'https://api.9router.com/v1/chat/completions'
+              : 'https://api.openai.com/v1/chat/completions';
+
+      let rawJson = '';
+      if (cfg.provider === 'gemini' && !cfg.baseUrl?.trim()) {
+        const res = await callUpstream({
+          url: `https://generativelanguage.googleapis.com/v1beta/models/${cfg.model}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`,
+          headers: { 'Content-Type': 'application/json' },
+          body: { contents: [{ role: 'user', parts: [{ text: prompt }] }] },
+          useLocalProxy: cfg.useLocalProxy,
+        });
+        const d = res.data as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+        rawJson = d.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      } else if (cfg.provider === 'anthropic' && !cfg.baseUrl?.trim()) {
+        const res = await callUpstream({
+          url: 'https://api.anthropic.com/v1/messages',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': cfg.apiKey,
+            'anthropic-version': '2023-06-01',
+          },
+          body: {
+            model: cfg.model,
+            max_tokens: 2048,
+            messages: [{ role: 'user', content: prompt }],
+          },
+          useLocalProxy: cfg.useLocalProxy,
+        });
+        const d = res.data as { content?: { text?: string }[] };
+        rawJson = d.content?.[0]?.text || '';
+      } else {
+        const endpoint = resolveGatewayEndpoint(cfg.baseUrl, defaultChatUrl, '/chat/completions');
+        const res = await callUpstream({
+          url: endpoint,
+          headers: {
+            'Content-Type': 'application/json',
+            ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
+          },
+          body: {
+            model: cfg.model,
+            messages: [{ role: 'user', content: prompt }],
+            temperature: 0.3,
+          },
+          useLocalProxy: cfg.useLocalProxy,
+        });
+        const d = res.data as { choices?: { message?: { content?: string } }[] };
+        rawJson = d.choices?.[0]?.message?.content || '';
+      }
+
+      const jsonMatch = rawJson.match(/\[[\s\S]*\]/);
+      if (jsonMatch) {
+        const parsed = JSON.parse(jsonMatch[0]) as {
+          name: string;
+          role?: string;
+          visualDna?: string;
+          wardrobe?: string;
+          distinguishingMarks?: string;
+          voiceTone?: string;
+          appearances?: number;
+        }[];
+
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const chars: BibleCharacter[] = parsed.map((item, idx) => {
+            const cleanName = item.name.trim();
+            const existing = existingByName.get(cleanName.toUpperCase());
+            if (existing) {
+              return {
+                ...existing,
+                role: item.role || existing.role,
+                visualDna: item.visualDna || existing.visualDna,
+                wardrobe: item.wardrobe || existing.wardrobe,
+                scriptAppearances: item.appearances ?? existing.scriptAppearances ?? 1,
+              };
+            }
+            const handle = `@${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '') || `char${idx + 1}`}`;
+            const ch: BibleCharacter = {
+              id: `char-${hash(cleanName)}`,
+              handle,
+              name: cleanName,
+              role: item.role || (idx === 0 ? 'Protagonist' : 'Supporting'),
+              visualDna: item.visualDna || `Expressive cinematic character ${cleanName}`,
+              wardrobe: item.wardrobe || 'Consistent signature wardrobe tailored to story setting',
+              distinguishingMarks: item.distinguishingMarks || 'Consistent face and hair silhouette',
+              colorTokens: palettes[idx % palettes.length],
+              lockedSeed: hash(`seed-${cleanName}`),
+              castingApproved: false,
+              scriptAppearances: item.appearances || 1,
+              canvasPos: { x: 40 + idx * 238, y: 36 },
+              voiceProfile: {
+                providerVoiceId: idx % 2 === 0 ? 'EXAVITQu4vr4xnSDxMaL' : 'TxGEqnHWrfWFTfGW9XjX',
+                tone: item.voiceTone || 'Natural cinematic delivery',
+                pitch: idx % 2 === 0 ? 1.02 : 0.88,
+                rate: 0.96,
+              },
+            };
+            ch.referenceImageUrl = renderStyledCharacterPortrait(ch, artStyle, '', 0);
+            ch.portraitHistory = [
+              {
+                id: `port-${ch.id}-v1`,
+                version: 1,
+                url: ch.referenceImageUrl,
+                note: 'Extracted from script',
+                style: artStyle,
+                providerUsed: `${cfg.provider} + Local Preview`,
+              },
+            ];
+            return ch;
+          });
+          return { characters: chars, providerUsed: `${cfg.provider} (${cfg.model})` };
+        }
+      }
+    } catch {
+      // Gracefully fall back to built-in deterministic screenplay NLP analyzer
+    }
+  }
+
+  // Deterministic Built-in Script Character Analyzer (works offline & never misses dialogue speakers)
+  const counts = new Map<string, { count: number; contextLines: string[] }>();
+  const lines = scriptText.split(/\r?\n/);
+  const STOP_WORDS = new Set([
+    'INT',
+    'EXT',
+    'TITLE',
+    'GENRE',
+    'LOOK',
+    'DURATION',
+    'FADE IN',
+    'FADE OUT',
+    'CUT TO',
+    'NIGHT',
+    'DAY',
+    'CONTINUOUS',
+    'SCENE',
+    'ACT',
+    'CHAPTER',
+    'STATION',
+    'MALAM',
+    'SIANG',
+  ]);
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line || line.startsWith('[') || line.startsWith('#')) continue;
+    if (/^(INT\.|EXT\.|INT\/EXT\.|TITLE:|GENRE:|LOOK:|DURATION:)/i.test(line)) continue;
+
+    // 1. Standard Fountain dialogue speaker line (ALL CAPS)
+    if (/^[A-Z][A-Z0-9\s.'-]{1,26}(\s*\((V\.O\.|O\.S\.|CONT'D)\))?$/.test(line)) {
+      const name = line.replace(/\s*\([^)]*\)\s*/g, '').trim();
+      if (!STOP_WORDS.has(name) && name.length >= 2) {
+        const entry = counts.get(name) || { count: 0, contextLines: [] };
+        entry.count += 2;
+        if (lines[i + 1]) entry.contextLines.push(lines[i + 1].trim());
+        counts.set(name, entry);
+      }
+      continue;
+    }
+
+    // 2. Character names written in ALL CAPS inside action lines (e.g. "MAYA stands...", "JULIAN steps...")
+    const capsTokens = line.match(/\b[A-Z]{3,16}\b/g) || [];
+    for (const tok of capsTokens) {
+      if (STOP_WORDS.has(tok) || /^(SHOT|MOTION|SFX|DUR|THE|AND|WITH|FROM|BRASS|CHRONOMETER|KOMPAS|KUNINGAN)$/.test(tok)) {
+        continue;
+      }
+      const entry = counts.get(tok);
+      if (entry) {
+        entry.count += 1;
+        entry.contextLines.push(line);
+      }
+    }
+  }
+
+  // Also ensure any existing characters referenced by name in script stay included
+  existingCharacters.forEach((c) => {
+    const first = c.name.split(' ')[0].toUpperCase();
+    if (scriptText.toUpperCase().includes(first) && !counts.has(first) && !counts.has(c.name.toUpperCase())) {
+      counts.set(c.name.toUpperCase(), { count: 1, contextLines: [c.visualDna] });
+    }
+  });
+
+  const sorted = Array.from(counts.entries()).sort((a, b) => b[1].count - a[1].count);
+  const characters: BibleCharacter[] = sorted.map(([rawName, info], idx) => {
+    const existing =
+      existingByName.get(rawName) ||
+      existingCharacters.find((c) => c.name.toUpperCase().startsWith(rawName));
+
+    const displayName = existing
+      ? existing.name
+      : rawName
+          .split(' ')
+          .map((w) => w.charAt(0) + w.slice(1).toLowerCase())
+          .join(' ');
+
+    const contextSnippet = info.contextLines.join(' ');
+    const coatMatch = contextSnippet.match(/([^.,]*(coat|jacket|mantel|jaket|dress|suit|hoodie|scarf)[^.,]*)/i);
+
+    if (existing) {
+      return {
+        ...existing,
+        scriptAppearances: info.count,
+        portraitHistory: existing.portraitHistory || (existing.referenceImageUrl
+          ? [
+              {
+                id: `port-${existing.id}-v1`,
+                version: 1,
+                url: existing.referenceImageUrl,
+                note: 'Initial portrait',
+                style: artStyle,
+                providerUsed: 'Continuity Bible',
+              },
+            ]
+          : []),
+      };
+    }
+
+    const handle = `@${displayName.toLowerCase().replace(/[^a-z0-9]+/g, '') || `char${idx + 1}`}`;
+    const ch: BibleCharacter = {
+      id: `char-${hash(rawName)}`,
+      handle,
+      name: displayName,
+      role: idx === 0 ? 'Protagonist' : idx === 1 ? 'Co-Lead' : 'Supporting',
+      visualDna: `Consistent character ${displayName}, grounded expressive features, clear silhouette matching screenplay tone`,
+      wardrobe: coatMatch?.[1]?.trim() || 'Signature layered cinematic wardrobe locked across all scenes',
+      distinguishingMarks: 'Consistent hair, facial geometry, and lighting continuity',
+      colorTokens: palettes[idx % palettes.length],
+      lockedSeed: hash(`char-${rawName}`),
+      castingApproved: false,
+      scriptAppearances: info.count,
+      canvasPos: { x: 40 + idx * 238, y: 36 },
+      voiceProfile: {
+        providerVoiceId: idx % 2 === 0 ? 'EXAVITQu4vr4xnSDxMaL' : 'TxGEqnHWrfWFTfGW9XjX',
+        tone: idx === 0 ? 'Measured, cinematic lead voice' : 'Distinctive supporting cadence',
+        pitch: idx % 2 === 0 ? 1.02 : 0.87,
+        rate: 0.96,
+      },
+    };
+    ch.referenceImageUrl = renderStyledCharacterPortrait(ch, artStyle, '', 0);
+    ch.portraitHistory = [
+      {
+        id: `port-${ch.id}-v1`,
+        version: 1,
+        url: ch.referenceImageUrl,
+        note: 'Initial casting portrait',
+        style: artStyle,
+        providerUsed: 'Built-in Script Reader + Renderer',
+      },
+    ];
+    return ch;
+  });
+
+  return {
+    characters,
+    providerUsed: 'Built-in Script Character Analyzer',
+  };
+}
+
+/**
+ * Generates or revises a single character's Casting Portrait in the chosen art style
+ * (Realistic, Anime, 3D CGI, Neo-Noir, Painterly, Comic, or Custom).
+ */
+export async function generateCharacterPortraitWithAI(
+  character: BibleCharacter,
+  artStyle: VisualArtStyle,
+  customArtStyle: string,
+  revisionNote: string,
+  config: AIProvidersConfig,
+  variantOffset = 0
+): Promise<{ mediaUrl: string; providerUsed: string }> {
+  const cfg = config.image;
+  const stylePrompt =
+    artStyle === 'custom' && customArtStyle.trim()
+      ? customArtStyle.trim()
+      : ART_STYLE_META[artStyle].promptPrefix;
+
+  const fullPrompt = [
+    `[CHARACTER CASTING SHEET] ${stylePrompt}.`,
+    `Character Name: ${character.name} (${character.role}).`,
+    `Visual DNA: ${character.visualDna}.`,
+    `Wardrobe: ${character.wardrobe}.`,
+    `Distinguishing features: ${character.distinguishingMarks}.`,
+    `Clean character portrait turnaround sheet showing clear face close-up and 3/4 upper body, neutral studio casting backdrop, no text watermark.`,
+    revisionNote.trim() ? `[DIRECTOR REVISION REQUEST]: ${revisionNote.trim()}` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  if (cfg.provider === 'demo' || (!cfg.apiKey && !['comfyui', 'custom'].includes(cfg.provider))) {
+    await new Promise((r) => setTimeout(r, 380));
+    const url = renderStyledCharacterPortrait(character, artStyle, revisionNote, variantOffset);
+    return {
+      mediaUrl: url,
+      providerUsed: `Built-in Casting Renderer (${ART_STYLE_META[artStyle].badge})`,
+    };
+  }
+
+  // Reuse real configured Image provider (including Custom API / 9router!)
+  const dummyShot = {
+    id: `cast-${character.id}`,
+    code: 'CAST',
+    sceneNumber: 0,
+    title: character.name,
+    shotType: 'Character Casting Sheet',
+    duration: 1,
+    transition: 'cut' as const,
+    actionPrompt: fullPrompt,
+    cameraMotion: 'static' as const,
+    characterIds: [character.id],
+    propIds: [],
+    canvasPos: { x: 0, y: 0 },
+    seed: character.lockedSeed + variantOffset * 29,
+    mediaType: 'image' as const,
+    mediaUrl: character.referenceImageUrl || '',
+    activeRevisionId: '',
+    revisions: [],
+    annotations: [],
+    grade: {
+      lut: 'neutral' as const,
+      exposure: 0,
+      contrast: 0,
+      saturation: 0,
+      temperature: 0,
+      vignette: 0,
+      grain: 0,
+      letterbox: false,
+    },
+    transform: { scale: 1, offsetX: 0, offsetY: 0, flipX: false },
+    voice: { speakerName: character.name, text: '', pitch: 1, rate: 1, volume: 1, status: 'idle' as const },
+    sfx: { preset: 'none' as const, prompt: '', volume: 0, status: 'idle' as const },
+    subtitle: '',
+  };
+
+  const dummyBible: ContinuityBibleData = {
+    characters: [character],
+    props: [],
+    locations: [],
+    look: {
+      aspectRatio: '16:9',
+      fps: 24,
+      artStyle,
+      customArtStyle,
+      cameraSpec: 'Studio Casting Camera',
+      lensSpec: '85mm Portrait Prime',
+      lightingStyle: 'Clean neutral casting light',
+      stylePrefix: stylePrompt,
+      negativePrompt: 'blurry, multiple faces, distorted hands, watermark, low quality',
+      defaultLut: 'neutral',
+    },
+  };
+
+  return generateImageWithAI(
+    {
+      fullPrompt,
+      negativePrompt: dummyBible.look.negativePrompt,
+      referenceImages: character.referenceImageUrl ? [character.referenceImageUrl] : [],
+      lockedSeed: character.lockedSeed + variantOffset * 29,
+      consistencyScore: 100,
+      checks: [],
+    },
+    dummyShot,
+    dummyBible,
+    config,
+    variantOffset
+  );
 }
 
 export async function generateImageWithAI(
@@ -563,18 +1088,25 @@ export async function generateImageWithAI(
 ): Promise<{ mediaUrl: string; providerUsed: string }> {
   const cfg = config.image;
 
-  if (cfg.provider === 'demo' || (!cfg.apiKey && cfg.provider !== 'comfyui')) {
+  if (cfg.provider === 'demo' || (!cfg.apiKey && !['comfyui', 'custom'].includes(cfg.provider))) {
     await new Promise((r) => setTimeout(r, 420));
     const url = renderCinematicFrame(shot, bible, variantOffset);
     return { mediaUrl: url, providerUsed: 'Built-in Cinematic Renderer' };
   }
 
-  if (cfg.provider === 'openai') {
+  // OpenAI OR Custom API / 9router (OpenAI-compatible /images/generations)
+  if (cfg.provider === 'openai' || cfg.provider === 'custom') {
+    const defaultImgUrl =
+      cfg.provider === 'custom'
+        ? 'https://api.9router.com/v1/images/generations'
+        : 'https://api.openai.com/v1/images/generations';
+    const endpoint = resolveGatewayEndpoint(cfg.baseUrl, defaultImgUrl, '/images/generations');
+
     const res = await callUpstream({
-      url: 'https://api.openai.com/v1/images/generations',
+      url: endpoint,
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${cfg.apiKey}`,
+        ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
       },
       body: {
         model: cfg.model,
@@ -584,12 +1116,26 @@ export async function generateImageWithAI(
       },
       useLocalProxy: cfg.useLocalProxy,
     });
-    const d = res.data as { data?: { b64_json?: string; url?: string }[]; error?: { message?: string } };
-    if (!res.ok) throw new Error(d?.error?.message || `OpenAI Image HTTP ${res.status}`);
+    const d = res.data as {
+      data?: { b64_json?: string; url?: string }[];
+      images?: { url?: string }[];
+      imageUrl?: string;
+      url?: string;
+      error?: { message?: string };
+    };
+    if (!res.ok) throw new Error(d?.error?.message || `Image Gateway HTTP ${res.status}`);
     const item = d.data?.[0];
-    const mediaUrl = item?.b64_json ? `data:image/png;base64,${item.b64_json}` : item?.url || '';
-    if (!mediaUrl) throw new Error('No image returned by OpenAI');
-    return { mediaUrl, providerUsed: `OpenAI (${cfg.model})` };
+    const mediaUrl =
+      (item?.b64_json ? `data:image/png;base64,${item.b64_json}` : item?.url) ||
+      d.images?.[0]?.url ||
+      d.imageUrl ||
+      d.url ||
+      '';
+    if (!mediaUrl) throw new Error('No image URL or base64 returned by provider');
+    return {
+      mediaUrl,
+      providerUsed: `${cfg.provider === 'custom' ? 'Custom / 9router' : 'OpenAI'} (${cfg.model})`,
+    };
   }
 
   if (cfg.provider === 'gemini') {
@@ -669,7 +1215,7 @@ export async function generateImageWithAI(
     return { mediaUrl, providerUsed: `Replicate (${cfg.model})` };
   }
 
-  // ComfyUI / Custom Webhook
+  // ComfyUI / Stability custom endpoint
   const customUrl = cfg.baseUrl || 'http://127.0.0.1:8188/prompt';
   const res = await callUpstream({
     url: customUrl,
@@ -687,17 +1233,12 @@ export async function generateImageWithAI(
     useLocalProxy: cfg.useLocalProxy,
   });
   const d = res.data as { imageUrl?: string; url?: string; base64?: string };
-  if (!res.ok) throw new Error(`Custom Image Endpoint HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`Image Endpoint HTTP ${res.status}`);
   const mediaUrl = d.imageUrl || d.url || (d.base64 ? `data:image/png;base64,${d.base64}` : '');
-  if (!mediaUrl) throw new Error('Custom endpoint returned no imageUrl/base64');
+  if (!mediaUrl) throw new Error('Endpoint returned no imageUrl/base64');
   return { mediaUrl, providerUsed: `Custom Image (${cfg.provider})` };
 }
 
-/**
- * Executes a targeted AI region revision for a boxed area + right-click comment.
- * Generates an accurate inpaint mask PNG, fuses Continuity Bible context, and dispatches
- * to the configured AI provider (or performs a real localized visual edit in Demo Mode).
- */
 export async function applyRegionRevisionWithAI(
   shot: Shot,
   annotation: RegionAnnotation,
@@ -708,7 +1249,7 @@ export async function applyRegionRevisionWithAI(
   const maskDataUrl = generateMaskDataUrl(annotation.box);
   const cfg = config.image;
 
-  if (cfg.provider === 'demo' || (!cfg.apiKey && cfg.provider !== 'comfyui')) {
+  if (cfg.provider === 'demo' || (!cfg.apiKey && !['comfyui', 'custom'].includes(cfg.provider))) {
     await new Promise((r) => setTimeout(r, 520));
     const editedUrl = await applyLocalizedRegionRevision(
       shot.mediaUrl,
@@ -755,7 +1296,10 @@ export async function applyRegionRevisionWithAI(
   if (cfg.provider === 'comfyui') {
     const res = await callUpstream({
       url: cfg.baseUrl || 'http://127.0.0.1:8188/inpaint',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
+      },
       body: {
         prompt: compiled.fullPrompt,
         negative_prompt: compiled.negativePrompt,
@@ -774,7 +1318,6 @@ export async function applyRegionRevisionWithAI(
     return { mediaUrl, providerUsed: 'ComfyUI Inpaint', promptUsed: compiled.fullPrompt };
   }
 
-  // Providers without JSON base64 inpaint (e.g. OpenAI / Gemini / Replicate) fall back to prompt-guided regeneration with full region context
   const regenerated = await generateImageWithAI(compiled, shot, bible, config, shot.revisions.length + 1);
   return {
     mediaUrl: regenerated.mediaUrl,
@@ -794,7 +1337,6 @@ export async function generateVideoWithAI(
 
   if (cfg.provider === 'demo' || (!cfg.apiKey && cfg.provider !== 'custom')) {
     await new Promise((r) => setTimeout(r, 600));
-    // Built-in Demo mode synthesizes a fresh motion-choreographed frame (or keeps the current frame animated at 24fps on canvas)
     const frameUrl =
       mode === 'img2vid' && shot.mediaUrl
         ? shot.mediaUrl
@@ -827,7 +1369,7 @@ export async function generateVideoWithAI(
     return { mediaType: 'video', mediaUrl: d.video.url, providerUsed: `Fal Video (${cfg.model})` };
   }
 
-  if (cfg.provider === 'kling') {
+  if (cfg.provider === 'kling' && !cfg.baseUrl?.trim()) {
     const endpoint =
       mode === 'img2vid'
         ? 'https://api.klingai.com/v1/videos/image2video'
@@ -851,14 +1393,12 @@ export async function generateVideoWithAI(
     if (!res.ok) throw new Error(d?.message || `Kling HTTP ${res.status}`);
     const url = d.data?.task_result?.videos?.[0]?.url;
     if (!url) {
-      throw new Error(
-        `Kling job queued (task_id: ${d.data?.task_id || 'pending'}). Async polling webhooks can return the rendered MP4 once finished.`
-      );
+      throw new Error(`Kling job queued (task_id: ${d.data?.task_id || 'pending'}).`);
     }
     return { mediaType: 'video', mediaUrl: url, providerUsed: `Kling AI (${cfg.model})` };
   }
 
-  if (cfg.provider === 'runway') {
+  if (cfg.provider === 'runway' && !cfg.baseUrl?.trim()) {
     const res = await callUpstream({
       url: 'https://api.dev.runwayml.com/v1/image_to_video',
       headers: {
@@ -878,15 +1418,16 @@ export async function generateVideoWithAI(
     const d = res.data as { output?: string[]; id?: string; error?: string };
     if (!res.ok) throw new Error(d?.error || `Runway HTTP ${res.status}`);
     const url = d.output?.[0];
-    if (!url) throw new Error(`Runway task created (${d.id || 'queued'}). Poll Runway task status for MP4 output.`);
+    if (!url) throw new Error(`Runway task created (${d.id || 'queued'}).`);
     return { mediaType: 'video', mediaUrl: url, providerUsed: `Runway (${cfg.model})` };
   }
 
-  // Custom / Luma / Veo webhook adapter
-  const targetUrl =
+  // Custom / 9router / Luma / Veo Video Gateway
+  const defaultVideoUrl =
     cfg.provider === 'luma'
       ? 'https://api.lumalabs.ai/dream-machine/v1/generations'
-      : cfg.baseUrl || 'http://localhost:8090/generate-video';
+      : 'https://api.9router.com/v1/videos/generations';
+  const targetUrl = resolveGatewayEndpoint(cfg.baseUrl, defaultVideoUrl, '/videos/generations');
   const res = await callUpstream({
     url: targetUrl,
     headers: {
@@ -897,17 +1438,31 @@ export async function generateVideoWithAI(
       mode,
       model: cfg.model,
       prompt: compiled.fullPrompt,
+      negative_prompt: compiled.negativePrompt,
       image_url: mode === 'img2vid' ? shot.mediaUrl : undefined,
+      reference_images: compiled.referenceImages,
       seed: compiled.lockedSeed,
       aspect_ratio: bible.look.aspectRatio,
+      duration: shot.duration,
     },
     useLocalProxy: cfg.useLocalProxy,
   });
-  const d = res.data as { videoUrl?: string; url?: string; assets?: { video?: string } };
-  if (!res.ok) throw new Error(`Video Provider HTTP ${res.status}`);
-  const videoUrl = d.videoUrl || d.url || d.assets?.video;
+  const d = res.data as {
+    videoUrl?: string;
+    url?: string;
+    video?: { url?: string };
+    data?: { url?: string }[];
+    assets?: { video?: string };
+    error?: { message?: string };
+  };
+  if (!res.ok) throw new Error(d?.error?.message || `Video Gateway HTTP ${res.status}`);
+  const videoUrl = d.videoUrl || d.url || d.video?.url || d.data?.[0]?.url || d.assets?.video;
   if (!videoUrl) throw new Error('Video generation job submitted; awaiting rendered video URL.');
-  return { mediaType: 'video', mediaUrl: videoUrl, providerUsed: `${cfg.provider} (${cfg.model})` };
+  return {
+    mediaType: 'video',
+    mediaUrl: videoUrl,
+    providerUsed: `${cfg.provider === 'custom' ? 'Custom / 9router' : cfg.provider} (${cfg.model})`,
+  };
 }
 
 export async function generateVoiceWithAI(
@@ -922,7 +1477,7 @@ export async function generateVoiceWithAI(
     return { audioUrl: undefined, providerUsed: 'Built-in Web Speech Studio' };
   }
 
-  if (cfg.provider === 'elevenlabs') {
+  if (cfg.provider === 'elevenlabs' && !cfg.baseUrl?.trim()) {
     const voiceId = shot.voice.voiceId || cfg.extraVoiceId || 'EXAVITQu4vr4xnSDxMaL';
     const res = await callUpstream({
       url: `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`,
@@ -947,33 +1502,14 @@ export async function generateVoiceWithAI(
     };
   }
 
-  if (cfg.provider === 'openai-tts') {
-    const res = await callUpstream({
-      url: 'https://api.openai.com/v1/audio/speech',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${cfg.apiKey}`,
-      },
-      body: {
-        model: cfg.model,
-        input: shot.voice.text,
-        voice: shot.voice.voiceId || 'nova',
-        speed: shot.voice.rate,
-      },
-      useLocalProxy: cfg.useLocalProxy,
-      responseType: 'base64',
-    });
-    const d = res.data as { base64?: string; contentType?: string; error?: string };
-    if (!res.ok || !d.base64) throw new Error(d?.error || `OpenAI TTS HTTP ${res.status}`);
-    return {
-      audioUrl: `data:${d.contentType || 'audio/mpeg'};base64,${d.base64}`,
-      providerUsed: `OpenAI TTS (${cfg.model})`,
-    };
-  }
-
-  const customUrl = cfg.baseUrl || 'http://localhost:8880/v1/audio/speech';
+  // OpenAI TTS, Gemini TTS, or Custom / 9router (/audio/speech)
+  const defaultTtsUrl =
+    cfg.provider === 'custom'
+      ? 'https://api.9router.com/v1/audio/speech'
+      : 'https://api.openai.com/v1/audio/speech';
+  const endpoint = resolveGatewayEndpoint(cfg.baseUrl, defaultTtsUrl, '/audio/speech');
   const res = await callUpstream({
-    url: customUrl,
+    url: endpoint,
     headers: {
       'Content-Type': 'application/json',
       ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
@@ -981,16 +1517,17 @@ export async function generateVoiceWithAI(
     body: {
       model: cfg.model,
       input: shot.voice.text,
-      voice: shot.voice.voiceId || 'default',
+      voice: shot.voice.voiceId || 'nova',
+      speed: shot.voice.rate,
     },
     useLocalProxy: cfg.useLocalProxy,
     responseType: 'base64',
   });
-  const d = res.data as { base64?: string; contentType?: string };
-  if (!res.ok || !d.base64) throw new Error(`Custom TTS HTTP ${res.status}`);
+  const d = res.data as { base64?: string; contentType?: string; error?: string };
+  if (!res.ok || !d.base64) throw new Error(d?.error || `TTS Gateway HTTP ${res.status}`);
   return {
     audioUrl: `data:${d.contentType || 'audio/mpeg'};base64,${d.base64}`,
-    providerUsed: 'Custom TTS',
+    providerUsed: `${cfg.provider === 'custom' ? 'Custom / 9router' : cfg.provider} (${cfg.model})`,
   };
 }
 
@@ -1005,7 +1542,7 @@ export async function generateSfxWithAI(
     return { audioUrl: undefined, providerUsed: 'Built-in Web Audio Foley Synth' };
   }
 
-  if (cfg.provider === 'elevenlabs-sfx') {
+  if (cfg.provider === 'elevenlabs-sfx' && !cfg.baseUrl?.trim()) {
     const res = await callUpstream({
       url: 'https://api.elevenlabs.io/v1/sound-generation',
       headers: {
@@ -1028,27 +1565,34 @@ export async function generateSfxWithAI(
     };
   }
 
-  const targetUrl =
+  const defaultSfxUrl =
     cfg.provider === 'fal-audio'
       ? `https://fal.run/${cfg.model}`
-      : cfg.baseUrl || 'http://localhost:8890/generate-sfx';
+      : 'https://api.9router.com/v1/audio/sound-effects';
+  const targetUrl = resolveGatewayEndpoint(cfg.baseUrl, defaultSfxUrl, '/audio/sound-effects');
   const res = await callUpstream({
     url: targetUrl,
     headers: {
       'Content-Type': 'application/json',
-      ...(cfg.apiKey ? { Authorization: cfg.provider === 'fal-audio' ? `Key ${cfg.apiKey}` : `Bearer ${cfg.apiKey}` } : {}),
+      ...(cfg.apiKey
+        ? {
+            Authorization:
+              cfg.provider === 'fal-audio' ? `Key ${cfg.apiKey}` : `Bearer ${cfg.apiKey}`,
+          }
+        : {}),
     },
     body: {
+      model: cfg.model,
       prompt: shot.sfx.prompt || shot.sfx.preset,
       duration: shot.duration,
     },
     useLocalProxy: cfg.useLocalProxy,
   });
-  const d = res.data as { audio?: { url?: string }; url?: string };
-  if (!res.ok) throw new Error(`SFX Provider HTTP ${res.status}`);
+  const d = res.data as { audio?: { url?: string }; url?: string; error?: { message?: string } };
+  if (!res.ok) throw new Error(d?.error?.message || `SFX Gateway HTTP ${res.status}`);
   return {
     audioUrl: d.audio?.url || d.url,
-    providerUsed: `${cfg.provider} (${cfg.model})`,
+    providerUsed: `${cfg.provider === 'custom' ? 'Custom / 9router' : cfg.provider} (${cfg.model})`,
   };
 }
 
@@ -1060,11 +1604,15 @@ export async function testProviderConnection(
   if (cfg.provider === 'demo') {
     return { ok: true, message: 'Built-in local studio engine is active and ready (0 ms).' };
   }
-  if (!cfg.apiKey && !['ollama', 'comfyui', 'custom'].includes(cfg.provider)) {
-    return { ok: false, message: 'API key is empty. Paste your key or switch to Built-in Local Engine.' };
+  if (!cfg.apiKey && !['ollama', 'comfyui'].includes(cfg.provider)) {
+    return {
+      ok: false,
+      message: 'API key is empty. Paste your Custom API Key (e.g. 9router key) or switch to Built-in Local Engine.',
+    };
   }
+  const gw = cfg.baseUrl?.trim() ? ` via ${cfg.baseUrl.trim()}` : '';
   return {
     ok: true,
-    message: `Configuration validated for ${cfg.provider} (${cfg.model}). Local proxy: ${cfg.useLocalProxy ? 'ON' : 'OFF'}.`,
+    message: `Configuration ready for ${cfg.provider === 'custom' ? 'Custom / 9router' : cfg.provider} (${cfg.model})${gw}. Local proxy: ${cfg.useLocalProxy ? 'ON' : 'OFF'}.`,
   };
 }

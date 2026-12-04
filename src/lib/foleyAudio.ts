@@ -1,0 +1,240 @@
+import type { SfxPreset, Shot } from '../types/studio';
+
+export const SFX_PRESET_LABELS: Record<SfxPreset, string> = {
+  none: 'None (Silent)',
+  'rain-night': 'Heavy Night Rain & Wet Concrete',
+  'subway-rumble': 'Approaching Express Train Rumble',
+  'footsteps-wet': 'Slow Footsteps on Wet Platform',
+  'clock-tick': 'Brass Chronometer Escapement Tick',
+  'city-wind': 'Nocturnal High-Altitude Wind',
+  'tension-drone': 'Sub-Bass Cinema Tension Drone',
+  'camera-shutter': 'Mechanical Shutter / Relay Click',
+  'door-chime': 'Station Transit Chime',
+  custom: 'Custom / AI Generated Audio',
+};
+
+/**
+ * Built-in Web Audio API Cinema Foley & Voice Engine.
+ * Provides live audible SFX and synchronized voice auditioning out of the box,
+ * plus plays uploaded/API-generated MP3/WAV blobs when connected to ElevenLabs / OpenAI.
+ */
+class StudioAudioEngine {
+  private ctx: AudioContext | null = null;
+  private activeNodes: AudioNode[] = [];
+  private activeAudioEl: HTMLAudioElement | null = null;
+  private activeSfxEl: HTMLAudioElement | null = null;
+  private currentShotId: string | null = null;
+
+  private ensureContext(): AudioContext {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume();
+    }
+    return this.ctx;
+  }
+
+  public stopAll(): void {
+    this.activeNodes.forEach((n) => {
+      try {
+        if ('stop' in n && typeof (n as OscillatorNode).stop === 'function') {
+          (n as OscillatorNode).stop();
+        }
+        n.disconnect();
+      } catch {
+        // Ignore already stopped nodes
+      }
+    });
+    this.activeNodes = [];
+
+    if (this.activeAudioEl) {
+      this.activeAudioEl.pause();
+      this.activeAudioEl = null;
+    }
+    if (this.activeSfxEl) {
+      this.activeSfxEl.pause();
+      this.activeSfxEl = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    this.currentShotId = null;
+  }
+
+  public playSfxPreset(
+    preset: SfxPreset,
+    durationSec: number,
+    volume = 0.6,
+    customAudioUrl?: string
+  ): void {
+    if (preset === 'none' && !customAudioUrl) return;
+    const vol = Math.max(0, Math.min(1, volume));
+    if (vol <= 0.01) return;
+
+    if (customAudioUrl) {
+      const audio = new Audio(customAudioUrl);
+      audio.volume = vol;
+      void audio.play().catch(() => {});
+      this.activeSfxEl = audio;
+      return;
+    }
+
+    const ctx = this.ensureContext();
+    const now = ctx.currentTime;
+    const dur = Math.max(0.8, Math.min(15, durationSec));
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.001, now);
+    master.gain.exponentialRampToValueAtTime(vol * 0.45, now + 0.15);
+    master.gain.setValueAtTime(vol * 0.45, Math.max(now + 0.2, now + dur - 0.25));
+    master.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    master.connect(ctx.destination);
+    this.activeNodes.push(master);
+
+    if (preset === 'rain-night' || preset === 'city-wind') {
+      const bufferSize = Math.floor(ctx.sampleRate * dur);
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      let b0 = 0;
+      let b1 = 0;
+      let b2 = 0;
+      for (let i = 0; i < bufferSize; i++) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.997 * b0 + white * 0.029;
+        b1 = 0.985 * b1 + white * 0.032;
+        b2 = 0.95 * b2 + white * 0.048;
+        data[i] = (b0 + b1 + b2 + white * 0.14) * 0.35;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = preset === 'rain-night' ? 'bandpass' : 'lowpass';
+      filter.frequency.setValueAtTime(preset === 'rain-night' ? 1550 : 420, now);
+      if (preset === 'city-wind') {
+        filter.frequency.linearRampToValueAtTime(760, now + dur * 0.5);
+        filter.frequency.linearRampToValueAtTime(340, now + dur);
+      }
+      filter.Q.value = preset === 'rain-night' ? 0.65 : 2.2;
+
+      src.connect(filter);
+      filter.connect(master);
+      src.start(now);
+      src.stop(now + dur);
+      this.activeNodes.push(src, filter);
+    } else if (preset === 'subway-rumble' || preset === 'tension-drone') {
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      osc1.type = preset === 'subway-rumble' ? 'sawtooth' : 'sine';
+      osc2.type = 'triangle';
+      osc1.frequency.setValueAtTime(preset === 'subway-rumble' ? 46 : 55, now);
+      osc2.frequency.setValueAtTime(preset === 'subway-rumble' ? 69 : 82.5, now);
+      if (preset === 'subway-rumble') {
+        osc1.frequency.linearRampToValueAtTime(64, now + dur * 0.65);
+        osc1.frequency.linearRampToValueAtTime(38, now + dur);
+      }
+
+      const lpf = ctx.createBiquadFilter();
+      lpf.type = 'lowpass';
+      lpf.frequency.setValueAtTime(preset === 'subway-rumble' ? 180 : 260, now);
+
+      osc1.connect(lpf);
+      osc2.connect(lpf);
+      lpf.connect(master);
+      osc1.start(now);
+      osc2.start(now);
+      osc1.stop(now + dur);
+      osc2.stop(now + dur);
+      this.activeNodes.push(osc1, osc2, lpf);
+    } else if (preset === 'clock-tick' || preset === 'footsteps-wet') {
+      const stepInterval = preset === 'clock-tick' ? 0.5 : 0.68;
+      for (let t = 0.08; t < dur - 0.1; t += stepInterval) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = preset === 'clock-tick' ? 'triangle' : 'sine';
+        const baseFreq = preset === 'clock-tick' ? (Math.round(t * 2) % 2 === 0 ? 1820 : 1460) : 115;
+        osc.frequency.setValueAtTime(baseFreq, now + t);
+        osc.frequency.exponentialRampToValueAtTime(preset === 'clock-tick' ? 420 : 42, now + t + 0.06);
+
+        g.gain.setValueAtTime(0.001, now + t);
+        g.gain.linearRampToValueAtTime(0.9, now + t + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.001, now + t + (preset === 'clock-tick' ? 0.045 : 0.14));
+
+        osc.connect(g);
+        g.connect(master);
+        osc.start(now + t);
+        osc.stop(now + t + 0.16);
+        this.activeNodes.push(osc, g);
+      }
+    } else if (preset === 'door-chime' || preset === 'camera-shutter') {
+      const freqs = preset === 'door-chime' ? [523.25, 659.25] : [980, 320];
+      freqs.forEach((f, idx) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = preset === 'door-chime' ? 'sine' : 'square';
+        const start = now + 0.1 + idx * (preset === 'door-chime' ? 0.28 : 0.05);
+        const tail = preset === 'door-chime' ? 0.85 : 0.05;
+        osc.frequency.setValueAtTime(f, start);
+        g.gain.setValueAtTime(0.001, start);
+        g.gain.linearRampToValueAtTime(0.55, start + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, start + tail);
+        osc.connect(g);
+        g.connect(master);
+        osc.start(start);
+        osc.stop(start + tail + 0.02);
+        this.activeNodes.push(osc, g);
+      });
+    }
+  }
+
+  public playVoice(shot: Shot, masterVolume = 0.85): void {
+    const vol = Math.max(0, Math.min(1, shot.voice.volume * masterVolume));
+    if (vol <= 0.01) return;
+
+    if (shot.voice.audioUrl) {
+      const audio = new Audio(shot.voice.audioUrl);
+      audio.volume = vol;
+      void audio.play().catch(() => {});
+      this.activeAudioEl = audio;
+      return;
+    }
+
+    if (!shot.voice.text.trim()) return;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(shot.voice.text);
+      utter.pitch = shot.voice.pitch;
+      utter.rate = shot.voice.rate;
+      utter.volume = vol;
+      window.speechSynthesis.speak(utter);
+    } catch {
+      // Ignore speech synthesis errors on headless browsers
+    }
+  }
+
+  public triggerShotAudio(
+    shot: Shot,
+    options: { voiceEnabled: boolean; sfxEnabled: boolean; masterVolume: number }
+  ): void {
+    if (this.currentShotId === shot.id) return;
+    this.stopAll();
+    this.currentShotId = shot.id;
+
+    if (options.sfxEnabled) {
+      this.playSfxPreset(
+        shot.sfx.preset,
+        shot.duration,
+        shot.sfx.volume * options.masterVolume,
+        shot.sfx.audioUrl
+      );
+    }
+    if (options.voiceEnabled) {
+      this.playVoice(shot, options.masterVolume);
+    }
+  }
+}
+
+export const studioAudio = new StudioAudioEngine();

@@ -13,6 +13,7 @@ import { compileShotPrompt, generateMaskDataUrl } from './continuityEngine';
 import {
   applyLocalizedRegionRevision,
   ART_STYLE_META,
+  renderArchitecturalSetPlate,
   renderCinematicFrame,
   renderEntityBoard,
   renderStyledCharacterPortrait,
@@ -791,18 +792,24 @@ No markdown fences.\n\nSCRIPT:\n${scriptText.slice(0, 12000)}`;
           if (prev) return { ...prev, canvasPos: { x: locsStart + idx * 238, y: 36 } };
           const seed = hash(`loc-${l.name}`);
           const handle = `@${l.name.toLowerCase().replace(/^(int\.|ext\.)\s*/i, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 18) || `set${idx + 1}`}`;
-          return {
+          const isInt = /\b(int\.|room|kamar|office|kantor|kitchen|dapur|corridor|lorong|cafe|hall|dome|control)\b/i.test(l.name);
+          const locDraft: BibleLocation = {
             id: `loc-${seed}`,
             handle,
             name: l.name.trim(),
+            environmentType: isInt ? 'interior-room' : 'building-exterior',
             description: l.description || `Consistent cinema set for ${l.name.trim()}`,
+            spatialLayout: isInt
+              ? 'Primary window/light source on left wall, focal furniture/doorway at back wall, practical lamp on right'
+              : 'Primary building facade centered-left, main entrance colonnade in mid-ground, consistent horizon line',
             lighting: l.lighting || 'Motivated cinema lighting',
             atmosphere: l.atmosphere || 'Naturalistic depth and air',
             palette: ['#0B1520', '#163042', '#E5A93B', '#4EC4DB'],
             lockedSeed: seed,
-            referenceImageUrl: renderEntityBoard('location', handle, ['#0B1520', '#163042', '#E5A93B', '#4EC4DB'], seed),
             canvasPos: { x: locsStart + idx * 238, y: 36 },
           };
+          locDraft.referenceImageUrl = renderArchitecturalSetPlate(locDraft, artStyle, '', 0);
+          return locDraft;
         });
 
         if (llmProps.length > 0 || llmLocs.length > 0) {
@@ -928,11 +935,18 @@ No markdown fences.\n\nSCRIPT:\n${scriptText.slice(0, 12000)}`;
       .slice(0, 18);
     const handle = `@${slug || 'set'}`;
     const isDay = /DAY|SIANG|PAGI|MORNING|DAWN|FAJAR/i.test(locName);
-    finalLocations.push({
+    const isInt = /\b(int\.|room|kamar|bedroom|office|kantor|kitchen|dapur|corridor|lorong|cafe|kafe|control|dome|hall|ruang)\b/i.test(
+      locName
+    );
+    const locObj: BibleLocation = {
       id: `loc-${seed}`,
       handle,
       name: locName,
-      description: `Production set for ${locName}, maintaining consistent spatial geometry, background props, and horizon line.`,
+      environmentType: isInt ? 'interior-room' : 'building-exterior',
+      description: `Production ${isInt ? 'interior room' : 'architectural building / exterior'} set for ${locName}, maintaining identical wall materials, scale, and background landmarks.`,
+      spatialLayout: isInt
+        ? 'Main window light from left wall, primary architectural focal point at north wall, practical warm lamp on right'
+        : 'Main building facade anchored center-left, street/platform ground plane in foreground, consistent skyline depth',
       lighting: isDay
         ? 'Motivated natural daylight with soft directional contrast'
         : 'Practical warm 2800K lamps balanced against deep nocturnal shadows',
@@ -943,9 +957,19 @@ No markdown fences.\n\nSCRIPT:\n${scriptText.slice(0, 12000)}`;
         ? ['#1C2B36', '#385364', '#E8B86D', '#8AC7DB']
         : ['#0B1520', '#163042', '#E5A93B', '#4EC4DB'],
       lockedSeed: seed,
-      referenceImageUrl: renderEntityBoard('location', handle, ['#0B1520', '#163042', '#E5A93B', '#4EC4DB'], seed),
       canvasPos: { x: 0, y: 36 },
-    });
+    };
+    locObj.referenceImageUrl = renderArchitecturalSetPlate(locObj, artStyle, '', 0);
+    locObj.setHistory = [
+      {
+        id: `set-${locObj.id}-v1`,
+        version: 1,
+        url: locObj.referenceImageUrl,
+        note: 'Initial clean plate from script',
+        providerUsed: 'Built-in Set Architect',
+      },
+    ];
+    finalLocations.push(locObj);
   });
 
   if (finalLocations.length === 0 && existingBible.locations.length > 0) {
@@ -1378,6 +1402,115 @@ export async function generateCharacterPortraitWithAI(
       negativePrompt: dummyBible.look.negativePrompt,
       referenceImages: character.referenceImageUrl ? [character.referenceImageUrl] : [],
       lockedSeed: character.lockedSeed + variantOffset * 29,
+      consistencyScore: 100,
+      checks: [],
+    },
+    dummyShot,
+    dummyBible,
+    config,
+    variantOffset
+  );
+}
+
+/**
+ * Generates or revises an empty Master Set Clean Plate (Room Interior, Building Facade,
+ * Street, or Landscape) so every camera angle in that scene shares identical spatial geometry.
+ */
+export async function generateLocationSetWithAI(
+  location: BibleLocation,
+  artStyle: VisualArtStyle,
+  customArtStyle: string,
+  revisionNote: string,
+  config: AIProvidersConfig,
+  variantOffset = 0
+): Promise<{ mediaUrl: string; providerUsed: string }> {
+  const cfg = config.image;
+  const stylePrompt =
+    artStyle === 'custom' && customArtStyle.trim()
+      ? customArtStyle.trim()
+      : ART_STYLE_META[artStyle].promptPrefix;
+
+  const fullPrompt = [
+    `[EMPTY ARCHITECTURAL MASTER SET CLEAN PLATE - NO PEOPLE] ${stylePrompt}.`,
+    `Set Name: ${location.name} (${location.environmentType || 'interior-room'}).`,
+    `Architecture & Materials: ${location.description}.`,
+    location.spatialLayout ? `Fixed Spatial Geography: ${location.spatialLayout}.` : '',
+    `Lighting: ${location.lighting}. Atmosphere: ${location.atmosphere}.`,
+    `Wide architectural establishing view, empty set clean plate with zero characters, crisp perspective geometry.`,
+    revisionNote.trim() ? `[SET DESIGN REVISION]: ${revisionNote.trim()}` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  if (cfg.provider === 'demo' || (!cfg.apiKey && !['comfyui', 'custom'].includes(cfg.provider))) {
+    await new Promise((r) => setTimeout(r, 380));
+    const url = renderArchitecturalSetPlate(location, artStyle, revisionNote, variantOffset);
+    return {
+      mediaUrl: url,
+      providerUsed: `Built-in Set Architect (${ART_STYLE_META[artStyle].badge})`,
+    };
+  }
+
+  const dummyShot: Shot = {
+    id: `set-${location.id}`,
+    code: 'SET',
+    sceneNumber: 0,
+    title: location.name,
+    shotType: 'Wide Architectural Clean Plate, 24mm',
+    duration: 1,
+    transition: 'cut',
+    actionPrompt: fullPrompt,
+    cameraMotion: 'static',
+    characterIds: [],
+    propIds: [],
+    locationId: location.id,
+    canvasPos: { x: 0, y: 0 },
+    seed: location.lockedSeed + variantOffset * 31,
+    mediaType: 'image',
+    mediaUrl: location.referenceImageUrl || '',
+    activeRevisionId: '',
+    revisions: [],
+    annotations: [],
+    grade: {
+      lut: 'neutral',
+      exposure: 0,
+      contrast: 0,
+      saturation: 0,
+      temperature: 0,
+      vignette: 0,
+      grain: 0,
+      letterbox: false,
+    },
+    transform: { scale: 1, offsetX: 0, offsetY: 0, flipX: false },
+    voice: { speakerName: '', text: '', pitch: 1, rate: 1, volume: 0, status: 'idle' },
+    sfx: { preset: 'none', prompt: '', volume: 0, status: 'idle' },
+    subtitle: '',
+  };
+
+  const dummyBible: ContinuityBibleData = {
+    characters: [],
+    props: [],
+    locations: [location],
+    look: {
+      aspectRatio: '16:9',
+      fps: 24,
+      artStyle,
+      customArtStyle,
+      cameraSpec: 'Architectural Tilt-Shift Camera',
+      lensSpec: '24mm Wide Prime',
+      lightingStyle: location.lighting,
+      stylePrefix: stylePrompt,
+      negativePrompt: 'people, crowd, characters, blurry walls, warped perspective, watermark',
+      defaultLut: 'neutral',
+    },
+  };
+
+  return generateImageWithAI(
+    {
+      fullPrompt,
+      negativePrompt: dummyBible.look.negativePrompt,
+      referenceImages: location.referenceImageUrl ? [location.referenceImageUrl] : [],
+      lockedSeed: location.lockedSeed + variantOffset * 31,
       consistencyScore: 100,
       checks: [],
     },

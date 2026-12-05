@@ -131,11 +131,17 @@ export function compileShotPrompt(
     sections.push(`[OBJECT CONTINUITY]\n${propLines.join('\n')}`);
   }
 
-  // 5. Locked Location / Set
+  // 5. Locked Location / Room / Building Set (Clean Plate + Spatial Geography)
   if (location) {
     if (location.referenceImageUrl) referenceImages.push(location.referenceImageUrl);
+    const spatial = location.spatialLayout
+      ? ` Spatial geography lock (keep room/building geometry fixed across angles): ${location.spatialLayout}.`
+      : '';
+    const envLabel = location.environmentType
+      ? `[${location.environmentType.toUpperCase()}] `
+      : '';
     sections.push(
-      `[SET CONTINUITY] ${location.name} (${location.handle}, seed:${location.lockedSeed}): ${location.description}. Lighting: ${location.lighting}. Atmosphere: ${location.atmosphere}. Palette: ${location.palette.join(', ')}.`
+      `[SET & ARCHITECTURAL CONTINUITY] ${envLabel}${location.name} (${location.handle}, seed:${location.lockedSeed}): ${location.description}.${spatial} Lighting: ${location.lighting}. Atmosphere: ${location.atmosphere}. Palette: ${location.palette.join(', ')}.`
     );
   }
 

@@ -263,12 +263,22 @@ export interface BibleLocation {
   id: string;
   handle: string; // @station-nine
   name: string;
+  environmentType?: 'interior-room' | 'building-exterior' | 'urban-street' | 'nature';
   description: string;
+  spatialLayout?: string; // Fixed positions of windows, doors, walls, landmarks for 3D room continuity
   lighting: string;
   atmosphere: string;
   palette: string[];
   lockedSeed: number;
   referenceImageUrl?: string;
+  setHistory?: {
+    id: string;
+    version: number;
+    url: string;
+    note: string;
+    providerUsed: string;
+  }[];
+  setApproved?: boolean;
   canvasPos: CanvasPoint;
 }
 

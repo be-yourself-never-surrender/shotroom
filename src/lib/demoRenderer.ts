@@ -1,5 +1,6 @@
 import type {
   BibleCharacter,
+  BibleLocation,
   ContinuityBibleData,
   NormalizedBox,
   Shot,
@@ -874,6 +875,216 @@ export function renderStyledCharacterPortrait(
   ctx.fillStyle = '#9BA3B0';
   ctx.font = '500 11px "JetBrains Mono", monospace';
   ctx.fillText(`LOCKED SEED #${character.lockedSeed}`, w - 165, h - 11);
+
+  drawFilmGrain(ctx, w, h, rand);
+  return canvas.toDataURL('image/jpeg', 0.92);
+}
+
+/**
+ * Renders an architectural Master Set Clean Plate (Interior Room, Building Exterior,
+ * Urban Street, or Landscape) in the chosen VisualArtStyle, reacting to room/building
+ * descriptions and director revision notes (windows, warm wood, neon facade, modern glass, etc.).
+ */
+export function renderArchitecturalSetPlate(
+  location: BibleLocation,
+  artStyle: VisualArtStyle,
+  revisionNote = '',
+  variantOffset = 0
+): string {
+  const w = 640;
+  const h = 360;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+
+  const seed = location.lockedSeed + variantOffset * 113 + revisionNote.length * 19;
+  const rand = seededRand(seed);
+  const spec = `${location.name} ${location.description} ${location.spatialLayout || ''} ${location.lighting} ${revisionNote}`.toLowerCase();
+
+  const isInterior =
+    location.environmentType === 'interior-room' ||
+    /\b(int\.|room|kamar|bedroom|office|kantor|kitchen|dapur|lobby|corridor|lorong|cafe|kafe|control|studio|vanity|hall|ruang)\b/.test(
+      spec
+    );
+  const isDay = /\b(day|siang|pagi|morning|sunlit|cerah|bright|white|cream|krem)\b/.test(spec);
+  const isWarmWood = /\b(wood|kayu|warm|hangat|cozy|beige|krem|amber|emas)\b/.test(spec);
+  const isCyberNeon = /\b(neon|cyber|futuristic|cyan|blue|biru|sci-fi)\b/.test(spec);
+
+  // Base sky / room ambient tone
+  const cTop =
+    artStyle === 'anime'
+      ? isDay
+        ? '#487AC6'
+        : '#182952'
+      : isDay
+        ? isWarmWood
+          ? '#473D33'
+          : '#313E4A'
+        : '#0D141E';
+  const cMid =
+    artStyle === 'anime'
+      ? isDay
+        ? '#8EC0E8'
+        : '#35457A'
+      : isDay
+        ? isWarmWood
+          ? '#6E5B49'
+          : '#4D6172'
+        : isCyberNeon
+          ? '#132E42'
+          : '#1A2533';
+  const cFloor = isWarmWood ? '#2B2017' : isDay ? '#222830' : '#090D13';
+
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, cTop);
+  bg.addColorStop(0.62, cMid);
+  bg.addColorStop(1, cFloor);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  if (isInterior) {
+    // 1-Point Perspective Interior Room Geometry (Left wall, Back wall, Right wall, Ceiling, Floor)
+    const vx1 = 135;
+    const vy1 = 68;
+    const vx2 = w - 135;
+    const vy2 = h - 88;
+
+    // Back wall
+    ctx.fillStyle = isDay ? (isWarmWood ? '#5A4B3C' : '#3B4856') : '#151D28';
+    ctx.fillRect(vx1, vy1, vx2 - vx1, vy2 - vy1);
+
+    // Perspective room corner lines
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(vx1, vy1, vx2 - vx1, vy2 - vy1);
+    [
+      [0, 0, vx1, vy1],
+      [w, 0, vx2, vy1],
+      [0, h, vx1, vy2],
+      [w, h, vx2, vy2],
+    ].forEach(([x1, y1, x2, y2]) => {
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    });
+
+    // Large architectural window on Left or Back wall casting volumetric light shaft
+    const winColor = isDay
+      ? 'rgba(255, 244, 214, 0.82)'
+      : isCyberNeon
+        ? 'rgba(92, 218, 245, 0.62)'
+        : 'rgba(229, 169, 59, 0.52)';
+    ctx.fillStyle = winColor;
+    ctx.fillRect(vx1 + 26, vy1 + 22, 118, vy2 - vy1 - 52);
+    // Window mullions
+    ctx.strokeStyle = '#141820';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(vx1 + 26, vy1 + 22, 118, vy2 - vy1 - 52);
+    ctx.beginPath();
+    ctx.moveTo(vx1 + 85, vy1 + 22);
+    ctx.lineTo(vx1 + 85, vy2 - 30);
+    ctx.moveTo(vx1 + 26, (vy1 + vy2) / 2);
+    ctx.lineTo(vx1 + 144, (vy1 + vy2) / 2);
+    ctx.stroke();
+
+    // Volumetric floor light spill from window
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const spill = ctx.createLinearGradient(vx1 + 26, vy2 - 30, vx1 + 240, h);
+    spill.addColorStop(0, isDay ? 'rgba(255,232,185,0.34)' : 'rgba(92,214,240,0.22)');
+    spill.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = spill;
+    ctx.beginPath();
+    ctx.moveTo(vx1 + 26, vy2 - 30);
+    ctx.lineTo(vx1 + 144, vy2 - 30);
+    ctx.lineTo(vx1 + 275, h);
+    ctx.lineTo(40, h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Right-side practical lamp + desk/console silhouette (spatial anchor)
+    ctx.fillStyle = '#10141B';
+    ctx.fillRect(vx2 - 135, vy2 - 48, 115, 52);
+    const lampGlow = ctx.createRadialGradient(vx2 - 58, vy1 + 64, 4, vx2 - 58, vy1 + 64, 92);
+    lampGlow.addColorStop(0, 'rgba(255, 206, 120, 0.85)');
+    lampGlow.addColorStop(0.4, 'rgba(229, 169, 59, 0.25)');
+    lampGlow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = lampGlow;
+    ctx.beginPath();
+    ctx.arc(vx2 - 58, vy1 + 64, 92, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Building Exterior / Architectural Skyline & Street Clean Plate
+    // Background city towers
+    for (let i = 0; i < 8; i++) {
+      const bx = 24 + i * 78;
+      const bw = 54 + (i % 3) * 18;
+      const bh = 110 + ((i * 37) % 130);
+      ctx.fillStyle = i % 2 === 0 ? '#101620' : '#151E2B';
+      ctx.fillRect(bx, h * 0.72 - bh, bw, bh);
+
+      // Lit architectural window grid
+      ctx.fillStyle = isDay
+        ? 'rgba(205, 230, 248, 0.35)'
+        : i % 3 === 0
+          ? 'rgba(92, 214, 240, 0.48)'
+          : 'rgba(235, 182, 88, 0.52)';
+      for (let wy = h * 0.72 - bh + 12; wy < h * 0.72 - 14; wy += 16) {
+        for (let wx = bx + 8; wx < bx + bw - 10; wx += 12) {
+          if (rand() > 0.38) ctx.fillRect(wx, wy, 6, 8);
+        }
+      }
+    }
+
+    // Hero Main Building Facade (center-left focal architecture)
+    ctx.fillStyle = '#18212E';
+    ctx.fillRect(168, 74, 244, h * 0.72 - 74);
+    ctx.strokeStyle = isCyberNeon ? '#4EC4DB' : '#E5A93B';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(168, 74, 244, h * 0.72 - 74);
+
+    // Entrance colonnade / glowing doorway
+    const doorGlow = ctx.createRadialGradient(290, h * 0.72 - 24, 6, 290, h * 0.72 - 24, 88);
+    doorGlow.addColorStop(0, 'rgba(255, 212, 132, 0.85)');
+    doorGlow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = doorGlow;
+    ctx.fillRect(210, h * 0.72 - 90, 160, 90);
+
+    // Street / Plaza ground plane with reflections
+    ctx.fillStyle = '#0B0F15';
+    ctx.fillRect(0, h * 0.72, w, h * 0.28);
+    if (/rain|hujan|wet|basah|night|malam/.test(spec)) {
+      drawRainStreaks(ctx, w, h, rand, 95);
+    }
+  }
+
+  // Top Clean Plate Slate Header
+  ctx.fillStyle = 'rgba(10, 12, 16, 0.84)';
+  ctx.fillRect(0, 0, w, 34);
+  ctx.fillStyle = '#7DE6F8';
+  ctx.font = '600 11.5px "JetBrains Mono", monospace';
+  ctx.fillText(
+    `${isInterior ? 'INTERIOR CLEAN PLATE' : 'BUILDING / EXT SET'} // ${location.handle.toUpperCase()}`,
+    14,
+    21
+  );
+  ctx.fillStyle = '#E5A93B';
+  ctx.fillText(ART_STYLE_META[artStyle].badge, w - 124, 21);
+
+  // Bottom palette & spatial seed bar
+  ctx.fillStyle = 'rgba(10, 12, 16, 0.82)';
+  ctx.fillRect(0, h - 28, w, 28);
+  location.palette.slice(0, 4).forEach((col, i) => {
+    ctx.fillStyle = col;
+    ctx.fillRect(14 + i * 26, h - 19, 18, 10);
+  });
+  ctx.fillStyle = '#9BA3B0';
+  ctx.font = '500 10.5px "JetBrains Mono", monospace';
+  ctx.fillText(`SET SEED #${location.lockedSeed}`, w - 142, h - 10);
 
   drawFilmGrain(ctx, w, h, rand);
   return canvas.toDataURL('image/jpeg', 0.92);

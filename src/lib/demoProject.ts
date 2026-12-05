@@ -1,5 +1,6 @@
 import type { ContinuityBibleData, FilmProject, Shot } from '../types/studio';
 import {
+  renderArchitecturalSetPlate,
   renderCharacterSheet,
   renderCinematicFrame,
   renderEntityBoard,
@@ -67,14 +68,18 @@ export function createDemoProject(): FilmProject {
     id: 'loc-station-nine',
     handle: '@station-nine',
     name: 'STATION NINE PLATFORM - NIGHT',
+    environmentType: 'building-exterior' as const,
     description: 'Brutalist subterranean rail platform with long concrete canopy, glowing STATION 09 cyan sign, wet black slate floor',
+    spatialLayout: 'Concrete canopy columns running left-to-right, glowing cyan STATION 09 sign mounted upper-right, wet rail tracks along lower horizon',
     lighting: 'Overhead warm 2800K tungsten ceiling lamps balanced against 6500K cyan neon mist',
     atmosphere: 'Steady midnight rain, reflective wet puddles, drifting train tunnel vapor',
     palette: ['#0B1520', '#163042', '#E5A93B', '#4EC4DB'],
     lockedSeed: 311880,
-    referenceImageUrl: renderEntityBoard('location', '@station-nine', ['#0B1520', '#163042', '#E5A93B', '#4EC4DB'], 311880),
+    referenceImageUrl: '',
+    setApproved: true,
     canvasPos: { x: 754, y: 36 },
   };
+  stationLoc.referenceImageUrl = renderArchitecturalSetPlate(stationLoc, 'neo-noir', '', 0);
 
   const bible: ContinuityBibleData = {
     characters: [mayaChar, julianChar],

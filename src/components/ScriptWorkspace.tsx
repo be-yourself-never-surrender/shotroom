@@ -377,14 +377,23 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
           </div>
         </div>
 
-        <div className="flex-1 p-5 overflow-hidden flex flex-col">
+        <div className="flex-1 p-5 overflow-hidden flex flex-col gap-2">
           <textarea
             value={scriptText}
             onChange={(e) => onScriptChange(e.target.value)}
             spellCheck={false}
-            className="flex-1 w-full max-w-4xl mx-auto rounded-lg bg-[#12151B] border border-[#242934] focus:border-[#E5A93B]/70 focus:outline-none p-6 font-mono text-[13px] leading-[1.7] text-[#E6EAF0] resize-none shadow-inner"
+            className="flex-1 w-full max-w-4xl mx-auto rounded-xl bg-[#12151C] border border-white/[0.08] focus:border-[#E5A93B]/70 focus:outline-none p-6 font-mono text-[13px] leading-[1.75] text-[#E6EAF0] resize-none shadow-inner"
             placeholder="Write, paste, or generate your screenplay here. Then click 'Read & Cast Characters' to extract every character and generate their visual portraits..."
           />
+          <div className="w-full max-w-4xl mx-auto px-1 flex items-center justify-between text-[10.5px] font-mono text-[#6F7889]">
+            <span>
+              {scriptText.split(/\r?\n/).length} lines ·{' '}
+              {scriptText.trim() ? scriptText.trim().split(/\s+/).length : 0} words
+            </span>
+            <span>
+              Target: {formatHumanDuration(computedTotalSeconds)} (~{estimatedShots} beats)
+            </span>
+          </div>
         </div>
       </div>
     </div>

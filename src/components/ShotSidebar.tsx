@@ -39,11 +39,11 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
 }) => {
   if (collapsed) {
     return (
-      <aside className="w-9 shrink-0 bg-[#111317] border-r border-[#232730] flex flex-col items-center py-2 gap-2">
+      <aside className="w-9 shrink-0 bg-[#101217] border-r border-white/[0.07] flex flex-col items-center py-2.5 gap-2">
         <button
           onClick={onToggleCollapse}
           title="Expand Shots Sidebar"
-          className="p-1.5 rounded text-[#8B93A1] hover:text-[#F0F2F5] hover:bg-[#1C2029]"
+          className="p-1.5 rounded-md text-[#8B93A1] hover:text-[#F0F2F5] hover:bg-white/[0.07]"
         >
           <ChevronRight className="w-4 h-4" />
         </button>
@@ -57,29 +57,29 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
   const totalSec = shots.reduce((acc, s) => acc + s.duration, 0);
 
   return (
-    <aside className="w-[224px] shrink-0 bg-[#111317] border-r border-[#232730] flex flex-col min-h-0 select-none">
+    <aside className="w-[204px] shrink-0 bg-[#101217] border-r border-white/[0.07] flex flex-col min-h-0 select-none">
       {/* Header */}
-      <div className="h-10 shrink-0 px-3 border-b border-[#222630] flex items-center justify-between">
+      <div className="h-10 shrink-0 px-3 border-b border-white/[0.06] flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-[#C6CDD9]">
             {t(locale, 'shots')}
           </span>
-          <span className="font-mono text-[10px] text-[#7A8291] bg-[#191D25] px-1.5 py-0.5 rounded">
-            {shots.length} / {totalSec.toFixed(1)}s
+          <span className="font-mono text-[10px] text-[#7A8291] bg-white/[0.05] px-1.5 py-0.5 rounded">
+            {shots.length} · {totalSec.toFixed(0)}s
           </span>
         </div>
         <div className="flex items-center gap-0.5">
           <button
             onClick={onAddShot}
             title={t(locale, 'addShot')}
-            className="p-1 rounded text-[#E5A93B] hover:bg-[#1D212A]"
+            className="p-1 rounded-md text-[#E5A93B] hover:bg-white/[0.07]"
           >
             <Plus className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={onToggleCollapse}
             title="Collapse Sidebar"
-            className="p-1 rounded text-[#7F8796] hover:text-[#F0F2F5] hover:bg-[#1D212A]"
+            className="p-1 rounded-md text-[#7F8796] hover:text-[#F0F2F5] hover:bg-white/[0.07]"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
           </button>
@@ -98,10 +98,10 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
               key={shot.id}
               onClick={() => onSelectShot(shot.id)}
               onDoubleClick={() => onDoubleClickShot(shot.id)}
-              className={`rounded-md p-1.5 border cursor-pointer group transition-colors ${
+              className={`rounded-lg p-1.5 border cursor-pointer group transition-all relative ${
                 active
-                  ? 'bg-[#1A1E27] border-[#E5A93B]/80'
-                  : 'bg-[#15181E] border-[#222630] hover:border-[#343B4A]'
+                  ? 'bg-[#191D26] border-[#E5A93B]/75 shadow-[inset_3px_0_0_#E5A93B]'
+                  : 'bg-[#14171E] border-white/[0.06] hover:border-white/[0.16]'
               }`}
             >
               <div className="relative aspect-video rounded overflow-hidden bg-black mb-1.5">
@@ -180,9 +180,12 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
       </div>
 
       {/* Bottom Continuity Summary Bar */}
-      <div className="p-2.5 border-t border-[#222630] bg-[#13161C] text-[10px] font-mono text-[#7C8594] flex items-center justify-between">
-        <span>{bible.characters.length} CHAR / {bible.props.length} PROP</span>
-        <span className="text-[#34B37E]">BIBLE LOCKED</span>
+      <div className="px-3 py-2 border-t border-white/[0.06] bg-[#12151C] text-[10px] font-mono text-[#7C8594] flex items-center justify-between">
+        <span>{bible.characters.length} CHAR · {bible.props.length} PROP</span>
+        <span className="text-[#34B37E] flex items-center gap-1">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#34B37E]" />
+          LOCKED
+        </span>
       </div>
     </aside>
   );

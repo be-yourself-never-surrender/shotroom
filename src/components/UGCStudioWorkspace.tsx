@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
+  Eye,
   Lock,
   Megaphone,
   Mic,
@@ -61,34 +62,52 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
   const defaultProduct = UGC_DEMO_PRODUCTS[0];
   const defaultCreator = UGC_CREATOR_TEMPLATES[0];
 
-  const [brief, setBrief] = useState<UgcProductBrief>(() => ({
-    productName: defaultProduct.productName,
-    brandName: defaultProduct.brandName,
-    category: defaultProduct.category,
-    pricePromo: defaultProduct.pricePromo,
-    sellingPoints: [...defaultProduct.sellingPoints],
-    targetAudience: defaultProduct.targetAudience,
-    painPoint: defaultProduct.painPoint,
-    ctaText: UGC_PLATFORMS[0].ctaDefaultId,
-    productImageUrl: renderDemoProductPackshot(defaultProduct),
-    platform: 'tiktok-shop',
-    framework: 'pas',
-    language: 'id',
-    durationSeconds: 30,
-    creatorId: defaultCreator.id,
-    creatorName: defaultCreator.name,
-    creatorVibe: defaultCreator.vibe,
-    creatorOutfit: defaultCreator.outfit,
-    creatorSetting: defaultCreator.setting,
-    creatorAvatarUrl: '',
-    cameraStyle: 'Authentic iPhone Front-Cam Handheld Daylight',
-  }));
+  const [brief, setBrief] = useState<UgcProductBrief>(() => {
+    try {
+      const saved = localStorage.getItem('shotroom-ugc-brief-v1');
+      if (saved) return JSON.parse(saved) as UgcProductBrief;
+    } catch {
+      // ignore storage errors
+    }
+    return {
+      productName: defaultProduct.productName,
+      brandName: defaultProduct.brandName,
+      category: defaultProduct.category,
+      pricePromo: defaultProduct.pricePromo,
+      sellingPoints: [...defaultProduct.sellingPoints],
+      targetAudience: defaultProduct.targetAudience,
+      painPoint: defaultProduct.painPoint,
+      ctaText: UGC_PLATFORMS[0].ctaDefaultId,
+      productImageUrl: renderDemoProductPackshot(defaultProduct),
+      platform: 'tiktok-shop',
+      framework: 'pas',
+      language: 'id',
+      durationSeconds: 30,
+      creatorId: defaultCreator.id,
+      creatorName: defaultCreator.name,
+      creatorVibe: defaultCreator.vibe,
+      creatorOutfit: defaultCreator.outfit,
+      creatorSetting: defaultCreator.setting,
+      creatorAvatarUrl: '',
+      cameraStyle: 'Authentic iPhone Front-Cam Handheld Daylight',
+    };
+  });
 
   const [hooks, setHooks] = useState<UgcHookVariant[]>(() => buildUgcHooks(brief));
   const [selectedHookId, setSelectedHookId] = useState<string>('hook-pain');
   const [beats, setBeats] = useState<UgcBeatDraft[]>([]);
   const [creatorAvatar, setCreatorAvatar] = useState<string>('');
   const [building, setBuilding] = useState<boolean>(false);
+  const [showSafeZone, setShowSafeZone] = useState<boolean>(true);
+
+  // Persist UGC draft brief across tab switches
+  useEffect(() => {
+    try {
+      localStorage.setItem('shotroom-ugc-brief-v1', JSON.stringify(brief));
+    } catch {
+      // ignore quota limits for very large custom images
+    }
+  }, [brief]);
 
   const productFileRef = useRef<HTMLInputElement>(null);
   const creatorFileRef = useRef<HTMLInputElement>(null);
@@ -552,23 +571,37 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
+              onClick={() => setShowSafeZone((v) => !v)}
+              title="Toggle TikTok Shop / Shopee Video UI Safe-Zone Overlay"
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] border transition-colors ${
+                showSafeZone
+                  ? 'bg-[#18283A] border-[#2C557F] text-[#8AC7F7]'
+                  : 'bg-[#1B1F28] border-[#2B313F] text-[#9BA3B0] hover:text-white'
+              }`}
+            >
+              <Eye className="w-3.5 h-3.5" />
+              <span className="hidden xl:inline">TikTok Safe-Zone</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => void rebuildCampaign(brief, activeHookText, true)}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded text-[11px] bg-[#1B1F28] hover:bg-[#242A36] text-[#DCE1EA] border border-[#2B313F]"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] bg-[#1B1F28] hover:bg-[#242A36] text-[#DCE1EA] border border-[#2B313F]"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${building ? 'animate-spin' : ''}`} />
-              <span>Refresh Previews</span>
+              <span className="hidden sm:inline">Refresh</span>
             </button>
 
             <button
               type="button"
               disabled={beats.length === 0}
               onClick={handleLaunch}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded text-[11px] font-semibold bg-[#34B37E] hover:bg-[#3EC28B] text-[#07150E] transition-colors disabled:opacity-45"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-[11px] font-semibold bg-[#34B37E] hover:bg-[#3EC28B] text-[#07150E] transition-colors disabled:opacity-45"
             >
               <span>
                 {locale === 'id'
-                  ? 'Buka di Studio 9:16 (Generate Video, Edit & Export)'
-                  : 'Launch 9:16 UGC Film in Studio'}
+                  ? 'Buka di Studio 9:16'
+                  : 'Launch 9:16 UGC Studio'}
               </span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
@@ -636,16 +669,32 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
                   key={beat.id}
                   className="rounded-lg bg-[#14171D] border border-[#252A34] overflow-hidden flex flex-col"
                 >
-                  {/* 9:16 Phone Preview */}
-                  <div className="relative aspect-[9/16] bg-black overflow-hidden border-b border-[#232730]">
+                  {/* 9:16 Phone Preview with optional TikTok/Shopee UI Safe-Zone Overlay */}
+                  <div className="relative aspect-[9/16] bg-black overflow-hidden border-b border-white/[0.07]">
                     <img
                       src={beat.previewUrl}
                       alt={beat.stage}
                       className="w-full h-full object-cover"
                     />
-                    <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-black/80 font-mono text-[10px] text-[#F2F4F8] border border-white/15">
-                      SH0{idx + 1} / {beat.duration}s
+                    <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded-md bg-black/80 font-mono text-[9.5px] text-[#F2F4F8] border border-white/15">
+                      SH0{idx + 1} · {beat.duration}s
                     </div>
+                    {showSafeZone && (
+                      <div className="absolute inset-0 pointer-events-none">
+                        {/* Right-side TikTok/Reels Like/Comment/Share safe rail */}
+                        <div className="absolute right-1.5 bottom-14 w-6 h-24 rounded-full border border-dashed border-white/25 bg-black/25 flex flex-col items-center justify-evenly">
+                          <span className="w-2.5 h-2.5 rounded-full bg-white/30" />
+                          <span className="w-2.5 h-2.5 rounded-full bg-white/30" />
+                          <span className="w-2.5 h-2.5 rounded-full bg-white/30" />
+                        </div>
+                        {/* Bottom Yellow-Basket / Shopee Cart safe-zone */}
+                        <div className="absolute left-2 right-10 bottom-2 h-8 rounded border border-dashed border-[#E5A93B]/55 bg-[#E5A93B]/10 flex items-center px-2">
+                          <span className="font-mono text-[8px] text-[#F5CC75] truncate">
+                            {brief.platform === 'shopee-video' ? 'SHOPEE CART ZONE' : 'YELLOW BASKET ZONE'}
+                          </span>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Beat Script Controls */}

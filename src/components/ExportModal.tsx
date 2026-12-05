@@ -62,7 +62,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-lg bg-[#14171D] border border-[#2C3240] shadow-2xl overflow-hidden"
+        className="w-full max-w-lg rounded-xl studio-glass overflow-hidden"
       >
         <div className="px-4 py-3 bg-[#181C24] border-b border-[#252A34] flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -206,7 +206,9 @@ export const ShortcutsModal: React.FC<{ open: boolean; onClose: () => void }> = 
 }) => {
   if (!open) return null;
   const keys = [
+    ['Ctrl + K', 'Open Quick Command Palette'],
     ['Space', 'Play / Pause sequence'],
+    ['F', 'Toggle Focus Canvas (hide side panels)'],
     ['B', 'Box-Select tool on Node Graph'],
     ['V', 'Select / Drag Nodes tool'],
     ['H', 'Pan infinite canvas tool'],
@@ -225,7 +227,7 @@ export const ShortcutsModal: React.FC<{ open: boolean; onClose: () => void }> = 
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-lg bg-[#14171D] border border-[#2C3240] shadow-2xl overflow-hidden"
+        className="w-full max-w-md rounded-xl studio-glass overflow-hidden"
       >
         <div className="px-4 py-3 bg-[#181C24] border-b border-[#252A34] flex items-center justify-between">
           <span className="font-semibold text-[13px] text-[#F2F4F8]">

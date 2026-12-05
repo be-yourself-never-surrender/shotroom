@@ -95,11 +95,11 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
 
   if (collapsed) {
     return (
-      <aside className="w-9 shrink-0 bg-[#111317] border-l border-[#232730] flex flex-col items-center py-2">
+      <aside className="w-9 shrink-0 bg-[#101217] border-l border-white/[0.07] flex flex-col items-center py-2.5">
         <button
           onClick={onToggleCollapse}
           title="Expand Inspector"
-          className="p-1.5 rounded text-[#8B93A1] hover:text-[#F0F2F5] hover:bg-[#1C2029]"
+          className="p-1.5 rounded-md text-[#8B93A1] hover:text-[#F0F2F5] hover:bg-white/[0.07]"
         >
           <ChevronRight className="w-4 h-4 rotate-180" />
         </button>
@@ -160,9 +160,9 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
   ];
 
   return (
-    <aside className="w-[316px] shrink-0 bg-[#111317] border-l border-[#232730] flex flex-col min-h-0">
+    <aside className="w-[308px] shrink-0 bg-[#101217] border-l border-white/[0.07] flex flex-col min-h-0">
       {/* Top Tabs */}
-      <div className="h-10 shrink-0 px-2 border-b border-[#222630] flex items-center justify-between gap-1 bg-[#14171D]">
+      <div className="h-10 shrink-0 px-2 border-b border-white/[0.06] flex items-center justify-between gap-1 bg-[#13161D]">
         <div className="flex items-center gap-0.5 flex-1">
           {tabs.map((item) => {
             const active = tab === item.id;
@@ -170,10 +170,10 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
               <button
                 key={item.id}
                 onClick={() => setTab(item.id)}
-                className={`flex-1 flex items-center justify-center gap-1 py-1.5 px-1.5 rounded text-[11px] font-medium transition-colors relative ${
+                className={`flex-1 flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-md text-[11px] font-medium transition-colors relative ${
                   active
-                    ? 'bg-[#202530] text-[#F4F6F9]'
-                    : 'text-[#848C9B] hover:text-[#D5DAE3]'
+                    ? 'bg-white/[0.09] text-[#F5F7FA]'
+                    : 'text-[#848C9B] hover:text-[#DCE1EA]'
                 }`}
               >
                 <span className={active ? 'text-[#E5A93B]' : ''}>{item.icon}</span>
@@ -190,7 +190,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
         <button
           onClick={onToggleCollapse}
           title="Collapse Inspector"
-          className="p-1 rounded text-[#7F8796] hover:text-white hover:bg-[#1E222B]"
+          className="p-1 rounded-md text-[#7F8796] hover:text-white hover:bg-white/[0.07]"
         >
           <ChevronRight className="w-3.5 h-3.5" />
         </button>

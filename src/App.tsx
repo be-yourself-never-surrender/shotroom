@@ -42,6 +42,7 @@ import { UGCStudioWorkspace } from './components/UGCStudioWorkspace';
 import { ContinuityBible } from './components/ContinuityBible';
 import { ProvidersWorkspace } from './components/ProvidersWorkspace';
 import { ExportModal, ShortcutsModal } from './components/ExportModal';
+import { CommandPalette } from './components/CommandPalette';
 
 export default function App() {
   const [project, setProject] = useState<FilmProject>(() => createDemoProject());
@@ -59,8 +60,16 @@ export default function App() {
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  const zenMode = sidebarCollapsed && inspectorCollapsed;
+  const toggleZenMode = useCallback(() => {
+    const next = !(sidebarCollapsed && inspectorCollapsed);
+    setSidebarCollapsed(next);
+    setInspectorCollapsed(next);
+  }, [sidebarCollapsed, inspectorCollapsed]);
 
   // Playback & Audio Mixer State
   const [isPlaying, setIsPlaying] = useState(false);
@@ -234,6 +243,11 @@ export default function App() {
         e.target instanceof HTMLTextAreaElement ||
         e.target instanceof HTMLSelectElement;
 
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         if (!inField) {
           e.preventDefault();
@@ -244,7 +258,13 @@ export default function App() {
       }
       if (inField) return;
 
-      if (e.code === 'Space' && activeTab === 'studio') {
+      if (e.key.toLowerCase() === 'f' && activeTab === 'studio') {
+        e.preventDefault();
+        toggleZenMode();
+      } else if (e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen((v) => !v);
+      } else if (e.code === 'Space' && activeTab === 'studio') {
         e.preventDefault();
         setIsPlaying((p) => !p);
       } else if (e.key === 'ArrowLeft' && activeTab === 'studio') {
@@ -257,7 +277,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTab, handleRedo, handleUndo, project.shots, seekToShot, selectedShot.id]);
+  }, [activeTab, handleRedo, handleUndo, project.shots, seekToShot, selectedShot.id, toggleZenMode]);
 
   // Shot Updates & Node Operations
   const updateShot = useCallback(
@@ -975,6 +995,7 @@ export default function App() {
         onImportProjectFile={(f) => void handleImportProjectFile(f)}
         onOpenExport={() => setExportOpen(true)}
         onOpenShortcuts={() => setShortcutsOpen(true)}
+        onOpenCommandPalette={() => setPaletteOpen(true)}
         activeProviderBadge={activeProviderBadge}
       />
 
@@ -1004,6 +1025,8 @@ export default function App() {
               bible={project.bible}
               graphComments={project.graphComments}
               canvasMode={canvasMode}
+              zenMode={zenMode}
+              onToggleZenMode={toggleZenMode}
               onCanvasModeChange={setCanvasMode}
               onSelectShot={(id) => seekToShot(id)}
               onSelectRevision={(shotId, revId) => {
@@ -1292,9 +1315,26 @@ export default function App() {
         onNotify={notify}
       />
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        shots={project.shots}
+        locale={locale}
+        onNavigateTab={(tab) => {
+          setIsPlaying(false);
+          setActiveTab(tab);
+        }}
+        onSelectShot={seekToShot}
+        onSwitchCanvasMode={setCanvasMode}
+        onTogglePlay={() => setIsPlaying((p) => !p)}
+        onTidyGraph={handleTidyGraphLayout}
+        onToggleZen={toggleZenMode}
+        onOpenExport={() => setExportOpen(true)}
+        onToggleLocale={() => setLocale((l) => (l === 'en' ? 'id' : 'en'))}
+      />
 
       {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-2 rounded-md bg-[#181C24] border border-[#E5A93B]/60 text-[12px] text-[#F2F4F8] shadow-2xl z-50 pointer-events-none">
+        <div className="fixed bottom-14 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl studio-glass border-[#E5A93B]/55 text-[12px] text-[#F5F7FA] z-50 pointer-events-none">
           {toast}
         </div>
       )}

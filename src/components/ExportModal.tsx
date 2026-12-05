@@ -87,7 +87,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     {t(locale, 'exportVideo')}
                   </div>
                   <div className="text-[11px] text-[#858E9D]">
-                    Renders all {project.shots.length} shots at {project.bible.look.aspectRatio} with color grading, LUTs, transitions, and camera motion directly in browser.
+                    Renders all {project.shots.length} shots at {project.bible.look.aspectRatio} with color grading, LUTs, styled captions, voice, SFX, and A3 background music directly in browser.
                   </div>
                 </div>
               </div>
@@ -208,13 +208,15 @@ export const ShortcutsModal: React.FC<{ open: boolean; onClose: () => void }> = 
   const keys = [
     ['Ctrl + K', 'Open Quick Command Palette'],
     ['Space', 'Play / Pause sequence'],
-    ['F', 'Toggle Focus Canvas (hide side panels)'],
+    ['S', 'Razor Split clip at Playhead'],
+    [', / .', 'Step Backward / Forward 1 frame'],
+    ['F', 'Toggle Focus Monitor (hide side panels)'],
     ['B', 'Box-Select tool on Node Graph'],
     ['V', 'Select / Drag Nodes tool'],
     ['H', 'Pan infinite canvas tool'],
     ['Shift + Drag', 'Quick marquee box-select over any nodes'],
     ['Right-Click (inside box)', 'Open AI Revision Comment Popover'],
-    ['Double-Click Shot Node', 'Open pixel-level Frame Editor'],
+    ['Double-Click Shot Node', 'Open pixel-level Edit Monitor'],
     ['Left / Right Arrow', 'Previous / Next Shot'],
     ['Ctrl + Z / Ctrl + Shift + Z', 'Undo / Redo studio edits'],
     ['Esc', 'Cancel active box selection or popover'],

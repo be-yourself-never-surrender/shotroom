@@ -514,6 +514,17 @@ Then I will be the first one to remember.`;
     bible,
     shots,
     graphComments: [],
+    bgm: {
+      preset: 'noir-synth',
+      title: 'Midnight Analog Pad',
+      volume: 0.32,
+      muted: false,
+    },
+    captionStyle: {
+      preset: 'cinema-clean',
+      position: 'bottom',
+      fontSize: 15,
+    },
     updatedAt: new Date().toISOString(),
   };
 }
@@ -622,6 +633,17 @@ export function createBlankProject(): FilmProject {
     bible,
     shots: [baseShot],
     graphComments: [],
+    bgm: {
+      preset: 'none',
+      title: 'No Music',
+      volume: 0.35,
+      muted: false,
+    },
+    captionStyle: {
+      preset: 'cinema-clean',
+      position: 'bottom',
+      fontSize: 15,
+    },
     updatedAt: new Date().toISOString(),
   };
 }

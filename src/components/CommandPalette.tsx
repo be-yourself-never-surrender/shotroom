@@ -69,7 +69,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'go-studio',
         group: 'Workspaces',
-        label: 'Open Studio (Node Canvas & Timeline)',
+        label: 'Open Studio (Edit Monitor, Node Graph & NLE Timeline)',
         icon: <Film className="w-3.5 h-3.5 text-[#E5A93B]" />,
         run: () => onNavigateTab('studio'),
       },
@@ -122,7 +122,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'act-frame',
         group: 'Studio Actions',
-        label: 'Switch to Frame Editor (Box & Right-Click AI Fix)',
+        label: 'Switch to Edit Monitor (Program View & AI Region Fix)',
         icon: <Maximize2 className="w-3.5 h-3.5 text-[#E5484D]" />,
         run: () => {
           onNavigateTab('studio');
@@ -132,7 +132,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'act-graph',
         group: 'Studio Actions',
-        label: 'Switch to Infinite Node Canvas',
+        label: 'Switch to Node Graph (Continuity Wiring & Takes)',
         icon: <LayoutGrid className="w-3.5 h-3.5 text-[#E5A93B]" />,
         run: () => {
           onNavigateTab('studio');

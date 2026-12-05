@@ -42,6 +42,7 @@ interface ShotInspectorProps {
   shot: Shot;
   previousShot?: Shot;
   bible: ContinuityBibleData;
+  width: number;
   collapsed: boolean;
   onToggleCollapse: () => void;
   onUpdateShot: (shotId: string, updater: (prev: Shot) => Shot) => void;
@@ -73,6 +74,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
   shot,
   previousShot,
   bible,
+  width,
   collapsed,
   onToggleCollapse,
   onUpdateShot,
@@ -165,7 +167,10 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
   ];
 
   return (
-    <aside className="w-[308px] shrink-0 bg-[#101217] border-l border-white/[0.07] flex flex-col min-h-0">
+    <aside
+      style={{ width }}
+      className="shrink-0 bg-[#101217] border-l border-white/[0.07] flex flex-col min-h-0"
+    >
       {/* Top Tabs */}
       <div className="h-10 shrink-0 px-2 border-b border-white/[0.06] flex items-center justify-between gap-1 bg-[#13161D]">
         <div className="flex items-center gap-0.5 flex-1">
@@ -216,7 +221,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
                   onClick={onOpenFrameEditor}
                   className="text-[10px] font-mono text-[#9BA3B0] hover:text-[#E5A93B] underline underline-offset-2"
                 >
-                  Open Frame Editor
+                  Open Edit Monitor
                 </button>
               </div>
               <input
@@ -615,6 +620,48 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
                   className="accent-[#E5A93B]"
                 />
               </label>
+
+              {/* Clip Speed (NLE Rate Control) */}
+              <div className="space-y-1 pt-2 border-t border-[#232833]">
+                <div className="flex justify-between text-[11px]">
+                  <span className="text-[#AEB6C4]">Clip Speed</span>
+                  <span className="font-mono text-[10px] text-[#E5A93B]">
+                    {(shot.playbackRate ?? 1).toFixed(2)}x
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={2}
+                  step={0.1}
+                  value={shot.playbackRate ?? 1}
+                  onChange={(e) =>
+                    onUpdateShot(shot.id, (prev) => ({
+                      ...prev,
+                      playbackRate: parseFloat(e.target.value),
+                    }))
+                  }
+                  className="studio-slider w-full"
+                />
+                <div className="flex items-center justify-between gap-1 pt-0.5">
+                  {[0.5, 0.75, 1, 1.5, 2].map((spd) => (
+                    <button
+                      key={spd}
+                      type="button"
+                      onClick={() =>
+                        onUpdateShot(shot.id, (prev) => ({ ...prev, playbackRate: spd }))
+                      }
+                      className={`flex-1 py-0.5 rounded font-mono text-[9.5px] border transition-colors ${
+                        Math.abs((shot.playbackRate ?? 1) - spd) < 0.05
+                          ? 'bg-[#241E14] border-[#E5A93B] text-[#F5CB74]'
+                          : 'bg-[#0F1116] border-[#252A34] text-[#848C9B] hover:text-white'
+                      }`}
+                    >
+                      {spd}x
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           </>
         )}

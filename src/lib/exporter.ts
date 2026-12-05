@@ -1,4 +1,4 @@
-import type { CameraMotion, FilmProject, SfxPreset, Shot } from '../types/studio';
+import type { BgmTrackConfig, CameraMotion, CaptionStyleConfig, FilmProject, SfxPreset, Shot } from '../types/studio';
 import { ASPECT_RATIO_DIMENSIONS, buildCssFilter, LUT_PRESET_INFO } from './continuityEngine';
 import { downloadBlob } from './storage';
 
@@ -144,9 +144,88 @@ function scheduleProceduralSfxToDest(
   }
 }
 
+function scheduleProceduralBgmToDest(
+  ctx: AudioContext,
+  dest: AudioNode,
+  bgm: BgmTrackConfig,
+  startSec: number,
+  totalDurationSec: number
+) {
+  if (!bgm || bgm.muted || bgm.preset === 'none' || bgm.volume <= 0.01) return;
+
+  const chords: Record<string, number[][]> = {
+    'noir-synth': [
+      [110, 164.81, 220, 261.63],
+      [98, 146.83, 196, 246.94],
+      [87.31, 130.81, 174.61, 220],
+      [82.41, 123.47, 164.81, 207.65],
+    ],
+    'lofi-ugc': [
+      [261.63, 329.63, 392, 493.88],
+      [220, 261.63, 329.63, 392],
+      [174.61, 220, 261.63, 329.63],
+      [196, 246.94, 293.66, 349.23],
+    ],
+    'upbeat-affiliate': [
+      [293.66, 369.99, 440, 587.33],
+      [220, 277.18, 329.63, 440],
+      [246.94, 293.66, 369.99, 493.88],
+      [196, 246.94, 293.66, 392],
+    ],
+    'cinema-piano': [
+      [130.81, 196, 261.63, 329.63],
+      [110, 164.81, 220, 261.63],
+      [87.31, 130.81, 174.61, 220],
+      [98, 146.83, 196, 246.94],
+    ],
+    'tension-pulse': [
+      [65.41, 98, 130.81, 155.56],
+      [61.74, 92.5, 123.47, 146.83],
+    ],
+  };
+
+  const prog = chords[bgm.preset] || chords['noir-synth'];
+  const master = ctx.createGain();
+  const level = Math.max(0.02, Math.min(0.32, bgm.volume * 0.24));
+  master.gain.setValueAtTime(0.001, startSec);
+  master.gain.linearRampToValueAtTime(level, startSec + 0.4);
+  master.gain.setValueAtTime(level, Math.max(startSec + 0.5, startSec + totalDurationSec - 0.5));
+  master.gain.exponentialRampToValueAtTime(0.001, startSec + totalDurationSec);
+
+  const lpf = ctx.createBiquadFilter();
+  lpf.type = 'lowpass';
+  lpf.frequency.setValueAtTime(bgm.preset === 'upbeat-affiliate' ? 1400 : 760, startSec);
+  master.connect(lpf);
+  lpf.connect(dest);
+
+  const stepSec = bgm.preset === 'upbeat-affiliate' ? 1.8 : 2.6;
+  let cursor = 0;
+  let chordIdx = 0;
+  while (cursor < totalDurationSec) {
+    const notes = prog[chordIdx % prog.length];
+    const segStart = startSec + cursor;
+    const segDur = Math.min(stepSec, totalDurationSec - cursor);
+    notes.forEach((freq) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = bgm.preset === 'cinema-piano' || bgm.preset === 'lofi-ugc' ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, segStart);
+      g.gain.setValueAtTime(0.001, segStart);
+      g.gain.linearRampToValueAtTime(0.24, segStart + 0.12);
+      g.gain.exponentialRampToValueAtTime(0.001, segStart + segDur + 0.04);
+      osc.connect(g);
+      g.connect(master);
+      osc.start(segStart);
+      osc.stop(segStart + segDur + 0.06);
+    });
+    cursor += stepSec;
+    chordIdx++;
+  }
+}
+
 /**
  * Renders the full multi-shot sequence (both image keyframes & video clips) WITH
- * synchronized Voice-Over + Foley SFX audio tracks into a downloadable WebM video.
+ * synchronized Voice-Over + Foley SFX + A3 Background Music audio tracks into a downloadable WebM video.
  */
 export async function exportFilmToWebM(
   project: FilmProject,
@@ -179,13 +258,17 @@ export async function exportFilmToWebM(
   const audioCtx = new AudioCtx();
   const audioDest = audioCtx.createMediaStreamDestination();
 
-  // Pre-decode any generated TTS / SFX audio blobs
+  // Pre-decode any generated TTS / SFX / custom BGM audio blobs
   const voBuffers = new Map<string, AudioBuffer | null>();
   const sfxBuffers = new Map<string, AudioBuffer | null>();
   for (const shot of project.shots) {
     voBuffers.set(shot.id, await decodeAudioUrl(audioCtx, shot.voice.audioUrl));
     sfxBuffers.set(shot.id, await decodeAudioUrl(audioCtx, shot.sfx.audioUrl));
   }
+  const bgmBuffer =
+    project.bgm && !project.bgm.muted && project.bgm.audioUrl
+      ? await decodeAudioUrl(audioCtx, project.bgm.audioUrl)
+      : null;
 
   const fps = project.bible.look.fps || 24;
   const videoStream = canvas.captureStream(fps);
@@ -219,6 +302,22 @@ export async function exportFilmToWebM(
 
   // Schedule full timeline audio tracks onto audioCtx right as recorder starts
   const baseAudioStart = audioCtx.currentTime + 0.05;
+  if (project.bgm && !project.bgm.muted && project.bgm.preset !== 'none') {
+    if (bgmBuffer) {
+      const bgmSrc = audioCtx.createBufferSource();
+      const bgmGain = audioCtx.createGain();
+      bgmSrc.buffer = bgmBuffer;
+      bgmSrc.loop = true;
+      bgmGain.gain.value = Math.max(0.02, Math.min(1, project.bgm.volume));
+      bgmSrc.connect(bgmGain);
+      bgmGain.connect(audioDest);
+      bgmSrc.start(baseAudioStart);
+      bgmSrc.stop(baseAudioStart + totalDuration + 0.1);
+    } else {
+      scheduleProceduralBgmToDest(audioCtx, audioDest, project.bgm, baseAudioStart, totalDuration);
+    }
+  }
+
   let audioCursor = 0;
   for (const shot of project.shots) {
     const startAt = baseAudioStart + audioCursor;
@@ -333,18 +432,63 @@ export async function exportFilmToWebM(
       }
 
       if (options.burnSubtitles && shot.subtitle.trim()) {
+        const capStyle: CaptionStyleConfig = project.captionStyle || {
+          preset: 'cinema-clean',
+          position: 'bottom',
+          fontSize: 15,
+        };
+        const scaleFactor = canvas.width / 720;
+        const pxSize = Math.round(Math.max(18, capStyle.fontSize * 1.45 * Math.min(1.5, scaleFactor)));
         ctx.save();
-        ctx.font = '600 22px Inter, sans-serif';
         ctx.textAlign = 'center';
-        const text = shot.subtitle.trim();
-        const maxWidth = canvas.width * 0.8;
-        const y = canvas.height - (shot.grade.letterbox ? canvas.height * 0.14 : 48);
-        ctx.fillStyle = 'rgba(8, 10, 14, 0.76)';
-        const metrics = ctx.measureText(text);
-        const pillW = Math.min(maxWidth, metrics.width) + 34;
-        ctx.fillRect(canvas.width / 2 - pillW / 2, y - 27, pillW, 38);
-        ctx.fillStyle = '#F4F6F8';
-        ctx.fillText(text, canvas.width / 2, y, maxWidth);
+        const text =
+          capStyle.preset === 'capcut-yellow' || capStyle.preset === 'editorial-top'
+            ? shot.subtitle.trim().toUpperCase()
+            : shot.subtitle.trim();
+        const maxWidth = canvas.width * 0.84;
+        const y =
+          capStyle.position === 'top'
+            ? shot.grade.letterbox
+              ? canvas.height * 0.18
+              : 66
+            : capStyle.position === 'middle'
+              ? canvas.height * 0.52
+              : canvas.height - (shot.grade.letterbox ? canvas.height * 0.14 : 48);
+
+        if (capStyle.preset === 'capcut-yellow') {
+          ctx.font = `900 ${pxSize}px Inter, sans-serif`;
+          ctx.lineWidth = Math.max(5, Math.round(pxSize * 0.22));
+          ctx.strokeStyle = '#000000';
+          ctx.lineJoin = 'round';
+          ctx.strokeText(text, canvas.width / 2, y, maxWidth);
+          ctx.fillStyle = '#FFE44D';
+          ctx.fillText(text, canvas.width / 2, y, maxWidth);
+        } else if (capStyle.preset === 'tiktok-pill') {
+          ctx.font = `800 ${pxSize}px Inter, sans-serif`;
+          const metrics = ctx.measureText(text);
+          const pillW = Math.min(maxWidth, metrics.width) + 38;
+          const pillH = pxSize + 18;
+          ctx.fillStyle = '#E5A93B';
+          ctx.fillRect(canvas.width / 2 - pillW / 2, y - pxSize - 2, pillW, pillH);
+          ctx.fillStyle = '#0B0C0E';
+          ctx.fillText(text, canvas.width / 2, y, maxWidth);
+        } else {
+          ctx.font =
+            capStyle.preset === 'editorial-top'
+              ? `600 ${Math.round(pxSize * 0.86)}px monospace`
+              : `600 ${pxSize}px Inter, sans-serif`;
+          const metrics = ctx.measureText(text);
+          const pillW = Math.min(maxWidth, metrics.width) + 34;
+          const pillH = pxSize + 16;
+          ctx.fillStyle = 'rgba(8, 10, 14, 0.78)';
+          ctx.fillRect(canvas.width / 2 - pillW / 2, y - pxSize - 1, pillW, pillH);
+          if (capStyle.preset === 'minimal-lower') {
+            ctx.fillStyle = '#E5A93B';
+            ctx.fillRect(canvas.width / 2 - pillW / 2, y - pxSize - 1, 4, pillH);
+          }
+          ctx.fillStyle = '#F4F6F8';
+          ctx.fillText(text, canvas.width / 2, y, maxWidth);
+        }
         ctx.restore();
       }
 

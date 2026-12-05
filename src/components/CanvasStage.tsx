@@ -24,6 +24,7 @@ import {
 import type {
   CanvasMode,
   CanvasPoint,
+  CaptionStyleConfig,
   ContinuityBibleData,
   GraphCommentBox,
   Locale,
@@ -82,6 +83,7 @@ interface CanvasStageProps {
   isPlaying: boolean;
   shotProgress: number;
   subtitlesEnabled: boolean;
+  captionStyle: CaptionStyleConfig;
   onPauseForFix: () => void;
   isBusy: boolean;
   locale: Locale;
@@ -168,6 +170,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   isPlaying,
   shotProgress,
   subtitlesEnabled,
+  captionStyle,
   onPauseForFix,
   isBusy,
   locale,
@@ -707,21 +710,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   return (
     <div className="flex-1 min-w-0 min-h-0 relative bg-[#0E1014] flex flex-col overflow-hidden select-none">
       {/* ====================================================================
-          FLOATING TOP-LEFT MODE PILL (UNOBSTRUCTED FULL-BLEED CANVAS!)
+          FLOATING TOP-LEFT MODE PILL (RESOLVE EDIT MONITOR vs FUSION NODE GRAPH)
          ==================================================================== */}
       <div className="absolute top-3 left-3 z-20 flex items-center gap-2">
         <div className="studio-glass p-1 rounded-xl flex items-center gap-0.5">
-          <button
-            onClick={() => onCanvasModeChange('graph')}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-all ${
-              canvasMode === 'graph'
-                ? 'bg-white/[0.11] text-[#F5F7FA]'
-                : 'text-[#8790A0] hover:text-[#E2E6EE]'
-            }`}
-          >
-            <Network className={`w-3.5 h-3.5 ${canvasMode === 'graph' ? 'text-[#E5A93B]' : ''}`} />
-            <span>Node Canvas</span>
-          </button>
           <button
             onClick={() => onCanvasModeChange('frame')}
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-all ${
@@ -731,7 +723,18 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             }`}
           >
             <Film className={`w-3.5 h-3.5 ${canvasMode === 'frame' ? 'text-[#E5A93B]' : ''}`} />
-            <span>Frame Editor</span>
+            <span>Edit Monitor</span>
+          </button>
+          <button
+            onClick={() => onCanvasModeChange('graph')}
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-all ${
+              canvasMode === 'graph'
+                ? 'bg-white/[0.11] text-[#F5F7FA]'
+                : 'text-[#8790A0] hover:text-[#E2E6EE]'
+            }`}
+          >
+            <Network className={`w-3.5 h-3.5 ${canvasMode === 'graph' ? 'text-[#E5A93B]' : ''}`} />
+            <span>Node Graph</span>
           </button>
         </div>
 
@@ -744,11 +747,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         )}
       </div>
 
-      {/* FLOATING TOP-RIGHT REVISION PILLS IN FRAME EDITOR */}
+      {/* FLOATING TOP-RIGHT MONITOR HUD IN EDIT MONITOR */}
       {canvasMode === 'frame' && (
         <div className="absolute top-3 right-3 z-20 studio-glass px-2.5 py-1.5 rounded-xl flex items-center gap-2">
           <span className="font-mono text-[11px] text-[#9BA3B0]">
-            <strong className="text-[#F0F2F5]">{selectedShot.code}</strong> · {bible.look.aspectRatio}
+            <strong className="text-[#F0F2F5]">{selectedShot.code}</strong> · {bible.look.aspectRatio} · {bible.look.fps}fps
+            {(selectedShot.playbackRate ?? 1) !== 1 && (
+              <span className="ml-1 text-[#E5A93B]">{(selectedShot.playbackRate ?? 1).toFixed(2)}x</span>
+            )}
           </span>
           <div className="h-3.5 w-[1px] bg-white/10" />
           <div className="flex items-center gap-1">
@@ -1364,8 +1370,24 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   />
                 )}
                 {subtitlesEnabled && selectedShot.subtitle.trim() && (
-                  <div className="absolute bottom-2 inset-x-3 text-center">
-                    <span className="inline-block px-2.5 py-0.5 rounded-md bg-black/80 text-[11px] text-[#F4F6F9]">
+                  <div
+                    className={`absolute inset-x-3 text-center pointer-events-none ${
+                      captionStyle.position === 'top'
+                        ? 'top-2'
+                        : captionStyle.position === 'middle'
+                          ? 'top-1/2 -translate-y-1/2'
+                          : 'bottom-2'
+                    }`}
+                  >
+                    <span
+                      className={
+                        captionStyle.preset === 'capcut-yellow'
+                          ? 'inline-block px-2 py-0.5 text-[11px] font-black uppercase text-[#FFE44D] drop-shadow-[0_1.5px_1.5px_rgba(0,0,0,0.95)]'
+                          : captionStyle.preset === 'tiktok-pill'
+                            ? 'inline-block px-2 py-0.5 rounded bg-[#E5A93B] text-[#0B0C0E] text-[10.5px] font-extrabold'
+                            : 'inline-block px-2.5 py-0.5 rounded-md bg-black/80 text-[11px] text-[#F4F6F9]'
+                      }
+                    >
                       {selectedShot.subtitle}
                     </span>
                   </div>
@@ -1543,17 +1565,60 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 <div className="absolute inset-y-0 left-2/3 w-[1px] bg-white/15" />
                 <div className="absolute inset-x-0 top-1/3 h-[1px] bg-white/15" />
                 <div className="absolute inset-x-0 top-2/3 h-[1px] bg-white/15" />
-                <div className="absolute inset-[8%] border border-dashed border-[#E5A93B]/30" />
+                <div className="absolute inset-[8%] border border-dashed border-[#E5A93B]/35" />
+                {bible.look.aspectRatio === '9:16' && (
+                  <>
+                    <div className="absolute right-2 bottom-[22%] w-10 h-36 rounded-lg border border-dashed border-[#E5484D]/55 bg-[#E5484D]/10 flex items-center justify-center">
+                      <span className="font-mono text-[8px] text-[#FFB2B5] -rotate-90 whitespace-nowrap">
+                        SOCIAL UI
+                      </span>
+                    </div>
+                    <div className="absolute inset-x-3 bottom-2 h-[18%] rounded-lg border border-dashed border-[#E5484D]/55 bg-[#E5484D]/10 flex items-center justify-center">
+                      <span className="font-mono text-[8.5px] text-[#FFB2B5]">
+                        TIKTOK / SHOPEE CAPTION &amp; CART ZONE
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
             )}
 
             {subtitlesEnabled && selectedShot.subtitle.trim() && (
               <div
-                className={`absolute inset-x-8 text-center pointer-events-none ${
-                  selectedShot.grade.letterbox ? 'bottom-[13%]' : 'bottom-5'
+                className={`absolute inset-x-6 text-center pointer-events-none z-10 ${
+                  captionStyle.position === 'top'
+                    ? selectedShot.grade.letterbox
+                      ? 'top-[13%]'
+                      : 'top-6'
+                    : captionStyle.position === 'middle'
+                      ? 'top-1/2 -translate-y-1/2'
+                      : selectedShot.grade.letterbox
+                        ? 'bottom-[13%]'
+                        : 'bottom-6'
                 }`}
               >
-                <span className="inline-block px-3.5 py-1.5 rounded-md bg-black/75 text-[13.5px] text-[#F4F6F9] font-medium shadow-md max-w-[84%]">
+                <span
+                  style={{
+                    fontSize: `${captionStyle.fontSize}px`,
+                    ...(captionStyle.preset === 'capcut-yellow'
+                      ? {
+                          textShadow:
+                            '-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 4px 12px rgba(0,0,0,0.85)',
+                        }
+                      : {}),
+                  }}
+                  className={
+                    captionStyle.preset === 'capcut-yellow'
+                      ? 'inline-block px-3 py-1 font-black uppercase tracking-tight text-[#FFE44D] leading-snug max-w-[88%]'
+                      : captionStyle.preset === 'tiktok-pill'
+                        ? 'inline-block px-3.5 py-1.5 rounded-lg bg-[#E5A93B] text-[#0B0C0E] font-extrabold shadow-xl leading-snug max-w-[86%]'
+                        : captionStyle.preset === 'minimal-lower'
+                          ? 'inline-block px-3.5 py-1 rounded bg-black/60 backdrop-blur-sm border-l-2 border-[#E5A93B] text-[#F5F7FA] font-medium tracking-wide max-w-[84%]'
+                          : captionStyle.preset === 'editorial-top'
+                            ? 'inline-block px-3 py-1 rounded bg-black/80 border border-white/15 font-mono uppercase tracking-[0.12em] text-[#DCE1EA] max-w-[86%]'
+                            : 'inline-block px-3.5 py-1.5 rounded-md bg-black/75 text-[#F4F6F9] font-medium shadow-md max-w-[84%]'
+                  }
+                >
                   {selectedShot.subtitle}
                 </span>
               </div>
@@ -1745,43 +1810,43 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           </>
         ) : (
           <>
-            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] text-[#FFB2B5]">
-              <SquareDashedMousePointer className="w-3.5 h-3.5 text-[#E5484D]" />
+            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] text-[#FFB2B5] whitespace-nowrap">
+              <SquareDashedMousePointer className="w-3.5 h-3.5 text-[#E5484D] shrink-0" />
               <span>
                 {isPlaying
                   ? locale === 'id'
-                    ? 'Klik frame / Spasi untuk Jeda & Blok'
-                    : 'Click frame / Space to Pause & Fix'
+                    ? 'Klik / Spasi untuk Jeda & Fix'
+                    : 'Click / Space to Pause & Fix'
                   : locale === 'id'
-                    ? 'Tarik kotak di area -> Klik Kanan untuk AI Fix'
-                    : 'Drag box on frame -> Right-Click for AI Fix'}
+                    ? 'Tarik kotak -> Klik Kanan AI Fix'
+                    : 'Drag box -> Right-Click AI Fix'}
               </span>
             </span>
 
-            <div className="h-4 w-[1px] bg-white/10 mx-0.5" />
+            <div className="h-4 w-[1px] bg-white/10 mx-0.5 shrink-0" />
 
             <button
               onClick={() => setShowGuides((v) => !v)}
-              className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] transition-colors ${
+              className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] whitespace-nowrap transition-colors ${
                 showGuides
                   ? 'bg-white/[0.12] text-[#E5A93B]'
                   : 'text-[#8B93A1] hover:text-white hover:bg-white/[0.06]'
               }`}
             >
-              <Grid3X3 className="w-3.5 h-3.5" />
+              <Grid3X3 className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">{t(locale, 'guides')}</span>
             </button>
 
             {selectedShot.revisions.length > 1 && (
               <button
                 onClick={() => setCompareMode((v) => !v)}
-                className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] transition-colors ${
+                className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] whitespace-nowrap transition-colors ${
                   compareMode
                     ? 'bg-[#34B37E]/20 text-[#6EE2AF]'
                     : 'text-[#8B93A1] hover:text-white hover:bg-white/[0.06]'
                 }`}
               >
-                <Columns2 className="w-3.5 h-3.5" />
+                <Columns2 className="w-3.5 h-3.5 shrink-0" />
                 <span className="hidden sm:inline">{t(locale, 'compare')}</span>
               </button>
             )}

@@ -1,4 +1,17 @@
-import type { SfxPreset, Shot } from '../types/studio';
+import type { BgmPresetId, BgmTrackConfig, SfxPreset, Shot } from '../types/studio';
+
+export const BGM_PRESET_INFO: Record<
+  BgmPresetId,
+  { label: string; mood: string; bpm: number }
+> = {
+  none: { label: 'No Background Music', mood: 'Silent', bpm: 0 },
+  'noir-synth': { label: 'Midnight Analog Pad', mood: 'Neo-Noir / Sci-Fi', bpm: 78 },
+  'lofi-ugc': { label: 'Warm Lo-Fi Rhodes', mood: 'UGC Lifestyle / Chill', bpm: 86 },
+  'upbeat-affiliate': { label: 'Crisp Viral Pulse', mood: 'TikTok Shop / Energetic', bpm: 118 },
+  'cinema-piano': { label: 'Minimal Cinema Piano', mood: 'Drama / Documentary', bpm: 72 },
+  'tension-pulse': { label: 'Dark Sub Thriller', mood: 'Suspense / Trailer', bpm: 104 },
+  custom: { label: 'Custom Uploaded Track', mood: 'User Audio', bpm: 0 },
+};
 
 export const SFX_PRESET_LABELS: Record<SfxPreset, string> = {
   none: 'None (Silent)',
@@ -21,9 +34,12 @@ export const SFX_PRESET_LABELS: Record<SfxPreset, string> = {
 class StudioAudioEngine {
   private ctx: AudioContext | null = null;
   private activeNodes: AudioNode[] = [];
+  private bgmNodes: AudioNode[] = [];
   private activeAudioEl: HTMLAudioElement | null = null;
   private activeSfxEl: HTMLAudioElement | null = null;
+  private activeBgmEl: HTMLAudioElement | null = null;
   private currentShotId: string | null = null;
+  private bgmPlayingKey: string | null = null;
 
   private ensureContext(): AudioContext {
     if (!this.ctx) {
@@ -36,7 +52,7 @@ class StudioAudioEngine {
     return this.ctx;
   }
 
-  public stopAll(): void {
+  public stopShotAudio(): void {
     this.activeNodes.forEach((n) => {
       try {
         if ('stop' in n && typeof (n as OscillatorNode).stop === 'function') {
@@ -61,6 +77,125 @@ class StudioAudioEngine {
       window.speechSynthesis.cancel();
     }
     this.currentShotId = null;
+  }
+
+  public stopAll(): void {
+    this.stopShotAudio();
+    this.stopBgm();
+  }
+
+  public stopBgm(): void {
+    this.bgmNodes.forEach((n) => {
+      try {
+        if ('stop' in n && typeof (n as OscillatorNode).stop === 'function') {
+          (n as OscillatorNode).stop();
+        }
+        n.disconnect();
+      } catch {
+        // Ignore already stopped nodes
+      }
+    });
+    this.bgmNodes = [];
+    if (this.activeBgmEl) {
+      this.activeBgmEl.pause();
+      this.activeBgmEl = null;
+    }
+    this.bgmPlayingKey = null;
+  }
+
+  public startBgm(bgm: BgmTrackConfig | undefined, masterVolume = 0.85, durationSec = 45): void {
+    if (!bgm || bgm.muted || (bgm.preset === 'none' && !bgm.audioUrl)) {
+      this.stopBgm();
+      return;
+    }
+    const key = `${bgm.preset}:${bgm.audioUrl || ''}`;
+    if (this.bgmPlayingKey === key) return;
+    this.stopBgm();
+    this.bgmPlayingKey = key;
+
+    const vol = Math.max(0, Math.min(1, bgm.volume * masterVolume));
+    if (vol <= 0.01) return;
+
+    if (bgm.audioUrl) {
+      const audio = new Audio(bgm.audioUrl);
+      audio.loop = true;
+      audio.volume = vol;
+      void audio.play().catch(() => {});
+      this.activeBgmEl = audio;
+      return;
+    }
+
+    const ctx = this.ensureContext();
+    const now = ctx.currentTime;
+    const dur = Math.max(6, Math.min(180, durationSec));
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.001, now);
+    master.gain.exponentialRampToValueAtTime(vol * 0.24, now + 0.6);
+    master.connect(ctx.destination);
+    this.bgmNodes.push(master);
+
+    // Musical chord palettes per cinema/UGC mood
+    const chordsByPreset: Record<string, number[][]> = {
+      'noir-synth': [
+        [110, 164.81, 220, 261.63],
+        [98, 146.83, 196, 246.94],
+        [87.31, 130.81, 174.61, 220],
+        [82.41, 123.47, 164.81, 196],
+      ],
+      'lofi-ugc': [
+        [174.61, 220, 261.63, 329.63],
+        [164.81, 196, 246.94, 293.66],
+        [146.83, 174.61, 220, 261.63],
+        [130.81, 164.81, 196, 246.94],
+      ],
+      'upbeat-affiliate': [
+        [261.63, 329.63, 392.0],
+        [196.0, 246.94, 293.66],
+        [220.0, 261.63, 329.63],
+        [174.61, 220.0, 261.63],
+      ],
+      'cinema-piano': [
+        [130.81, 196.0, 246.94, 329.63],
+        [110.0, 164.81, 220.0, 261.63],
+        [87.31, 130.81, 174.61, 220.0],
+        [98.0, 146.83, 196.0, 246.94],
+      ],
+      'tension-pulse': [
+        [65.41, 98.0, 130.81],
+        [61.74, 92.5, 123.47],
+      ],
+    };
+
+    const chords = chordsByPreset[bgm.preset] || chordsByPreset['noir-synth'];
+    const barDur = bgm.preset === 'upbeat-affiliate' ? 1.8 : bgm.preset === 'tension-pulse' ? 2.4 : 3.6;
+    const lpf = ctx.createBiquadFilter();
+    lpf.type = 'lowpass';
+    lpf.frequency.setValueAtTime(bgm.preset === 'upbeat-affiliate' ? 1600 : 760, now);
+    lpf.connect(master);
+    this.bgmNodes.push(lpf);
+
+    for (let t = 0; t < dur; t += barDur) {
+      const chord = chords[Math.floor(t / barDur) % chords.length];
+      chord.forEach((freq) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type =
+          bgm.preset === 'noir-synth' || bgm.preset === 'tension-pulse'
+            ? 'sawtooth'
+            : bgm.preset === 'upbeat-affiliate'
+              ? 'triangle'
+              : 'sine';
+        osc.frequency.setValueAtTime(freq, now + t);
+        g.gain.setValueAtTime(0.001, now + t);
+        g.gain.linearRampToValueAtTime(0.28 / chord.length, now + t + 0.14);
+        g.gain.exponentialRampToValueAtTime(0.001, now + Math.min(dur, t + barDur));
+        osc.connect(g);
+        g.connect(lpf);
+        osc.start(now + t);
+        osc.stop(now + Math.min(dur, t + barDur) + 0.04);
+        this.bgmNodes.push(osc, g);
+      });
+    }
   }
 
   public playSfxPreset(
@@ -220,7 +355,7 @@ class StudioAudioEngine {
     options: { voiceEnabled: boolean; sfxEnabled: boolean; masterVolume: number }
   ): void {
     if (this.currentShotId === shot.id) return;
-    this.stopAll();
+    this.stopShotAudio();
     this.currentShotId = shot.id;
 
     if (options.sfxEnabled) {

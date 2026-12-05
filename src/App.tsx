@@ -1,12 +1,17 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AIProvidersConfig,
+  BgmTrackConfig,
+  CameraMotion,
   CanvasMode,
   CanvasPoint,
+  CaptionStyleConfig,
   FilmProject,
   Locale,
+  LutPreset,
   NormalizedBox,
   RegionAnnotation,
+  SfxPreset,
   Shot,
   TransitionType,
   VisualArtStyle,
@@ -55,6 +60,21 @@ const ProvidersWorkspace = lazy(() =>
   import('./components/ProvidersWorkspace').then((m) => ({ default: m.ProvidersWorkspace }))
 );
 
+const DEFAULT_BGM: BgmTrackConfig = {
+  preset: 'noir-synth',
+  title: 'Midnight Analog Pad',
+  volume: 0.32,
+  muted: false,
+};
+
+const DEFAULT_CAPTION_STYLE: CaptionStyleConfig = {
+  preset: 'cinema-clean',
+  position: 'bottom',
+  fontSize: 15,
+};
+
+const PLAYBACK_SPEEDS = [0.5, 1, 1.5, 2] as const;
+
 export default function App() {
   const [project, setProject] = useState<FilmProject>(() => createDemoProject());
   const [history, setHistory] = useState<{ past: FilmProject[]; future: FilmProject[] }>({
@@ -64,11 +84,14 @@ export default function App() {
   const [providers, setProviders] = useState<AIProvidersConfig>(() => loadProvidersConfig());
   const [locale, setLocale] = useState<Locale>('en');
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('studio');
-  const [canvasMode, setCanvasMode] = useState<CanvasMode>('graph');
+  const [canvasMode, setCanvasMode] = useState<CanvasMode>('frame');
   const [selectedShotId, setSelectedShotId] = useState<string>('shot-1');
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
+  const [leftWidth, setLeftWidth] = useState(272);
+  const [rightWidth, setRightWidth] = useState(304);
+  const [timelineHeight, setTimelineHeight] = useState(228);
   const [exportOpen, setExportOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -92,11 +115,16 @@ export default function App() {
   // Playback & Audio Mixer State
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
+  const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
   const [loop, setLoop] = useState(true);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [sfxEnabled, setSfxEnabled] = useState(true);
+  const [bgmEnabled, setBgmEnabled] = useState(true);
   const [subtitlesEnabled, setSubtitlesEnabled] = useState(true);
   const [masterVolume, setMasterVolume] = useState(0.85);
+
+  const activeBgm = project.bgm || DEFAULT_BGM;
+  const activeCaptionStyle = project.captionStyle || DEFAULT_CAPTION_STYLE;
 
   const toastTimerRef = useRef<number | null>(null);
   const hydratedRef = useRef(false);
@@ -114,6 +142,8 @@ export default function App() {
         setProject({
           ...saved,
           graphComments: saved.graphComments || [],
+          bgm: saved.bgm || DEFAULT_BGM,
+          captionStyle: saved.captionStyle || DEFAULT_CAPTION_STYLE,
         });
         setSelectedShotId(saved.shots[0].id);
       }
@@ -198,6 +228,11 @@ export default function App() {
     return project.shots.find((s) => s.id === selectedShotId) || project.shots[0];
   }, [isPlaying, playheadShotInfo.shot, project.shots, selectedShotId]);
 
+  const currentShotRateRef = useRef(1);
+  useEffect(() => {
+    currentShotRateRef.current = playheadShotInfo.shot?.playbackRate ?? 1;
+  }, [playheadShotInfo.shot?.playbackRate]);
+
   // Playback RAF Loop + Audio Sync
   useEffect(() => {
     if (!isPlaying) {
@@ -209,7 +244,7 @@ export default function App() {
     let rafId = 0;
 
     const tick = (now: number) => {
-      const dt = Math.min(0.1, (now - last) / 1000);
+      const dt = Math.min(0.1, (now - last) / 1000) * playbackSpeed * currentShotRateRef.current;
       last = now;
       setCurrentTime((prev) => {
         const next = prev + dt;
@@ -225,7 +260,16 @@ export default function App() {
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [isPlaying, totalDuration, loop]);
+  }, [isPlaying, totalDuration, loop, playbackSpeed]);
+
+  // Continuous A3 Background Music Track synced to Play/Pause
+  useEffect(() => {
+    if (isPlaying && bgmEnabled && !activeBgm.muted && activeBgm.preset !== 'none') {
+      studioAudio.startBgm(activeBgm, masterVolume, Math.max(12, totalDuration + 4));
+    } else {
+      studioAudio.stopBgm();
+    }
+  }, [isPlaying, bgmEnabled, activeBgm, masterVolume, totalDuration]);
 
   // Trigger voice & foley SFX whenever active shot changes during playback
   useEffect(() => {
@@ -253,6 +297,131 @@ export default function App() {
     [project.shots]
   );
 
+  const handleStepFrame = useCallback(
+    (dir: -1 | 1) => {
+      setIsPlaying(false);
+      const step = 1 / (project.bible.look.fps || 24);
+      const nextTime = Math.max(0, Math.min(totalDuration, currentTime + dir * step));
+      setCurrentTime(nextTime);
+      let cursor = 0;
+      for (const s of project.shots) {
+        if (nextTime <= cursor + s.duration || s === project.shots[project.shots.length - 1]) {
+          setSelectedShotId(s.id);
+          break;
+        }
+        cursor += s.duration;
+      }
+    },
+    [currentTime, project.bible.look.fps, project.shots, totalDuration]
+  );
+
+  const handleCyclePlaybackSpeed = useCallback(() => {
+    setPlaybackSpeed((cur) => {
+      const idx = PLAYBACK_SPEEDS.indexOf(cur as (typeof PLAYBACK_SPEEDS)[number]);
+      return PLAYBACK_SPEEDS[(idx + 1) % PLAYBACK_SPEEDS.length];
+    });
+  }, []);
+
+  const handleSplitAtPlayhead = useCallback(() => {
+    const target = playheadShotInfo.shot;
+    if (!target) return;
+    const localOffset = Math.round((currentTime - playheadShotInfo.start) * 10) / 10;
+    if (localOffset < 0.5 || localOffset > target.duration - 0.5) {
+      notify(
+        locale === 'id'
+          ? 'Geser playhead ke tengah klip (min 0.5 detik dari tepi) untuk memotong (Razor Split).'
+          : 'Move the playhead inside the clip (at least 0.5s from edges) to Razor Split.'
+      );
+      return;
+    }
+
+    const firstDur = Math.max(0.5, localOffset);
+    const secondDur = Math.max(0.5, Math.round((target.duration - firstDur) * 10) / 10);
+    const words = target.subtitle.trim().split(/\s+/).filter(Boolean);
+    const splitWordIdx = words.length >= 4 ? Math.ceil((firstDur / target.duration) * words.length) : 0;
+    const subA = splitWordIdx > 0 ? words.slice(0, splitWordIdx).join(' ') : target.subtitle;
+    const subB = splitWordIdx > 0 ? words.slice(splitWordIdx).join(' ') : '';
+
+    const partBId = `shot-split-${Date.now()}`;
+    const partB: Shot = {
+      ...target,
+      id: partBId,
+      title: `${target.title} (Part B)`,
+      duration: secondDur,
+      transition: 'cut',
+      parentShotId: target.id,
+      canvasPos: { x: target.canvasPos.x, y: target.canvasPos.y + 195 },
+      annotations: [],
+      subtitle: subB,
+      voice: {
+        ...target.voice,
+        text: subB,
+        audioUrl: undefined,
+        status: subB ? 'ready' : 'idle',
+      },
+    };
+
+    commitProject((prev) => {
+      const idx = prev.shots.findIndex((s) => s.id === target.id);
+      if (idx < 0) return prev;
+      const partA: Shot = {
+        ...prev.shots[idx],
+        duration: firstDur,
+        subtitle: subA,
+        voice: {
+          ...prev.shots[idx].voice,
+          text: subA,
+        },
+      };
+      const nextArr = [...prev.shots];
+      nextArr.splice(idx, 1, partA, partB);
+      return {
+        ...prev,
+        shots: nextArr.map((s, i) => ({
+          ...s,
+          code: `SH${String(i + 1).padStart(2, '0')}`,
+        })),
+      };
+    });
+
+    setSelectedShotId(partBId);
+    notify(
+      locale === 'id'
+        ? `Klip ${target.code} dipotong pada ${firstDur.toFixed(1)}s menjadi dua bagian.`
+        : `Razor split ${target.code} at ${firstDur.toFixed(1)}s into two clips.`
+    );
+  }, [commitProject, currentTime, locale, notify, playheadShotInfo.shot, playheadShotInfo.start]);
+
+  const startResizeLeft = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const initial = leftWidth;
+    const onMove = (ev: MouseEvent) => {
+      setLeftWidth(Math.max(220, Math.min(420, initial + (ev.clientX - startX))));
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  const startResizeRight = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const initial = rightWidth;
+    const onMove = (ev: MouseEvent) => {
+      setRightWidth(Math.max(256, Math.min(440, initial - (ev.clientX - startX))));
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
   // Global Keyboard Shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -279,6 +448,15 @@ export default function App() {
       if (e.key.toLowerCase() === 'f' && activeTab === 'studio') {
         e.preventDefault();
         toggleZenMode();
+      } else if (e.key.toLowerCase() === 's' && !e.ctrlKey && !e.metaKey && activeTab === 'studio') {
+        e.preventDefault();
+        handleSplitAtPlayhead();
+      } else if (e.key === ',' && activeTab === 'studio') {
+        e.preventDefault();
+        handleStepFrame(-1);
+      } else if (e.key === '.' && activeTab === 'studio') {
+        e.preventDefault();
+        handleStepFrame(1);
       } else if (e.key === '?') {
         e.preventDefault();
         setShortcutsOpen((v) => !v);
@@ -295,7 +473,17 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTab, handleRedo, handleUndo, project.shots, seekToShot, selectedShot.id, toggleZenMode]);
+  }, [
+    activeTab,
+    handleRedo,
+    handleSplitAtPlayhead,
+    handleStepFrame,
+    handleUndo,
+    project.shots,
+    seekToShot,
+    selectedShot.id,
+    toggleZenMode,
+  ]);
 
   // Shot Updates & Node Operations
   const updateShot = useCallback(
@@ -1125,7 +1313,7 @@ export default function App() {
           setSelectedShotId(demo.shots[0].id);
           setCurrentTime(0);
           setActiveTab('studio');
-          setCanvasMode('graph');
+          setCanvasMode('frame');
           notify('Loaded "RAIN AT STATION NINE" demo film.');
         }}
         onImportProjectFile={(f) => void handleImportProjectFile(f)}
@@ -1141,8 +1329,11 @@ export default function App() {
           <div className="flex-1 min-h-0 flex overflow-hidden">
             <ShotSidebar
               shots={project.shots}
-              selectedShotId={selectedShot.id}
+              selectedShot={selectedShot}
               bible={project.bible}
+              bgm={activeBgm}
+              captionStyle={activeCaptionStyle}
+              width={leftWidth}
               collapsed={sidebarCollapsed}
               batchState={batchState}
               onStartBatch={(m) => void handleStartBatchProduction(m)}
@@ -1156,9 +1347,66 @@ export default function App() {
                 setCanvasMode('frame');
               }}
               onAddShot={handleAddShot}
+              onImportMediaToShot={handleUploadMedia}
               onMoveShotOrder={handleMoveShotOrder}
+              onToggleEntityOnShot={(kind, entityId) => {
+                updateShot(selectedShot.id, (prev) => {
+                  if (kind === 'character') {
+                    const exists = prev.characterIds.includes(entityId);
+                    return {
+                      ...prev,
+                      characterIds: exists
+                        ? prev.characterIds.filter((id) => id !== entityId)
+                        : [...prev.characterIds, entityId],
+                    };
+                  }
+                  if (kind === 'prop') {
+                    const exists = prev.propIds.includes(entityId);
+                    return {
+                      ...prev,
+                      propIds: exists
+                        ? prev.propIds.filter((id) => id !== entityId)
+                        : [...prev.propIds, entityId],
+                    };
+                  }
+                  return {
+                    ...prev,
+                    locationId: prev.locationId === entityId ? undefined : entityId,
+                  };
+                });
+              }}
+              onUpdateBgm={(next) => {
+                setBgmEnabled(!next.muted);
+                commitProject((p) => ({ ...p, bgm: next }), false);
+              }}
+              onUpdateCaptionStyle={(next) => {
+                commitProject((p) => ({ ...p, captionStyle: next }), false);
+              }}
+              onApplyShotQuickFx={(patch: {
+                lut?: LutPreset;
+                transition?: TransitionType;
+                cameraMotion?: CameraMotion;
+                sfxPreset?: SfxPreset;
+              }) => {
+                updateShot(selectedShot.id, (prev) => ({
+                  ...prev,
+                  grade: patch.lut ? { ...prev.grade, lut: patch.lut } : prev.grade,
+                  transition: patch.transition ?? prev.transition,
+                  cameraMotion: patch.cameraMotion ?? prev.cameraMotion,
+                  sfx: patch.sfxPreset ? { ...prev.sfx, preset: patch.sfxPreset } : prev.sfx,
+                }));
+                notify(`Applied FX update to ${selectedShot.code}.`);
+              }}
               locale={locale}
             />
+
+            {!sidebarCollapsed && (
+              <div
+                onMouseDown={startResizeLeft}
+                title="Drag to resize left bin"
+                className="w-1 shrink-0 bg-transparent hover:bg-[#E5A93B]/60 cursor-col-resize transition-colors"
+              />
+            )}
 
             <CanvasStage
               shots={project.shots}
@@ -1268,6 +1516,7 @@ export default function App() {
               isPlaying={isPlaying}
               shotProgress={playheadShotInfo.progress}
               subtitlesEnabled={subtitlesEnabled}
+              captionStyle={activeCaptionStyle}
               onPauseForFix={() => {
                 setIsPlaying(false);
                 setCanvasMode('frame');
@@ -1281,10 +1530,19 @@ export default function App() {
               locale={locale}
             />
 
+            {!inspectorCollapsed && (
+              <div
+                onMouseDown={startResizeRight}
+                title="Drag to resize right inspector"
+                className="w-1 shrink-0 bg-transparent hover:bg-[#E5A93B]/60 cursor-col-resize transition-colors"
+              />
+            )}
+
             <ShotInspector
               shot={selectedShot}
               previousShot={getPreviousShot(selectedShot.id)}
               bible={project.bible}
+              width={rightWidth}
               collapsed={inspectorCollapsed}
               onToggleCollapse={() => setInspectorCollapsed((c) => !c)}
               onUpdateShot={(sid, fn) => updateShot(sid, fn)}
@@ -1329,14 +1587,20 @@ export default function App() {
           <TimelineDock
             shots={project.shots}
             selectedShotId={selectedShot.id}
+            bgm={activeBgm}
+            height={timelineHeight}
+            onHeightChange={setTimelineHeight}
             onSelectShot={(id) => seekToShot(id)}
             currentTime={currentTime}
             totalDuration={totalDuration}
             fps={project.bible.look.fps}
             isPlaying={isPlaying}
+            playbackSpeed={playbackSpeed}
+            onCyclePlaybackSpeed={handleCyclePlaybackSpeed}
             loop={loop}
             onTogglePlay={() => setIsPlaying((p) => !p)}
             onSeek={(sec) => setCurrentTime(sec)}
+            onStepFrame={handleStepFrame}
             onToggleLoop={() => setLoop((v) => !v)}
             onPrevShot={() => {
               const idx = project.shots.findIndex((s) => s.id === selectedShot.id);
@@ -1354,15 +1618,27 @@ export default function App() {
             }}
             voiceEnabled={voiceEnabled}
             sfxEnabled={sfxEnabled}
+            bgmEnabled={bgmEnabled}
             subtitlesEnabled={subtitlesEnabled}
             masterVolume={masterVolume}
             onToggleVoice={() => setVoiceEnabled((v) => !v)}
             onToggleSfx={() => setSfxEnabled((v) => !v)}
+            onToggleBgm={() => {
+              setBgmEnabled((v) => {
+                const next = !v;
+                commitProject((p) => ({
+                  ...p,
+                  bgm: { ...(p.bgm || DEFAULT_BGM), muted: !next },
+                }), false);
+                return next;
+              });
+            }}
             onToggleSubtitles={() => setSubtitlesEnabled((v) => !v)}
             onMasterVolumeChange={setMasterVolume}
             onResizeShotDuration={(sid, duration) =>
               updateShot(sid, (prev) => ({ ...prev, duration }), false)
             }
+            onSplitAtPlayhead={handleSplitAtPlayhead}
             onCycleTransition={(sid, transition: TransitionType) =>
               updateShot(sid, (prev) => ({ ...prev, transition }))
             }
@@ -1430,13 +1706,24 @@ export default function App() {
                 bible: pkg.bible,
                 shots: pkg.shots,
                 graphComments: [],
+                bgm: {
+                  preset: 'upbeat-affiliate',
+                  title: 'Affiliate Pop Bounce',
+                  volume: 0.28,
+                  muted: false,
+                },
+                captionStyle: {
+                  preset: 'capcut-yellow',
+                  position: 'middle',
+                  fontSize: 18,
+                },
               }));
               setSelectedShotId(pkg.shots[0].id);
               setCurrentTime(0);
               setActiveTab('studio');
-              setCanvasMode('graph');
+              setCanvasMode('frame');
               notify(
-                `Launched 9:16 UGC Affiliate campaign "${pkg.title}" with locked product photo & creator on Node Canvas!`
+                `Launched 9:16 UGC Affiliate campaign "${pkg.title}" in Edit Monitor with viral yellow captions & upbeat BGM!`
               );
             }}
             onNotify={notify}

@@ -87,6 +87,35 @@ export type LutPreset =
   | 'golden-hour'
   | 'mono-35mm';
 
+export type CaptionStyleId =
+  | 'cinema-clean'
+  | 'capcut-yellow'
+  | 'tiktok-pill'
+  | 'minimal-lower'
+  | 'editorial-top';
+
+export type BgmPresetId =
+  | 'none'
+  | 'noir-synth'
+  | 'lofi-ugc'
+  | 'upbeat-affiliate'
+  | 'cinema-piano'
+  | 'tension-pulse'
+  | 'custom';
+
+export interface CaptionStyleConfig {
+  preset: CaptionStyleId;
+  position: 'bottom' | 'middle' | 'top';
+  fontSize: number; // 12 to 24
+}
+
+export interface BgmTrackConfig {
+  preset: BgmPresetId;
+  title: string;
+  audioUrl?: string;
+  volume: number; // 0 to 1
+  muted: boolean;
+}
 export type SfxPreset =
   | 'none'
   | 'rain-night'
@@ -198,6 +227,7 @@ export interface Shot {
   transition: TransitionType;
   actionPrompt: string;
   cameraMotion: CameraMotion;
+  playbackRate?: number; // 0.5 to 2.0
   characterIds: string[];
   propIds: string[];
   locationId?: string;
@@ -366,6 +396,8 @@ export interface FilmProject {
   scriptText: string;
   bible: ContinuityBibleData;
   shots: Shot[];
+  bgm?: BgmTrackConfig;
+  captionStyle?: CaptionStyleConfig;
   graphComments: GraphCommentBox[];
   updatedAt: string;
 }

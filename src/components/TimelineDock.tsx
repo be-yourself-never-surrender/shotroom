@@ -7,19 +7,25 @@ import {
   ChevronUp,
   Copy,
   Film,
+  Lock,
+  Magnet,
+  Maximize2,
   Mic,
+  Music,
   Pause,
   Play,
   Plus,
   Repeat,
+  Scissors,
   SkipBack,
   Sparkles,
   Trash2,
+  Unlock,
   Volume2,
   VolumeX,
   Waves,
 } from 'lucide-react';
-import type { Locale, Shot, TransitionType } from '../types/studio';
+import type { BgmTrackConfig, Locale, Shot, TransitionType } from '../types/studio';
 import { formatTimecode } from '../lib/continuityEngine';
 import { SFX_PRESET_LABELS } from '../lib/foleyAudio';
 import { t } from '../lib/i18n';
@@ -27,27 +33,36 @@ import { t } from '../lib/i18n';
 interface TimelineDockProps {
   shots: Shot[];
   selectedShotId: string;
+  bgm: BgmTrackConfig;
+  height: number;
+  onHeightChange: (h: number) => void;
   onSelectShot: (shotId: string) => void;
   currentTime: number;
   totalDuration: number;
   fps: 24 | 30;
   isPlaying: boolean;
+  playbackSpeed: number;
+  onCyclePlaybackSpeed: () => void;
   loop: boolean;
   onTogglePlay: () => void;
   onSeek: (timeSec: number) => void;
+  onStepFrame: (dir: -1 | 1) => void;
   onToggleLoop: () => void;
   onPrevShot: () => void;
   onNextShot: () => void;
   onJumpStart: () => void;
   voiceEnabled: boolean;
   sfxEnabled: boolean;
+  bgmEnabled: boolean;
   subtitlesEnabled: boolean;
   masterVolume: number;
   onToggleVoice: () => void;
   onToggleSfx: () => void;
+  onToggleBgm: () => void;
   onToggleSubtitles: () => void;
   onMasterVolumeChange: (vol: number) => void;
   onResizeShotDuration: (shotId: string, duration: number) => void;
+  onSplitAtPlayhead: () => void;
   onCycleTransition: (shotId: string, next: TransitionType) => void;
   onAddShot: () => void;
   onDuplicateShot: (shotId: string) => void;
@@ -58,30 +73,66 @@ interface TimelineDockProps {
 
 const TRANSITION_ORDER: TransitionType[] = ['cut', 'dissolve', 'fade-black'];
 
+/** Deterministic procedural waveform bars for crisp NLE audio clips */
+function WaveformBars({ seed, count, color }: { seed: number; count: number; color: string }) {
+  const bars = useMemo(() => {
+    const arr: number[] = [];
+    let s = (seed >>> 0) || 42;
+    const n = Math.max(10, Math.min(320, count));
+    for (let i = 0; i < n; i++) {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      const pct = 18 + (s % 74);
+      arr.push(pct);
+    }
+    return arr;
+  }, [seed, count]);
+
+  return (
+    <div className="absolute inset-0 flex items-center justify-between gap-[1px] px-1 opacity-40 pointer-events-none overflow-hidden">
+      {bars.map((h, i) => (
+        <span
+          key={i}
+          style={{ height: `${h}%`, backgroundColor: color }}
+          className="w-[2px] rounded-full shrink-0"
+        />
+      ))}
+    </div>
+  );
+}
+
 export const TimelineDock: React.FC<TimelineDockProps> = ({
   shots,
   selectedShotId,
+  bgm,
+  height,
+  onHeightChange,
   onSelectShot,
   currentTime,
   totalDuration,
   fps,
   isPlaying,
+  playbackSpeed,
+  onCyclePlaybackSpeed,
   loop,
   onTogglePlay,
   onSeek,
+  onStepFrame,
   onToggleLoop,
   onPrevShot,
   onNextShot,
   onJumpStart,
   voiceEnabled,
   sfxEnabled,
+  bgmEnabled,
   subtitlesEnabled,
   masterVolume,
   onToggleVoice,
   onToggleSfx,
+  onToggleBgm,
   onToggleSubtitles,
   onMasterVolumeChange,
   onResizeShotDuration,
+  onSplitAtPlayhead,
   onCycleTransition,
   onAddShot,
   onDuplicateShot,
@@ -90,9 +141,11 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
   locale,
 }) => {
   const tracksRef = useRef<HTMLDivElement>(null);
-  const [pxPerSec, setPxPerSec] = useState(56);
+  const [pxPerSec, setPxPerSec] = useState(58);
   const [scrubbing, setScrubbing] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [snapEnabled, setSnapEnabled] = useState(true);
+  const [v1Locked, setV1Locked] = useState(false);
 
   const shotOffsets = useMemo(() => {
     let cursor = 0;
@@ -103,15 +156,30 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
     });
   }, [shots]);
 
-  const timelineWidth = Math.max(720, Math.ceil((totalDuration + 2) * pxPerSec));
+  const timelineWidth = Math.max(760, Math.ceil((totalDuration + 2) * pxPerSec));
   const playheadLeft = currentTime * pxPerSec;
+
+  const fitTimelineToViewport = () => {
+    const el = tracksRef.current;
+    if (!el || totalDuration <= 0) return;
+    const avail = Math.max(300, el.clientWidth - 40);
+    setPxPerSec(Math.max(16, Math.min(115, Math.floor(avail / totalDuration))));
+  };
 
   const seekFromClientX = (clientX: number) => {
     const el = tracksRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const x = clientX - rect.left + el.scrollLeft;
-    const nextSec = Math.max(0, Math.min(totalDuration, x / pxPerSec));
+    let nextSec = Math.max(0, Math.min(totalDuration, x / pxPerSec));
+    if (snapEnabled) {
+      for (const item of shotOffsets) {
+        if (Math.abs(nextSec - item.start) < 0.18) {
+          nextSec = item.start;
+          break;
+        }
+      }
+    }
     onSeek(nextSec);
   };
 
@@ -129,13 +197,31 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
   };
 
   const startResizeDuration = (e: React.MouseEvent, shot: Shot) => {
+    if (v1Locked) return;
     e.stopPropagation();
     const startX = e.clientX;
     const startDur = shot.duration;
     const onMove = (ev: MouseEvent) => {
       const deltaSec = (ev.clientX - startX) / pxPerSec;
-      const clamped = Math.max(1.5, Math.min(15, Math.round((startDur + deltaSec) * 2) / 2));
+      const clamped = Math.max(1, Math.min(30, Math.round((startDur + deltaSec) * 2) / 2));
       onResizeShotDuration(shot.id, clamped);
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  const startDragTimelineHeight = (e: React.MouseEvent) => {
+    if (collapsed) return;
+    e.preventDefault();
+    const startY = e.clientY;
+    const startH = height;
+    const onMove = (ev: MouseEvent) => {
+      const next = Math.max(176, Math.min(380, startH + (startY - ev.clientY)));
+      onHeightChange(next);
     };
     const onUp = () => {
       window.removeEventListener('mousemove', onMove);
@@ -148,32 +234,96 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
   const rulerTicks = useMemo(() => {
     const ticks: number[] = [];
     const maxSec = Math.ceil(totalDuration + 2);
-    const step = totalDuration > 300 ? 30 : totalDuration > 90 ? 10 : 1;
+    const step = totalDuration > 300 ? 30 : totalDuration > 90 ? 10 : pxPerSec < 32 ? 2 : 1;
     for (let s = 0; s <= maxSec; s += step) ticks.push(s);
     return ticks;
-  }, [totalDuration]);
+  }, [totalDuration, pxPerSec]);
+
+  // Simulated stereo VU level responsive to playhead time while playing
+  const vuLevelL = isPlaying && masterVolume > 0.01 ? 35 + Math.abs(Math.sin(currentTime * 11)) * 55 * masterVolume : 4;
+  const vuLevelR = isPlaying && masterVolume > 0.01 ? 30 + Math.abs(Math.cos(currentTime * 9.5)) * 58 * masterVolume : 4;
 
   return (
     <section
-      className={`${
-        collapsed ? 'h-11' : 'h-[208px]'
-      } shrink-0 bg-[#101217] border-t border-white/[0.07] flex flex-col select-none z-20 transition-[height] duration-150`}
+      style={{ height: collapsed ? 44 : height }}
+      className="shrink-0 bg-[#0E1015] border-t border-white/[0.08] flex flex-col select-none z-20 relative"
     >
-      {/* Transport Bar */}
-      <div className="h-11 shrink-0 px-3 border-b border-white/[0.06] bg-[#13161D] flex items-center justify-between gap-3">
-        {/* Left: Playback Transport */}
+      {/* Top Vertical Resize Handle (Premiere / CapCut style) */}
+      {!collapsed && (
+        <div
+          onMouseDown={startDragTimelineHeight}
+          title="Drag to resize timeline height"
+          className="absolute -top-1 inset-x-0 h-2 cursor-ns-resize hover:bg-[#E5A93B]/45 z-30 transition-colors"
+        />
+      )}
+
+      {/* NLE Transport & Editing Toolbar */}
+      <div className="h-11 shrink-0 px-3 border-b border-white/[0.06] bg-[#13161D] flex items-center justify-between gap-2">
+        {/* Left: NLE Razor Split / Edit Tools */}
+        <div className="flex items-center gap-1">
+          <button
+            onClick={onSplitAtPlayhead}
+            title="Split Clip at Playhead (S)"
+            className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-white/[0.05] hover:bg-white/[0.11] text-[#E8EBF1] border border-white/[0.08]"
+          >
+            <Scissors className="w-3.5 h-3.5 text-[#E5A93B]" />
+            <span className="hidden lg:inline">Split</span>
+          </button>
+          <button
+            onClick={onAddShot}
+            title={t(locale, 'addShot')}
+            className="p-1.5 rounded-md text-[#CFD5E0] hover:text-[#E5A93B] hover:bg-white/[0.07]"
+          >
+            <Plus className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => onDuplicateShot(selectedShotId)}
+            title="Duplicate Clip"
+            className="p-1.5 rounded-md text-[#8E96A4] hover:text-white hover:bg-white/[0.07]"
+          >
+            <Copy className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => onDeleteShot(selectedShotId)}
+            disabled={shots.length <= 1}
+            title="Delete Clip"
+            className="p-1.5 rounded-md text-[#8E96A4] hover:text-[#E5484D] hover:bg-white/[0.07] disabled:opacity-30"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => setSnapEnabled((v) => !v)}
+            title="Magnet Snap to Clip Edges"
+            className={`p-1.5 rounded-md transition-colors ${
+              snapEnabled
+                ? 'bg-[#262013] text-[#E5A93B]'
+                : 'text-[#6F7889] hover:text-white hover:bg-white/[0.07]'
+            }`}
+          >
+            <Magnet className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* Center: Precision DaVinci / Premiere Transport + Timecode */}
         <div className="flex items-center gap-1.5">
           <button
             onClick={onJumpStart}
-            title="Start (Home)"
-            className="p-1.5 rounded-md text-[#9BA3B0] hover:text-[#F0F2F5] hover:bg-white/[0.06]"
+            title="Return to Start (Home)"
+            className="p-1.5 rounded-md text-[#9BA3B0] hover:text-white hover:bg-white/[0.06]"
           >
             <SkipBack className="w-3.5 h-3.5" />
           </button>
           <button
+            onClick={() => onStepFrame(-1)}
+            title="Step Back 1 Frame (,)"
+            className="hidden sm:flex px-1.5 py-1 rounded text-[10px] font-mono text-[#9BA3B0] hover:text-white hover:bg-white/[0.06]"
+          >
+            -1f
+          </button>
+          <button
             onClick={onPrevShot}
-            title="Previous Shot (Left Arrow)"
-            className="p-1.5 rounded-md text-[#9BA3B0] hover:text-[#F0F2F5] hover:bg-white/[0.06]"
+            title="Previous Clip"
+            className="p-1 rounded-md text-[#9BA3B0] hover:text-white hover:bg-white/[0.06]"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -183,7 +333,7 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
             title={`${isPlaying ? t(locale, 'pause') : t(locale, 'play')} (Space)`}
             className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-semibold text-[12px] active:scale-[0.98] transition-all ${
               isPlaying
-                ? 'bg-[#E5484D] hover:bg-[#F0575C] text-white shadow-[0_0_12px_rgba(229,72,77,0.3)]'
+                ? 'bg-[#E5484D] hover:bg-[#F0575C] text-white shadow-[0_0_12px_rgba(229,72,77,0.35)]'
                 : 'bg-[#E5A93B] hover:bg-[#F0B84D] text-[#0B0C0E] shadow-[0_0_12px_rgba(229,169,59,0.22)]'
             }`}
           >
@@ -197,134 +347,79 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
 
           <button
             onClick={onNextShot}
-            title="Next Shot (Right Arrow)"
-            className="p-1.5 rounded-md text-[#9BA3B0] hover:text-[#F0F2F5] hover:bg-white/[0.06]"
+            title="Next Clip"
+            className="p-1 rounded-md text-[#9BA3B0] hover:text-white hover:bg-white/[0.06]"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
           <button
+            onClick={() => onStepFrame(1)}
+            title="Step Forward 1 Frame (.)"
+            className="hidden sm:flex px-1.5 py-1 rounded text-[10px] font-mono text-[#9BA3B0] hover:text-white hover:bg-white/[0.06]"
+          >
+            +1f
+          </button>
+          <button
+            onClick={onCyclePlaybackSpeed}
+            title="Cycle Playback Speed"
+            className="hidden md:flex px-1.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] font-mono text-[10px] text-[#DCE1EA]"
+          >
+            {playbackSpeed}x
+          </button>
+          <button
             onClick={onToggleLoop}
             title={t(locale, 'loop')}
-            className={`p-1.5 rounded-md transition-colors ${
-              loop
-                ? 'bg-white/[0.09] text-[#E5A93B]'
-                : 'text-[#7C8494] hover:text-[#D5DAE3] hover:bg-white/[0.06]'
+            className={`p-1.5 rounded-md ${
+              loop ? 'bg-white/[0.09] text-[#E5A93B]' : 'text-[#747D8E] hover:text-white'
             }`}
           >
             <Repeat className="w-3.5 h-3.5" />
           </button>
 
-          <div className="ml-1.5 px-2.5 py-1 rounded-md bg-[#0A0B0E] border border-white/[0.07] font-mono text-[11px] tabular-nums flex items-center gap-1.5">
+          <div className="px-2.5 py-1 rounded-md bg-[#090A0D] border border-white/[0.07] font-mono text-[11px] tabular-nums flex items-center gap-1.5">
             <span className="text-[#E5A93B] font-semibold">
               {formatTimecode(currentTime, fps)}
             </span>
             <span className="text-[#4B5361]">/</span>
             <span className="text-[#8B93A1]">{formatTimecode(totalDuration, fps)}</span>
-            <span className="text-[#5A6373] text-[10px] pl-1 border-l border-white/[0.08]">
-              {fps}fps
-            </span>
           </div>
-        </div>
 
-        {/* Center: Mini Scrub Bar when Collapsed, OR Pause & Fix / Shot Actions */}
-        <div className="hidden md:flex items-center gap-2 flex-1 justify-center max-w-md">
-          {isPlaying ? (
+          {isPlaying && (
             <button
               onClick={onPauseAndFix}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#E5484D]/15 hover:bg-[#E5484D]/25 border border-[#E5484D]/45 text-[#FF9296] text-[11px] font-medium transition-colors"
+              className="hidden xl:flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#E5484D]/15 hover:bg-[#E5484D]/25 border border-[#E5484D]/45 text-[#FF9296] text-[10.5px] font-medium"
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>
-                {locale === 'id'
-                  ? 'Jeda & Blok Area untuk Perbaiki AI'
-                  : 'Pause & Box Area for AI Fix'}
-              </span>
+              <Sparkles className="w-3 h-3" />
+              <span>Pause &amp; Fix</span>
             </button>
-          ) : collapsed ? (
-            <div className="flex items-center gap-2 w-full">
-              <input
-                type="range"
-                min={0}
-                max={totalDuration}
-                step={0.1}
-                value={currentTime}
-                onChange={(e) => onSeek(parseFloat(e.target.value))}
-                className="studio-slider flex-1"
-              />
-            </div>
-          ) : (
-            <div className="flex items-center gap-1">
-              <button
-                onClick={onAddShot}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] bg-white/[0.05] hover:bg-white/[0.09] text-[#DCE1EA] border border-white/[0.07]"
-              >
-                <Plus className="w-3 h-3 text-[#E5A93B]" />
-                <span>{t(locale, 'addShot')}</span>
-              </button>
-              <button
-                onClick={() => onDuplicateShot(selectedShotId)}
-                title="Duplicate selected shot"
-                className="p-1.5 rounded-md text-[#8E96A4] hover:text-[#F0F2F5] hover:bg-white/[0.06]"
-              >
-                <Copy className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={() => onDeleteShot(selectedShotId)}
-                disabled={shots.length <= 1}
-                title="Delete selected shot"
-                className="p-1.5 rounded-md text-[#8E96A4] hover:text-[#E5484D] hover:bg-white/[0.06] disabled:opacity-30"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            </div>
           )}
         </div>
 
-        {/* Right: Audio Toggles, Volume, Zoom & Collapse Timeline */}
-        <div className="flex items-center gap-1.5">
-          <button
-            onClick={onToggleVoice}
-            title="Toggle Voice Over Track"
-            className={`px-2 py-1 rounded-md text-[11px] flex items-center gap-1 border transition-colors ${
-              voiceEnabled
-                ? 'bg-[#132436] border-[#264B70] text-[#84C6F7]'
-                : 'bg-white/[0.03] border-white/[0.06] text-[#5E6675]'
-            }`}
+        {/* Right: Live Stereo VU Meter, Master Volume, Fit/Zoom & Collapse */}
+        <div className="flex items-center gap-2">
+          {/* DaVinci / Premiere Live Stereo VU Meter */}
+          <div
+            title="Stereo Master Audio Level (L / R)"
+            className="hidden xl:flex flex-col gap-0.5 w-14 px-1.5 py-1 rounded bg-[#090A0D] border border-white/[0.07]"
           >
-            <Mic className="w-3 h-3" />
-            <span className="hidden sm:inline">VO</span>
-          </button>
+            <div className="h-1.5 w-full bg-white/[0.06] rounded-full overflow-hidden">
+              <div
+                style={{ width: `${Math.min(100, vuLevelL)}%` }}
+                className="h-full bg-gradient-to-r from-[#34B37E] via-[#E5A93B] to-[#E5484D] transition-all duration-75"
+              />
+            </div>
+            <div className="h-1.5 w-full bg-white/[0.06] rounded-full overflow-hidden">
+              <div
+                style={{ width: `${Math.min(100, vuLevelR)}%` }}
+                className="h-full bg-gradient-to-r from-[#34B37E] via-[#E5A93B] to-[#E5484D] transition-all duration-75"
+              />
+            </div>
+          </div>
 
-          <button
-            onClick={onToggleSfx}
-            title="Toggle SFX & Foley Track"
-            className={`px-2 py-1 rounded-md text-[11px] flex items-center gap-1 border transition-colors ${
-              sfxEnabled
-                ? 'bg-[#281E13] border-[#523D22] text-[#E9B46E]'
-                : 'bg-white/[0.03] border-white/[0.06] text-[#5E6675]'
-            }`}
-          >
-            <Waves className="w-3 h-3" />
-            <span className="hidden sm:inline">SFX</span>
-          </button>
-
-          <button
-            onClick={onToggleSubtitles}
-            title="Toggle Subtitles"
-            className={`px-2 py-1 rounded-md text-[11px] flex items-center gap-1 border transition-colors ${
-              subtitlesEnabled
-                ? 'bg-white/[0.08] border-white/[0.12] text-[#E8EBF1]'
-                : 'bg-white/[0.03] border-white/[0.06] text-[#5E6675]'
-            }`}
-          >
-            <Captions className="w-3 h-3" />
-            <span className="hidden sm:inline">CC</span>
-          </button>
-
-          <div className="hidden sm:flex items-center gap-1.5 pl-1.5 border-l border-white/[0.08]">
+          <div className="hidden sm:flex items-center gap-1.5">
             <button
               onClick={() => onMasterVolumeChange(masterVolume > 0 ? 0 : 0.85)}
-              className="text-[#8F97A6] hover:text-[#F0F2F5]"
+              className="text-[#8F97A6] hover:text-white"
             >
               {masterVolume <= 0.01 ? (
                 <VolumeX className="w-3.5 h-3.5 text-[#E5484D]" />
@@ -339,89 +434,168 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
               step={0.05}
               value={masterVolume}
               onChange={(e) => onMasterVolumeChange(parseFloat(e.target.value))}
-              className="studio-slider w-14"
+              className="studio-slider w-12"
             />
           </div>
 
           {!collapsed && (
-            <div className="hidden lg:flex items-center gap-1 pl-1.5 border-l border-white/[0.08]">
-              <span className="text-[10px] font-mono text-[#68707E]">ZOOM</span>
+            <div className="hidden md:flex items-center gap-1 pl-1.5 border-l border-white/[0.08]">
+              <button
+                onClick={fitTimelineToViewport}
+                title="Fit Entire Timeline"
+                className="p-1 rounded text-[#8B93A1] hover:text-[#E5A93B]"
+              >
+                <Maximize2 className="w-3 h-3" />
+              </button>
               <input
                 type="range"
-                min={28}
-                max={110}
+                min={20}
+                max={120}
                 value={pxPerSec}
                 onChange={(e) => setPxPerSec(Number(e.target.value))}
-                className="studio-slider w-14"
+                className="studio-slider w-16"
               />
             </div>
           )}
 
           <button
             onClick={() => setCollapsed((v) => !v)}
-            title={collapsed ? 'Expand Timeline Tracks' : 'Collapse Timeline to Transport Bar'}
-            className="p-1.5 rounded-md text-[#8B93A1] hover:text-white hover:bg-white/[0.08] ml-0.5"
+            title={collapsed ? 'Expand Timeline' : 'Collapse Timeline'}
+            className="p-1.5 rounded-md text-[#8B93A1] hover:text-white hover:bg-white/[0.08]"
           >
             {collapsed ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </button>
         </div>
       </div>
 
-      {/* Multi-Track NLE Area */}
+      {/* 5-Track Pro NLE Multi-Track Area */}
       {!collapsed && (
         <div className="flex-1 flex min-h-0 overflow-hidden">
-          <div className="w-28 shrink-0 bg-[#11141B] border-r border-white/[0.07] flex flex-col text-[11px]">
-            <div className="h-6 border-b border-white/[0.06] px-2.5 flex items-center text-[9.5px] font-mono tracking-wider text-[#626B7A]">
-              TRACKS
+          {/* Track Control Headers (with M / Lock toggles like Premiere & DaVinci) */}
+          <div className="w-36 shrink-0 bg-[#11141B] border-r border-white/[0.07] flex flex-col text-[10.5px] overflow-y-auto">
+            <div className="h-6 shrink-0 border-b border-white/[0.06] px-2.5 flex items-center justify-between text-[9.5px] font-mono text-[#626B7A]">
+              <span>TRACKS</span>
+              <span>{fps} FPS</span>
             </div>
-            <div className="h-[58px] border-b border-white/[0.05] px-2.5 flex items-center gap-1.5 text-[#DCE1EA]">
-              <Film className="w-3.5 h-3.5 text-[#E5A93B] shrink-0" />
-              <span className="font-medium truncate">V1 Visual</span>
+
+            {/* V1 Video Header */}
+            <div className="h-[54px] shrink-0 border-b border-white/[0.05] px-2 flex items-center justify-between text-[#DCE1EA]">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Film className="w-3.5 h-3.5 text-[#E5A93B] shrink-0" />
+                <span className="font-medium truncate">V1 Video</span>
+              </div>
+              <button
+                onClick={() => setV1Locked((v) => !v)}
+                title="Lock/Unlock V1 Track"
+                className={`p-1 rounded ${v1Locked ? 'text-[#E5A93B]' : 'text-[#5C6575] hover:text-white'}`}
+              >
+                {v1Locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+              </button>
             </div>
-            <div className="h-[34px] border-b border-white/[0.05] px-2.5 flex items-center gap-1.5 text-[#84C2F5]">
-              <Mic className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">A1 Voice</span>
+
+            {/* T1 Captions Header */}
+            <div className="h-[24px] shrink-0 border-b border-white/[0.05] px-2 flex items-center justify-between text-[#A2AAB8]">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Captions className="w-3 h-3 shrink-0" />
+                <span className="truncate text-[10px]">T1 Text</span>
+              </div>
+              <button
+                onClick={onToggleSubtitles}
+                title="Mute/Hide Captions"
+                className={`px-1 rounded font-mono text-[9px] font-semibold ${
+                  !subtitlesEnabled ? 'bg-[#E5484D] text-white' : 'text-[#667080] hover:text-white'
+                }`}
+              >
+                M
+              </button>
             </div>
-            <div className="h-[30px] border-b border-white/[0.05] px-2.5 flex items-center gap-1.5 text-[#E3AD6A]">
-              <Waves className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">A2 SFX</span>
+
+            {/* A1 Voice Header */}
+            <div className="h-[32px] shrink-0 border-b border-white/[0.05] px-2 flex items-center justify-between text-[#84C2F5]">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Mic className="w-3 h-3 shrink-0" />
+                <span className="truncate">A1 Voice</span>
+              </div>
+              <button
+                onClick={onToggleVoice}
+                title="Mute Voice Track"
+                className={`px-1 rounded font-mono text-[9px] font-semibold ${
+                  !voiceEnabled ? 'bg-[#E5484D] text-white' : 'text-[#667080] hover:text-white'
+                }`}
+              >
+                M
+              </button>
             </div>
-            <div className="h-[22px] px-2.5 flex items-center gap-1.5 text-[#848D9D]">
-              <Captions className="w-3 h-3 shrink-0" />
-              <span className="truncate text-[10px]">T1 CC</span>
+
+            {/* A2 SFX Header */}
+            <div className="h-[28px] shrink-0 border-b border-white/[0.05] px-2 flex items-center justify-between text-[#E5B06B]">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Waves className="w-3 h-3 shrink-0" />
+                <span className="truncate">A2 SFX</span>
+              </div>
+              <button
+                onClick={onToggleSfx}
+                title="Mute SFX Track"
+                className={`px-1 rounded font-mono text-[9px] font-semibold ${
+                  !sfxEnabled ? 'bg-[#E5484D] text-white' : 'text-[#667080] hover:text-white'
+                }`}
+              >
+                M
+              </button>
+            </div>
+
+            {/* A3 BGM Music Header */}
+            <div className="h-[28px] shrink-0 px-2 flex items-center justify-between text-[#6EE2AF]">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Music className="w-3 h-3 shrink-0" />
+                <span className="truncate">A3 Music</span>
+              </div>
+              <button
+                onClick={onToggleBgm}
+                title="Mute Background Music"
+                className={`px-1 rounded font-mono text-[9px] font-semibold ${
+                  !bgmEnabled || bgm.muted
+                    ? 'bg-[#E5484D] text-white'
+                    : 'text-[#667080] hover:text-white'
+                }`}
+              >
+                M
+              </button>
             </div>
           </div>
 
+          {/* Scrollable Clips Canvas */}
           <div
             ref={tracksRef}
-            className={`flex-1 overflow-x-auto overflow-y-hidden relative bg-[#0B0C0F] ${
+            className={`flex-1 overflow-x-auto overflow-y-auto relative bg-[#0A0B0E] ${
               scrubbing ? 'cursor-ew-resize' : ''
             }`}
           >
-            <div style={{ width: timelineWidth }} className="relative h-full">
+            <div style={{ width: timelineWidth }} className="relative min-h-full">
               {/* Time Ruler */}
               <div
                 onMouseDown={handleRulerMouseDown}
-                className="h-6 border-b border-white/[0.07] bg-[#12151C] relative cursor-pointer"
+                className="h-6 border-b border-white/[0.07] bg-[#12151C] relative cursor-pointer sticky top-0 z-10"
               >
                 {rulerTicks.map((sec) => (
                   <div
                     key={sec}
                     style={{ left: sec * pxPerSec }}
-                    className="absolute top-0 bottom-0 border-l border-white/[0.08] pl-1 text-[10px] font-mono text-[#656E7D] pointer-events-none"
+                    className="absolute top-0 bottom-0 border-l border-white/[0.09] pl-1 text-[9.5px] font-mono text-[#687182] pointer-events-none"
                   >
                     {sec}s
                   </div>
                 ))}
               </div>
 
-              {/* V1 Visual Track */}
-              <div className="h-[58px] border-b border-white/[0.05] relative">
+              {/* V1 Filmstrip Video Track */}
+              <div className="h-[54px] border-b border-white/[0.05] relative">
                 {shotOffsets.map(({ shot, start }) => {
                   const left = start * pxPerSec;
                   const width = Math.max(44, shot.duration * pxPerSec - 2);
                   const selected = shot.id === selectedShotId;
                   const openNotes = shot.annotations.filter((a) => a.status === 'open').length;
+                  const tileCount = Math.max(1, Math.min(8, Math.ceil(width / 68)));
 
                   return (
                     <div
@@ -433,37 +607,44 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
                       }}
                       className={`absolute top-1 bottom-1 rounded-md overflow-hidden cursor-pointer group border transition-all ${
                         selected
-                          ? 'border-[#E5A93B] ring-1 ring-[#E5A93B]/40 z-10'
-                          : 'border-white/[0.1] hover:border-white/[0.25]'
+                          ? 'border-[#E5A93B] ring-1 ring-[#E5A93B]/45 z-10'
+                          : 'border-white/[0.11] hover:border-white/[0.28]'
                       }`}
                     >
-                      <img
-                        src={shot.mediaUrl}
-                        alt={shot.code}
-                        className="w-full h-full object-cover opacity-80 group-hover:opacity-95"
-                        draggable={false}
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-black/45 p-1 flex flex-col justify-between">
+                      {/* Multi-Frame Filmstrip Tiles (Premiere / CapCut style!) */}
+                      <div className="absolute inset-0 flex">
+                        {Array.from({ length: tileCount }).map((_, ti) => (
+                          <img
+                            key={ti}
+                            src={shot.mediaUrl}
+                            alt=""
+                            className="h-full flex-1 min-w-0 object-cover opacity-80 border-r border-black/30 last:border-r-0"
+                            draggable={false}
+                          />
+                        ))}
+                      </div>
+
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/50 p-1 flex flex-col justify-between">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="text-[10px] font-mono font-semibold text-[#F4F6F9] bg-black/60 px-1 rounded">
+                          <span className="text-[9.5px] font-mono font-semibold text-[#F4F6F9] bg-black/65 px-1 rounded">
                             {shot.code}
                           </span>
                           <div className="flex items-center gap-1">
                             {shot.revisions.length > 1 && (
-                              <span className="text-[9px] font-mono px-1 rounded bg-[#34B37E]/25 text-[#6EE2AF] border border-[#34B37E]/40">
+                              <span className="text-[8.5px] font-mono px-1 rounded bg-[#34B37E]/30 text-[#6EE2AF] border border-[#34B37E]/50">
                                 V{shot.revisions.length}
                               </span>
                             )}
                             {openNotes > 0 && (
-                              <span className="text-[9px] font-mono px-1 rounded bg-[#E5484D] text-white">
+                              <span className="text-[8.5px] font-mono px-1 rounded bg-[#E5484D] text-white">
                                 {openNotes}
                               </span>
                             )}
                           </div>
                         </div>
-                        <div className="flex items-center justify-between gap-1 text-[10px]">
-                          <span className="truncate text-[#E2E6EE] font-medium">{shot.title}</span>
-                          <span className="font-mono text-[#A6AEBC] shrink-0">
+                        <div className="flex items-center justify-between gap-1 text-[9.5px]">
+                          <span className="truncate text-[#E6EAF0] font-medium">{shot.title}</span>
+                          <span className="font-mono text-[#AEB6C4] shrink-0">
                             {shot.duration.toFixed(1)}s
                           </span>
                         </div>
@@ -477,8 +658,8 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
                             TRANSITION_ORDER.length;
                           onCycleTransition(shot.id, TRANSITION_ORDER[nextIdx]);
                         }}
-                        title={`Transition: ${shot.transition} (click to cycle)`}
-                        className="absolute left-0 top-1/2 -translate-y-1/2 px-1 py-0.5 text-[8px] font-mono uppercase bg-black/80 text-[#C5CCD8] hover:text-[#E5A93B] opacity-0 group-hover:opacity-100 transition-opacity"
+                        title={`Transition: ${shot.transition}`}
+                        className="absolute left-0 top-1/2 -translate-y-1/2 px-1 py-0.5 text-[8px] font-mono bg-black/85 text-[#D5DAE4] hover:text-[#E5A93B] opacity-0 group-hover:opacity-100"
                       >
                         {shot.transition === 'cut'
                           ? 'CUT'
@@ -487,18 +668,43 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
                             : 'BLK'}
                       </button>
 
-                      <div
-                        onMouseDown={(e) => startResizeDuration(e, shot)}
-                        title="Drag to adjust shot duration"
-                        className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize hover:bg-[#E5A93B]/65"
-                      />
+                      {!v1Locked && (
+                        <div
+                          onMouseDown={(e) => startResizeDuration(e, shot)}
+                          title="Drag edge to trim clip duration"
+                          className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize hover:bg-[#E5A93B]/75"
+                        />
+                      )}
                     </div>
                   );
                 })}
               </div>
 
-              {/* A1 Voice Over Track */}
-              <div className="h-[34px] border-b border-white/[0.05] relative">
+              {/* T1 Captions Track */}
+              <div className="h-[24px] border-b border-white/[0.05] relative">
+                {shotOffsets.map(({ shot, start }) => {
+                  if (!shot.subtitle.trim()) return null;
+                  const left = start * pxPerSec;
+                  const width = Math.max(40, shot.duration * pxPerSec - 2);
+                  return (
+                    <div
+                      key={`cc-${shot.id}`}
+                      style={{ left, width }}
+                      onClick={() => onSelectShot(shot.id)}
+                      className={`absolute top-0.5 bottom-0.5 rounded px-1.5 flex items-center text-[9.5px] truncate border cursor-pointer ${
+                        subtitlesEnabled
+                          ? 'bg-[#221F18] border-[#4A3F25] text-[#F2D58F]'
+                          : 'bg-white/[0.02] border-white/[0.05] text-[#555C69]'
+                      }`}
+                    >
+                      {shot.subtitle}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* A1 Voice Track with Rendered Waveform Bars */}
+              <div className="h-[32px] border-b border-white/[0.05] relative">
                 {shotOffsets.map(({ shot, start }) => {
                   if (!shot.voice.text.trim()) return null;
                   const left = start * pxPerSec;
@@ -513,12 +719,17 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
                       }}
                       className={`absolute top-1 bottom-1 rounded-md px-2 flex items-center border cursor-pointer overflow-hidden ${
                         voiceEnabled
-                          ? 'bg-[#122436] border-[#22476B] text-[#AAD5F8]'
+                          ? 'bg-[#102234] border-[#224A70] text-[#B6DCFA]'
                           : 'bg-white/[0.03] border-white/[0.06] text-[#5B6372] opacity-55'
                       }`}
                     >
-                      <div className="min-w-0 truncate text-[10px]">
-                        <span className="font-mono font-semibold text-[#64B3F2] mr-1">
+                      <WaveformBars
+                        seed={shot.seed}
+                        count={Math.floor(width / 5)}
+                        color="#5BB2F5"
+                      />
+                      <div className="relative z-10 min-w-0 truncate text-[9.5px]">
+                        <span className="font-mono font-semibold text-[#75C2FA] mr-1">
                           {shot.voice.speakerName}:
                         </span>
                         <span>{shot.voice.text}</span>
@@ -528,8 +739,8 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
                 })}
               </div>
 
-              {/* A2 SFX Track */}
-              <div className="h-[30px] border-b border-white/[0.05] relative">
+              {/* A2 SFX Track with Waveform Bars */}
+              <div className="h-[28px] border-b border-white/[0.05] relative">
                 {shotOffsets.map(({ shot, start }) => {
                   if (shot.sfx.preset === 'none' && !shot.sfx.audioUrl) return null;
                   const left = start * pxPerSec;
@@ -544,11 +755,16 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
                       }}
                       className={`absolute top-1 bottom-1 rounded-md px-2 flex items-center border cursor-pointer overflow-hidden ${
                         sfxEnabled
-                          ? 'bg-[#261D12] border-[#4A3720] text-[#E6B579]'
+                          ? 'bg-[#261D12] border-[#4E391F] text-[#EBB87B]'
                           : 'bg-white/[0.03] border-white/[0.06] text-[#5B6372] opacity-55'
                       }`}
                     >
-                      <span className="truncate text-[10px] font-mono">
+                      <WaveformBars
+                        seed={shot.seed + 77}
+                        count={Math.floor(width / 6)}
+                        color="#E5A93B"
+                      />
+                      <span className="relative z-10 truncate text-[9.5px] font-mono">
                         {SFX_PRESET_LABELS[shot.sfx.preset]}
                       </span>
                     </div>
@@ -556,33 +772,33 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
                 })}
               </div>
 
-              {/* T1 Subtitles Track */}
-              <div className="h-[22px] relative">
-                {shotOffsets.map(({ shot, start }) => {
-                  if (!shot.subtitle.trim()) return null;
-                  const left = start * pxPerSec;
-                  const width = Math.max(40, shot.duration * pxPerSec - 2);
-                  return (
-                    <div
-                      key={`cc-${shot.id}`}
-                      style={{ left, width }}
-                      onClick={() => onSelectShot(shot.id)}
-                      className={`absolute top-0.5 bottom-0.5 rounded px-1.5 flex items-center text-[10px] truncate border cursor-pointer ${
-                        subtitlesEnabled
-                          ? 'bg-white/[0.05] border-white/[0.09] text-[#C8CFD9]'
-                          : 'bg-white/[0.02] border-white/[0.05] text-[#555C69]'
-                      }`}
-                    >
-                      {shot.subtitle}
-                    </div>
-                  );
-                })}
+              {/* A3 Continuous Background Music (BGM) Track */}
+              <div className="h-[28px] relative">
+                {bgm.preset !== 'none' && (
+                  <div
+                    style={{ left: 0, width: Math.max(120, totalDuration * pxPerSec) }}
+                    className={`absolute top-1 bottom-1 rounded-md px-2 flex items-center justify-between border overflow-hidden ${
+                      bgmEnabled && !bgm.muted
+                        ? 'bg-[#10261D] border-[#245743] text-[#84EBC0]'
+                        : 'bg-white/[0.03] border-white/[0.06] text-[#5B6372] opacity-55'
+                    }`}
+                  >
+                    <WaveformBars
+                      seed={99102}
+                      count={Math.floor((totalDuration * pxPerSec) / 6)}
+                      color="#34B37E"
+                    />
+                    <span className="relative z-10 font-mono text-[9.5px] truncate">
+                      BGM: {bgm.title} ({Math.round(bgm.volume * 100)}%)
+                    </span>
+                  </div>
+                )}
               </div>
 
-              {/* Active Playhead */}
+              {/* Active Playhead Needle */}
               <div
                 style={{ left: playheadLeft }}
-                className="absolute top-0 bottom-0 w-[1.5px] bg-[#E5A93B] pointer-events-none z-20 shadow-[0_0_8px_rgba(229,169,59,0.55)]"
+                className="absolute top-0 bottom-0 w-[1.5px] bg-[#E5A93B] pointer-events-none z-20 shadow-[0_0_8px_rgba(229,169,59,0.65)]"
               >
                 <div className="w-2.5 h-2.5 bg-[#E5A93B] -translate-x-[4px] rotate-45 -mt-1 rounded-[1px]" />
               </div>

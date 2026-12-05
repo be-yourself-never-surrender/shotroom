@@ -84,7 +84,8 @@ export function buildCssFilter(grade: ColorGrade): string {
 export function compileShotPrompt(
   shot: Shot,
   bible: ContinuityBibleData,
-  regionRevision?: RegionAnnotation
+  regionRevision?: RegionAnnotation,
+  previousShot?: Shot
 ): CompiledPromptResult {
   const chars = bible.characters.filter((c) => shot.characterIds.includes(c.id));
   const props = bible.props.filter((p) => shot.propIds.includes(p.id));
@@ -93,12 +94,20 @@ export function compileShotPrompt(
   const sections: string[] = [];
   const referenceImages: string[] = [];
 
-  // 1. Global Look & Cinematography Lock
+  // 1. Global Look, Art Style & Cinematography Lock
+  const artBadge = bible.look.artStyle ? `Art Direction: ${bible.look.artStyle.toUpperCase()}. ` : '';
   sections.push(
-    `[CINEMATOGRAPHY LOCK] ${bible.look.stylePrefix}. Captured on ${bible.look.cameraSpec}, ${bible.look.lensSpec}, ${bible.look.aspectRatio} aspect ratio, ${bible.look.lightingStyle}.`
+    `[CINEMATOGRAPHY LOCK] ${artBadge}${bible.look.stylePrefix}. Captured on ${bible.look.cameraSpec}, ${bible.look.lensSpec}, ${bible.look.aspectRatio} aspect ratio, ${bible.look.lightingStyle}.`
   );
 
-  // 2. Shot Framing & Action
+  // 2. Sequence Continuity from Preceding Shot (180-degree rule, eyeline & lighting flow)
+  if (previousShot && previousShot.sceneNumber === shot.sceneNumber) {
+    sections.push(
+      `[SEQUENCE CONTINUITY FROM ${previousShot.code}] Maintain strict 180-degree screen direction, lighting angle, and environmental state following previous beat ("${previousShot.actionPrompt.slice(0, 140)}").`
+    );
+  }
+
+  // 3. Shot Framing & Action
   sections.push(
     `[SHOT ${shot.code} - ${shot.shotType}] ${shot.actionPrompt} Camera motion: ${shot.cameraMotion}.`
   );
@@ -107,7 +116,8 @@ export function compileShotPrompt(
   if (chars.length > 0) {
     const charLines = chars.map((c) => {
       if (c.referenceImageUrl) referenceImages.push(c.referenceImageUrl);
-      return `${c.name} (${c.handle}, seed:${c.lockedSeed}): ${c.visualDna}. Wardrobe: ${c.wardrobe}. Distinguishing marks: ${c.distinguishingMarks}. Palette: ${c.colorTokens.join(', ')}.`;
+      const revSuffix = c.castingNote ? ` Approved look refinement: ${c.castingNote}.` : '';
+      return `${c.name} (${c.handle}, seed:${c.lockedSeed}): ${c.visualDna}. Wardrobe: ${c.wardrobe}.${revSuffix} Distinguishing marks: ${c.distinguishingMarks}. Palette: ${c.colorTokens.join(', ')}.`;
     });
     sections.push(`[CHARACTER CONTINUITY]\n${charLines.join('\n')}`);
   }

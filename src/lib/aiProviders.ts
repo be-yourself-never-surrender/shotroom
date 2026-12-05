@@ -1,6 +1,8 @@
 import type {
   AIProvidersConfig,
   BibleCharacter,
+  BibleLocation,
+  BibleProp,
   CompiledPromptResult,
   ContinuityBibleData,
   RegionAnnotation,
@@ -12,6 +14,7 @@ import {
   applyLocalizedRegionRevision,
   ART_STYLE_META,
   renderCinematicFrame,
+  renderEntityBoard,
   renderStyledCharacterPortrait,
 } from './demoRenderer';
 
@@ -660,6 +663,312 @@ Always use standard INT./EXT. sluglines, uppercase CHARACTER names, and consiste
   return {
     scriptText: (d.choices?.[0]?.message?.content || '').trim(),
     providerUsed: `${cfg.provider === 'custom' ? 'Custom / 9router' : cfg.provider} (${cfg.model})`,
+  };
+}
+
+/**
+ * Holistic AI Script World Analyzer:
+ * Reads any screenplay or story prose and extracts Characters, Hero Props, and Locations/Sets
+ * so the entire world is locked for continuity before video generation begins.
+ */
+export async function analyzeScriptWorldWithAI(
+  scriptText: string,
+  existingBible: ContinuityBibleData,
+  artStyle: VisualArtStyle,
+  config: AIProvidersConfig
+): Promise<{
+  characters: BibleCharacter[];
+  props: BibleProp[];
+  locations: BibleLocation[];
+  providerUsed: string;
+}> {
+  const charRes = await extractCharactersFromScriptWithAI(
+    scriptText,
+    existingBible.characters,
+    artStyle,
+    config
+  );
+
+  const hash = (s: string) => {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return Math.abs(h % 899999) + 100000;
+  };
+
+  const existingPropsByName = new Map(
+    existingBible.props.map((p) => [p.name.toUpperCase(), p])
+  );
+  const existingLocsByName = new Map(
+    existingBible.locations.map((l) => [l.name.toUpperCase(), l])
+  );
+
+  const cfg = config.script;
+  // If an external LLM is connected, ask it for Props & Locations JSON too
+  if (cfg.provider !== 'demo' && (cfg.apiKey || cfg.provider === 'ollama')) {
+    try {
+      const worldPrompt = `Analyze this film script and extract key recurring physical props/objects and filming locations/sets.
+Return ONLY valid JSON with exact structure:
+{
+  "props": [{ "name": "Prop Name", "description": "Visual appearance & scale", "material": "Material & texture" }],
+  "locations": [{ "name": "INT./EXT. LOCATION - TIME", "description": "Architectural layout & mood", "lighting": "Key light & color contrast", "atmosphere": "Weather / air / haze" }]
+}
+No markdown fences.\n\nSCRIPT:\n${scriptText.slice(0, 12000)}`;
+
+      const defaultChatUrl =
+        cfg.provider === 'openrouter'
+          ? 'https://openrouter.ai/api/v1/chat/completions'
+          : cfg.provider === 'ollama'
+            ? 'http://localhost:11434/v1/chat/completions'
+            : cfg.provider === 'custom'
+              ? 'https://api.9router.com/v1/chat/completions'
+              : 'https://api.openai.com/v1/chat/completions';
+
+      let raw = '';
+      if (cfg.provider === 'gemini' && !cfg.baseUrl?.trim()) {
+        const res = await callUpstream({
+          url: `https://generativelanguage.googleapis.com/v1beta/models/${cfg.model}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`,
+          headers: { 'Content-Type': 'application/json' },
+          body: { contents: [{ role: 'user', parts: [{ text: worldPrompt }] }] },
+          useLocalProxy: cfg.useLocalProxy,
+        });
+        const d = res.data as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+        raw = d.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      } else {
+        const endpoint = resolveGatewayEndpoint(cfg.baseUrl, defaultChatUrl, '/chat/completions');
+        const res = await callUpstream({
+          url: endpoint,
+          headers: {
+            'Content-Type': 'application/json',
+            ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
+          },
+          body: {
+            model: cfg.model,
+            messages: [{ role: 'user', content: worldPrompt }],
+            temperature: 0.25,
+          },
+          useLocalProxy: cfg.useLocalProxy,
+        });
+        const d = res.data as { choices?: { message?: { content?: string } }[] };
+        raw = d.choices?.[0]?.message?.content || '';
+      }
+
+      const objMatch = raw.match(/\{[\s\S]*\}/);
+      if (objMatch) {
+        const parsed = JSON.parse(objMatch[0]) as {
+          props?: { name: string; description?: string; material?: string }[];
+          locations?: {
+            name: string;
+            description?: string;
+            lighting?: string;
+            atmosphere?: string;
+          }[];
+        };
+
+        const propsStart = 40 + charRes.characters.length * 238;
+        const llmProps: BibleProp[] = (parsed.props || []).slice(0, 8).map((p, idx) => {
+          const prev = existingPropsByName.get(p.name.trim().toUpperCase());
+          if (prev) return { ...prev, canvasPos: { x: propsStart + idx * 238, y: 36 } };
+          const seed = hash(`prop-${p.name}`);
+          const handle = `#${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 18) || `prop${idx + 1}`}`;
+          return {
+            id: `prop-${seed}`,
+            handle,
+            name: p.name.trim(),
+            description: p.description || `Key story prop ${p.name.trim()}`,
+            material: p.material || 'Authentic tactile material finish',
+            lockedSeed: seed,
+            referenceImageUrl: renderEntityBoard('prop', handle, ['#0E141C', '#1D2936', '#E5A93B', '#4EC4DB'], seed),
+            canvasPos: { x: propsStart + idx * 238, y: 36 },
+          };
+        });
+
+        const locsStart = propsStart + llmProps.length * 238;
+        const llmLocs: BibleLocation[] = (parsed.locations || []).slice(0, 8).map((l, idx) => {
+          const prev = existingLocsByName.get(l.name.trim().toUpperCase());
+          if (prev) return { ...prev, canvasPos: { x: locsStart + idx * 238, y: 36 } };
+          const seed = hash(`loc-${l.name}`);
+          const handle = `@${l.name.toLowerCase().replace(/^(int\.|ext\.)\s*/i, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 18) || `set${idx + 1}`}`;
+          return {
+            id: `loc-${seed}`,
+            handle,
+            name: l.name.trim(),
+            description: l.description || `Consistent cinema set for ${l.name.trim()}`,
+            lighting: l.lighting || 'Motivated cinema lighting',
+            atmosphere: l.atmosphere || 'Naturalistic depth and air',
+            palette: ['#0B1520', '#163042', '#E5A93B', '#4EC4DB'],
+            lockedSeed: seed,
+            referenceImageUrl: renderEntityBoard('location', handle, ['#0B1520', '#163042', '#E5A93B', '#4EC4DB'], seed),
+            canvasPos: { x: locsStart + idx * 238, y: 36 },
+          };
+        });
+
+        if (llmProps.length > 0 || llmLocs.length > 0) {
+          return {
+            characters: charRes.characters,
+            props: llmProps.length > 0 ? llmProps : existingBible.props,
+            locations: llmLocs.length > 0 ? llmLocs : existingBible.locations,
+            providerUsed: charRes.providerUsed,
+          };
+        }
+      }
+    } catch {
+      // Fall back to deterministic NLP world extraction
+    }
+  }
+
+  // Deterministic Built-in Prop & Location Extractor (no hardcoded single-story words!)
+  const charUpperSet = new Set(
+    charRes.characters.flatMap((c) => [
+      c.name.toUpperCase(),
+      c.name.split(' ')[0].toUpperCase(),
+    ])
+  );
+
+  // 1. Extract Slugline Locations (INT. / EXT.)
+  const detectedLocNames = new Set<string>();
+  for (const rawLine of scriptText.split(/\r?\n/)) {
+    const ln = rawLine.trim();
+    if (/^(INT\.|EXT\.|INT\/EXT\.)/i.test(ln)) {
+      detectedLocNames.add(ln.replace(/^(INT\.|EXT\.|INT\/EXT\.)\s*/i, '').trim());
+    }
+  }
+
+  // 2. Extract ALL-CAPS two-word or key prop phrases inside action lines (e.g. BRASS CHRONOMETER, JADE AMULET, KOMPAS KUNINGAN)
+  const detectedPropPhrases = new Set<string>();
+  const PROP_STOP = new Set([
+    'INT',
+    'EXT',
+    'SHOT',
+    'MOTION',
+    'SFX',
+    'DUR',
+    'TITLE',
+    'GENRE',
+    'LOOK',
+    'DURATION',
+    'NIGHT',
+    'DAY',
+    'CONTINUOUS',
+    'MALAM',
+    'SIANG',
+    'FAJAR',
+    'DAWN',
+    'ACT',
+    'CHAPTER',
+    'STATION',
+    'STOP',
+    'SCROLL',
+  ]);
+
+  for (const rawLine of scriptText.split(/\r?\n/)) {
+    const ln = rawLine.trim();
+    if (!ln || ln.startsWith('[') || ln.startsWith('#') || /^(INT\.|EXT\.|TITLE:|GENRE:|LOOK:|DURATION:)/i.test(ln)) {
+      continue;
+    }
+    if (/^[A-Z0-9\s.'()-]+$/.test(ln)) continue; // dialogue speaker line
+
+    const matches = ln.match(/\b[A-Z]{3,}(?:\s+[A-Z]{3,}){0,2}\b/g) || [];
+    for (const m of matches) {
+      const clean = m.trim();
+      const words = clean.split(/\s+/);
+      if (words.some((w) => PROP_STOP.has(w) || charUpperSet.has(w))) continue;
+      if (charUpperSet.has(clean)) continue;
+      if (clean.length >= 4) detectedPropPhrases.add(clean);
+    }
+  }
+
+  // Keep existing props referenced in script + add newly discovered props
+  const finalProps: BibleProp[] = [];
+  existingBible.props.forEach((p) => {
+    if (
+      scriptText.toUpperCase().includes(p.name.toUpperCase()) ||
+      scriptText.toUpperCase().includes(p.handle.slice(1).toUpperCase())
+    ) {
+      finalProps.push(p);
+    }
+  });
+
+  detectedPropPhrases.forEach((phrase) => {
+    if (finalProps.some((p) => p.name.toUpperCase().includes(phrase) || phrase.includes(p.name.toUpperCase()))) {
+      return;
+    }
+    const seed = hash(`prop-${phrase}`);
+    const pretty = phrase
+      .split(/\s+/)
+      .map((w) => w.charAt(0) + w.slice(1).toLowerCase())
+      .join(' ');
+    const handle = `#${phrase.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 18)}`;
+    finalProps.push({
+      id: `prop-${seed}`,
+      handle,
+      name: pretty,
+      description: `Hero narrative object "${pretty}" extracted from screenplay; preserve identical shape, scale, and finish across shots.`,
+      material: 'Consistent physical texture and color palette',
+      lockedSeed: seed,
+      referenceImageUrl: renderEntityBoard('prop', handle, ['#0E141C', '#1D2936', '#E5A93B', '#4EC4DB'], seed),
+      canvasPos: { x: 0, y: 36 },
+    });
+  });
+
+  const finalLocations: BibleLocation[] = [];
+  detectedLocNames.forEach((locName) => {
+    const existing = existingLocsByName.get(locName.toUpperCase());
+    if (existing) {
+      finalLocations.push(existing);
+      return;
+    }
+    const seed = hash(`loc-${locName}`);
+    const slug = locName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 18);
+    const handle = `@${slug || 'set'}`;
+    const isDay = /DAY|SIANG|PAGI|MORNING|DAWN|FAJAR/i.test(locName);
+    finalLocations.push({
+      id: `loc-${seed}`,
+      handle,
+      name: locName,
+      description: `Production set for ${locName}, maintaining consistent spatial geometry, background props, and horizon line.`,
+      lighting: isDay
+        ? 'Motivated natural daylight with soft directional contrast'
+        : 'Practical warm 2800K lamps balanced against deep nocturnal shadows',
+      atmosphere: /RAIN|HUJAN|FOG|MIST|KABUT/i.test(scriptText)
+        ? 'Wet reflective textures and atmospheric mist'
+        : 'Grounded cinematic depth',
+      palette: isDay
+        ? ['#1C2B36', '#385364', '#E8B86D', '#8AC7DB']
+        : ['#0B1520', '#163042', '#E5A93B', '#4EC4DB'],
+      lockedSeed: seed,
+      referenceImageUrl: renderEntityBoard('location', handle, ['#0B1520', '#163042', '#E5A93B', '#4EC4DB'], seed),
+      canvasPos: { x: 0, y: 36 },
+    });
+  });
+
+  if (finalLocations.length === 0 && existingBible.locations.length > 0) {
+    finalLocations.push(...existingBible.locations);
+  }
+
+  // Tidy top-row positions
+  const propsOffset = 40 + charRes.characters.length * 238;
+  const positionedProps = finalProps.map((p, i) => ({
+    ...p,
+    canvasPos: { x: propsOffset + i * 238, y: 36 },
+  }));
+  const locsOffset = propsOffset + positionedProps.length * 238;
+  const positionedLocs = finalLocations.map((l, i) => ({
+    ...l,
+    canvasPos: { x: locsOffset + i * 238, y: 36 },
+  }));
+
+  return {
+    characters: charRes.characters,
+    props: positionedProps,
+    locations: positionedLocs,
+    providerUsed: charRes.providerUsed,
   };
 }
 

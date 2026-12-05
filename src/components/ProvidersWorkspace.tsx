@@ -222,7 +222,7 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
           </div>
         </div>
 
-        {/* 5 Individual Pipeline Cards — ALL support Custom API Key + Custom Base URL */}
+        {/* 5 Individual Pipeline Cards - ALL support Custom API Key + Custom Base URL */}
         <div className="grid grid-cols-1 gap-4">
           {CATEGORIES.map(({ key, title, desc, icon }) => {
             const current = config[key];

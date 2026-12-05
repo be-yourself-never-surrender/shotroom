@@ -4,6 +4,8 @@ import {
   Check,
   CheckCheck,
   Lock,
+  MapPin,
+  Package,
   Palette,
   Plus,
   RefreshCw,
@@ -390,8 +392,43 @@ export const CastingWorkspace: React.FC<CastingWorkspaceProps> = ({
         </div>
       </div>
 
-      {/* Character Review Grid */}
-      <div className="flex-1 overflow-y-auto p-5">
+      {/* Character & World Review Area */}
+      <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        {/* AI-Extracted Props & Locations Continuity Strip */}
+        {(bible.props.length > 0 || bible.locations.length > 0) && (
+          <div className="max-w-7xl mx-auto rounded-xl bg-[#13161D] border border-white/[0.07] p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[10.5px] font-mono uppercase tracking-wider text-[#7D8696] mr-1">
+                AI-DETECTED WORLD ASSETS:
+              </span>
+              {bible.props.map((p) => (
+                <span
+                  key={p.id}
+                  title={p.description}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#12241C] border border-[#244A38] font-mono text-[10.5px] text-[#6EE2AF]"
+                >
+                  <Package className="w-3 h-3" />
+                  <span>{p.handle}</span>
+                  <span className="text-[#A8EED0] font-sans">({p.name})</span>
+                </span>
+              ))}
+              {bible.locations.map((l) => (
+                <span
+                  key={l.id}
+                  title={`${l.description} | ${l.lighting}`}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#12212C] border border-[#244359] font-mono text-[10.5px] text-[#7DE6F8]"
+                >
+                  <MapPin className="w-3 h-3" />
+                  <span>{l.handle}</span>
+                </span>
+              ))}
+            </div>
+            <span className="text-[10.5px] text-[#7D8696]">
+              Auto-wired to matching shots in Studio
+            </span>
+          </div>
+        )}
+
         {bible.characters.length === 0 ? (
           <div className="max-w-lg mx-auto mt-16 p-6 rounded-lg bg-[#14171D] border border-[#242934] text-center space-y-3">
             <Users className="w-8 h-8 text-[#E5A93B] mx-auto" />

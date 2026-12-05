@@ -270,10 +270,30 @@ export function renderCinematicFrame(
   );
   const location = bible.locations.find((l) => l.id === shot.locationId) ?? bible.locations[0];
 
-  const coatColor = primaryChar?.colorTokens[0] || '#B86B2B';
+  // Propagate character wardrobe & casting revisions directly into scene rendering!
+  const wardrobeText = `${primaryChar?.wardrobe || ''} ${primaryChar?.castingNote || ''}`.toLowerCase();
+  let coatColor = primaryChar?.colorTokens[0] || '#B86B2B';
+  if (/black|hitam|leather|kulit/.test(wardrobeText)) coatColor = '#1E2229';
+  else if (/red|merah|crimson/.test(wardrobeText)) coatColor = '#9B2D30';
+  else if (/blue|biru|navy/.test(wardrobeText)) coatColor = '#224163';
+  else if (/white|putih|cream/.test(wardrobeText)) coatColor = '#CFCBC2';
+  else if (/green|hijau|olive/.test(wardrobeText)) coatColor = '#2E4F3E';
+
   const scarfColor = primaryChar?.colorTokens[1] || '#1D3340';
-  const bgDark = location?.palette[0] || '#0B1520';
-  const bgMid = location?.palette[1] || '#163042';
+  const artStyle = bible.look.artStyle || 'neo-noir';
+
+  const bgDark =
+    artStyle === 'anime'
+      ? '#17274A'
+      : artStyle === 'painterly'
+        ? '#223338'
+        : location?.palette[0] || '#0B1520';
+  const bgMid =
+    artStyle === 'anime'
+      ? '#343E6E'
+      : artStyle === 'painterly'
+        ? '#41534F'
+        : location?.palette[1] || '#163042';
   const keyWarm = location?.palette[2] || '#E5A93B';
 
   // Background atmosphere gradient
@@ -283,6 +303,19 @@ export function renderCinematicFrame(
   sky.addColorStop(1, '#080B10');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, h);
+
+  if (artStyle === 'comic') {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(229, 169, 59, 0.08)';
+    ctx.lineWidth = 2;
+    for (let i = -h; i < w + h; i += 20) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i - h * 0.55, h);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   const sceneKey = shot.demoSceneKey || (
     shot.shotType.toLowerCase().includes('close')

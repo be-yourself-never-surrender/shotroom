@@ -12,6 +12,7 @@ import type {
   UgcPlatform,
   UgcProductBrief,
 } from '../types/studio';
+import { generateScriptWithAI } from '../lib/aiProviders';
 import { renderStyledCharacterPortrait } from '../lib/demoRenderer';
 
 export const UGC_FRAMEWORKS: {
@@ -480,19 +481,18 @@ export async function renderUgcShotFrame(
     ctx.fillText(brief.pricePromo.slice(0, 44), w / 2, h * 0.69 + 27);
   }
 
-  // Punchy TikTok/Reels On-Screen Hook/Caption Pill
+  // Upper-top kinetic UGC headline sticker (leaves lower-third completely clean for live T1 Subtitles!)
   if (beat.onScreenCaption.trim()) {
     const cap = beat.onScreenCaption.trim();
     ctx.save();
-    ctx.font = '700 20px Inter, sans-serif';
+    ctx.font = '700 18px Inter, sans-serif';
     ctx.textAlign = 'center';
-    // Simple 2-line wrap
     const words = cap.split(' ');
     const lines: string[] = [];
     let current = '';
     for (const word of words) {
       const test = current ? `${current} ${word}` : word;
-      if (ctx.measureText(test).width > w - 84 && current) {
+      if (ctx.measureText(test).width > w - 92 && current) {
         lines.push(current);
         current = word;
       } else {
@@ -500,20 +500,20 @@ export async function renderUgcShotFrame(
       }
     }
     if (current) lines.push(current);
-    const showLines = lines.slice(0, 3);
-    const boxH = showLines.length * 28 + 20;
-    const boxY = h - boxH - 96;
-    ctx.fillStyle = 'rgba(10, 12, 16, 0.84)';
+    const showLines = lines.slice(0, 2);
+    const boxH = showLines.length * 25 + 16;
+    const boxY = 108;
+    ctx.fillStyle = 'rgba(12, 14, 20, 0.84)';
     ctx.beginPath();
-    ctx.roundRect(26, boxY, w - 52, boxH, 12);
+    ctx.roundRect(30, boxY, w - 60, boxH, 10);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(229, 169, 59, 0.45)';
+    ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.fillStyle = '#F5F7FA';
+    ctx.fillStyle = '#F7F8FA';
     showLines.forEach((ln, idx) => {
-      ctx.fillText(ln, w / 2, boxY + 30 + idx * 28);
+      ctx.fillText(ln, w / 2, boxY + 25 + idx * 25);
     });
     ctx.restore();
   }
@@ -576,7 +576,7 @@ export function buildUgcHooks(brief: UgcProductBrief): UgcHookVariant[] {
 export async function generateUgcCampaignDraft(
   brief: UgcProductBrief,
   selectedHookText: string,
-  _providers: AIProvidersConfig
+  providers: AIProvidersConfig
 ): Promise<{
   beats: UgcBeatDraft[];
   creatorAvatarUrl: string;
@@ -619,7 +619,49 @@ export async function generateUgcCampaignDraft(
   const b2 = brief.sellingPoints[1] || (isId ? 'Kualitas premium harga ramah' : 'Premium quality at a great price');
   const b3 = brief.sellingPoints[2] || (isId ? 'Praktis dipakai tiap hari' : 'Effortless everyday use');
 
-  const rawBeats: Omit<UgcBeatDraft, 'previewUrl'>[] = [
+  // Framework-specific conversion beat templates (distinct structure for PAS, Honest Review, Unboxing, 3 Reasons, Before/After!)
+  const secondStageCopy = (() => {
+    if (brief.framework === 'unboxing-asmr') {
+      return {
+        vo: isId
+          ? `Pas paket ${brief.productName} sampai, packaging-nya rapi banget dan langsung kelihatan niat dari ${brief.brandName}.`
+          : `Right out of the box, the build and packaging quality on ${brief.productName} from ${brief.brandName} feels way above its price.`,
+        cap: isId ? 'UNBOXING FIRST IMPRESSION' : 'UNBOXING FIRST LOOK',
+      };
+    }
+    if (brief.framework === 'three-reasons') {
+      return {
+        vo: isId
+          ? `Alasan pertama kenapa ini viral banget: ${b1.toLowerCase()}. Nggak heran stoknya sering ludes.`
+          : `Reason number one everyone is switching to this: ${b1.toLowerCase()}.`,
+        cap: `ALASAN #1: ${b1.slice(0, 28)}`,
+      };
+    }
+    if (brief.framework === 'before-after') {
+      return {
+        vo: isId
+          ? `Lihat kondisinya sebelum pakai: ${brief.painPoint.toLowerCase()}. Bedanya jauh banget setelah rutin pakai ini.`
+          : `Here was the before state: ${brief.painPoint.toLowerCase()}. Watch how fast that changed.`,
+        cap: isId ? 'BEFORE VS AFTER NYATA' : 'REAL BEFORE VS AFTER',
+      };
+    }
+    if (brief.framework === 'honest-review') {
+      return {
+        vo: isId
+          ? `Aku sempat ragu karena harganya ${brief.pricePromo || 'terjangkau'}, takut cuma gimmick iklan doang.`
+          : `I was genuinely skeptical at first because of the ${brief.pricePromo || 'affordable'} price tag.`,
+        cap: isId ? 'JUJUR AWALNYA RAGU...' : 'SKEPTIC TEST...',
+      };
+    }
+    return {
+      vo: isId
+        ? `Dulu aku paling kesel sama masalah ${brief.painPoint.toLowerCase()}. Udah coba macam-macam tapi tetep zonk.`
+        : `I used to struggle with ${brief.painPoint.toLowerCase()} every single day and nothing really fixed it.`,
+      cap: isId ? 'RELATE BANGET?' : 'SOUND FAMILIAR?',
+    };
+  })();
+
+  let rawBeats: Omit<UgcBeatDraft, 'previewUrl'>[] = [
     {
       id: 'ugc-beat-1',
       stage: 'HOOK',
@@ -629,8 +671,8 @@ export async function generateUgcCampaignDraft(
       visualDirection: `${brief.creatorName} holds ${brief.productName} directly toward the smartphone camera in ${brief.creatorSetting}, authentic eye contact, ${brief.cameraStyle}. Keep product packaging identical to #product-hero reference.`,
       voiceOver: selectedHookText,
       onScreenCaption: isId
-        ? `STOP SCROLL! Wajib coba ${brief.productName}`
-        : `WAIT! Look at ${brief.productName}`,
+        ? `WAJIB TAHU: ${brief.productName.slice(0, 26)}`
+        : `WAIT: ${brief.productName.slice(0, 28)}`,
       sfxPreset: 'door-chime',
     },
     {
@@ -639,11 +681,9 @@ export async function generateUgcCampaignDraft(
       duration: d2,
       shotType: '9:16 Relatable Medium Close-Up',
       cameraMotion: 'push-in',
-      visualDirection: `Relatable candid shot of ${brief.creatorName} expressing frustration about ${brief.painPoint} in ${brief.creatorSetting}, natural handheld smartphone movement.`,
-      voiceOver: isId
-        ? `Dulu aku paling kesel sama masalah ${brief.painPoint.toLowerCase()}. Udah coba macam-macam tapi tetep zonk.`
-        : `I used to struggle with ${brief.painPoint.toLowerCase()} every single day and nothing really fixed it.`,
-      onScreenCaption: isId ? `Relate banget nggak sih?` : `Sound familiar?`,
+      visualDirection: `Relatable candid shot of ${brief.creatorName} discussing ${brief.painPoint} in ${brief.creatorSetting}, natural handheld smartphone movement.`,
+      voiceOver: secondStageCopy.vo,
+      onScreenCaption: secondStageCopy.cap,
       sfxPreset: 'city-wind',
     },
     {
@@ -654,9 +694,9 @@ export async function generateUgcCampaignDraft(
       cameraMotion: 'push-in',
       visualDirection: `Clean sunlit macro B-roll showcasing ${brief.productName} by ${brief.brandName} resting on a tidy surface matching #product-hero packaging, crisp texture detail, soft natural shadows.`,
       voiceOver: isId
-        ? `Sampai akhirnya aku ketemu ${brief.productName} dari ${brief.brandName}. Pertama, ${b1.toLowerCase()}.`
-        : `Then I switched to ${brief.productName} by ${brief.brandName}. First off, ${b1.toLowerCase()}.`,
-      onScreenCaption: `1. ${b1}`,
+        ? `Kenalin ${brief.productName} dari ${brief.brandName}. Keunggulan utamanya: ${b1.toLowerCase()}.`
+        : `Meet ${brief.productName} by ${brief.brandName}. Right away, ${b1.toLowerCase()}.`,
+      onScreenCaption: b1.slice(0, 34),
       sfxPreset: 'camera-shutter',
     },
     {
@@ -667,9 +707,9 @@ export async function generateUgcCampaignDraft(
       cameraMotion: 'handheld',
       visualDirection: `${brief.creatorName} actively demonstrates ${brief.productName} in hand showing real results and packaging consistency with #product-hero in ${brief.creatorSetting}, enthusiastic authentic reaction.`,
       voiceOver: isId
-        ? `Yang paling aku suka: ${b2.toLowerCase()}, plus ${b3.toLowerCase()}. Beneran worth every penny buat ${brief.targetAudience.toLowerCase()}!`
-        : `What sold me is ${b2.toLowerCase()}, plus ${b3.toLowerCase()}. Easily my favorite upgrade for ${brief.targetAudience.toLowerCase()}.`,
-      onScreenCaption: `2. ${b2}`,
+        ? `Ditambah lagi ${b2.toLowerCase()}, dan ${b3.toLowerCase()}. Cocok banget buat ${brief.targetAudience.toLowerCase()}!`
+        : `Plus ${b2.toLowerCase()}, and ${b3.toLowerCase()}. Built for ${brief.targetAudience.toLowerCase()}.`,
+      onScreenCaption: b2.slice(0, 34),
       sfxPreset: 'clock-tick',
     },
     {
@@ -679,11 +719,40 @@ export async function generateUgcCampaignDraft(
       shotType: '9:16 Creator + Product CTA End-Card',
       cameraMotion: 'pull-out',
       visualDirection: `${brief.creatorName} smiles holding ${brief.productName} beside face pointing downward toward shopping basket overlay in ${brief.creatorSetting}, bright confident lighting.`,
-      voiceOver: `${brief.pricePromo ? `${isId ? 'Harganya lagi' : 'Right now it is'} ${brief.pricePromo}. ` : ''}${brief.ctaText}`,
-      onScreenCaption: brief.ctaText,
+      voiceOver: `${brief.pricePromo ? `${isId ? 'Mumpung harganya' : 'Right now it is'} ${brief.pricePromo}. ` : ''}${brief.ctaText}`,
+      onScreenCaption: isId ? 'CEK KERANJANG SEKARANG' : 'TAP LINK BELOW',
       sfxPreset: 'door-chime',
     },
   ];
+
+  // If user connected an external LLM (9router, Gemini, OpenAI, Claude, Ollama), dynamically enrich VO & Hook copy via AI!
+  if (providers.script.provider !== 'demo' && (providers.script.apiKey || providers.script.provider === 'ollama')) {
+    try {
+      const llmRes = await generateScriptWithAI(
+        {
+          premise: `Write 5 ultra-natural conversational ${isId ? 'Indonesian TikTok/Shopee affiliate' : 'English UGC'} voice-over lines (1 per beat: HOOK, PROBLEM, PRODUCT B-ROLL, DEMO & PROOF, CTA) using framework "${brief.framework}" for product "${brief.productName}" by "${brief.brandName}". Pain point: "${brief.painPoint}". Benefits: ${brief.sellingPoints.join('; ')}. Promo: "${brief.pricePromo}". CTA: "${brief.ctaText}". Return ONLY a JSON array of 5 strings: ["hook line", "problem line", "broll line", "demo line", "cta line"].`,
+          genre: 'Commercial Film',
+          targetDurationSeconds: totalSec,
+          avgBeatSeconds: Math.round(totalSec / 5),
+          visualStyle: brief.cameraStyle,
+          language: brief.language,
+        },
+        providers
+      );
+      const arrMatch = llmRes.scriptText.match(/\[[\s\S]*\]/);
+      if (arrMatch) {
+        const parsedLines = JSON.parse(arrMatch[0]) as string[];
+        if (Array.isArray(parsedLines) && parsedLines.length >= 5) {
+          rawBeats = rawBeats.map((b, i) => ({
+            ...b,
+            voiceOver: String(parsedLines[i] || b.voiceOver),
+          }));
+        }
+      }
+    } catch {
+      // Keep clean offline framework copy if upstream LLM errors
+    }
+  }
 
   const beats: UgcBeatDraft[] = [];
   for (const rb of rawBeats) {

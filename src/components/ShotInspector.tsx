@@ -40,6 +40,7 @@ type InspectorTab = 'generate' | 'grade' | 'audio' | 'notes';
 
 interface ShotInspectorProps {
   shot: Shot;
+  previousShot?: Shot;
   bible: ContinuityBibleData;
   collapsed: boolean;
   onToggleCollapse: () => void;
@@ -70,6 +71,7 @@ const CAMERA_MOTIONS: { id: CameraMotion; label: string }[] = [
 
 export const ShotInspector: React.FC<ShotInspectorProps> = ({
   shot,
+  previousShot,
   bible,
   collapsed,
   onToggleCollapse,
@@ -91,7 +93,10 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
   const [showCompiledPrompt, setShowCompiledPrompt] = useState(false);
   const uploadInputRef = useRef<HTMLInputElement>(null);
 
-  const compiled = useMemo(() => compileShotPrompt(shot, bible), [shot, bible]);
+  const compiled = useMemo(
+    () => compileShotPrompt(shot, bible, undefined, previousShot),
+    [shot, bible, previousShot]
+  );
 
   if (collapsed) {
     return (

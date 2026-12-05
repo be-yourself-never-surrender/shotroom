@@ -100,6 +100,15 @@ function localAiProxyPlugin(): Plugin {
 
 export default defineConfig({
   plugins: [react(), localAiProxyPlugin()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          vendor: ['react', 'react-dom', 'lucide-react'],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     host: true,

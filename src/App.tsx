@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AIProvidersConfig,
   CanvasMode,
@@ -14,8 +14,8 @@ import type {
 } from './types/studio';
 import { createBlankProject, createDemoProject } from './lib/demoProject';
 import {
+  analyzeScriptWorldWithAI,
   applyRegionRevisionWithAI,
-  extractCharactersFromScriptWithAI,
   generateImageWithAI,
   generateSfxWithAI,
   generateVideoWithAI,
@@ -36,13 +36,24 @@ import { ShotSidebar } from './components/ShotSidebar';
 import { CanvasStage } from './components/CanvasStage';
 import { ShotInspector } from './components/ShotInspector';
 import { TimelineDock } from './components/TimelineDock';
-import { ScriptWorkspace } from './components/ScriptWorkspace';
-import { CastingWorkspace } from './components/CastingWorkspace';
-import { UGCStudioWorkspace } from './components/UGCStudioWorkspace';
-import { ContinuityBible } from './components/ContinuityBible';
-import { ProvidersWorkspace } from './components/ProvidersWorkspace';
 import { ExportModal, ShortcutsModal } from './components/ExportModal';
 import { CommandPalette } from './components/CommandPalette';
+
+const ScriptWorkspace = lazy(() =>
+  import('./components/ScriptWorkspace').then((m) => ({ default: m.ScriptWorkspace }))
+);
+const CastingWorkspace = lazy(() =>
+  import('./components/CastingWorkspace').then((m) => ({ default: m.CastingWorkspace }))
+);
+const UGCStudioWorkspace = lazy(() =>
+  import('./components/UGCStudioWorkspace').then((m) => ({ default: m.UGCStudioWorkspace }))
+);
+const ContinuityBible = lazy(() =>
+  import('./components/ContinuityBible').then((m) => ({ default: m.ContinuityBible }))
+);
+const ProvidersWorkspace = lazy(() =>
+  import('./components/ProvidersWorkspace').then((m) => ({ default: m.ProvidersWorkspace }))
+);
 
 export default function App() {
   const [project, setProject] = useState<FilmProject>(() => createDemoProject());
@@ -62,6 +73,13 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
+  const [batchState, setBatchState] = useState<{
+    running: boolean;
+    current: number;
+    total: number;
+    label: string;
+  } | null>(null);
+  const batchCancelRef = useRef(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const zenMode = sidebarCollapsed && inspectorCollapsed;
@@ -466,13 +484,23 @@ export default function App() {
     notify('Aligned reference nodes and scene columns.');
   };
 
-  // AI Pipeline Handlers
+  // AI Pipeline Handlers (with Sequence Continuity N-1 -> N)
+  const getPreviousShot = (shotId: string): Shot | undefined => {
+    const idx = project.shots.findIndex((s) => s.id === shotId);
+    return idx > 0 ? project.shots[idx - 1] : undefined;
+  };
+
   const handleGenerateImage = async (shotId: string) => {
     const shot = project.shots.find((s) => s.id === shotId);
     if (!shot) return;
     setIsBusy(true);
     try {
-      const compiled = compileShotPrompt(shot, project.bible);
+      const compiled = compileShotPrompt(
+        shot,
+        project.bible,
+        undefined,
+        getPreviousShot(shotId)
+      );
       const res = await generateImageWithAI(
         compiled,
         shot,
@@ -515,7 +543,12 @@ export default function App() {
     if (!shot) return;
     setIsBusy(true);
     try {
-      const compiled = compileShotPrompt(shot, project.bible);
+      const compiled = compileShotPrompt(
+        shot,
+        project.bible,
+        undefined,
+        getPreviousShot(shotId)
+      );
       const res = await generateVideoWithAI(mode, compiled, shot, project.bible, providers);
       const revId = `rev-vid-${Date.now()}`;
       const nextVersion = shot.revisions.length + 1;
@@ -585,6 +618,52 @@ export default function App() {
 
     setIsBusy(true);
     try {
+      if (payload.scope === 'video') {
+        const compiled = compileShotPrompt(
+          shot,
+          project.bible,
+          newAnnotation,
+          getPreviousShot(shotId)
+        );
+        const vidRes = await generateVideoWithAI(
+          'img2vid',
+          compiled,
+          shot,
+          project.bible,
+          providers
+        );
+        const revId = `rev-vidfix-${Date.now()}`;
+        const nextVersion = shot.revisions.length + 1;
+        updateShot(shotId, (prev) => ({
+          ...prev,
+          mediaType: vidRes.mediaType,
+          mediaUrl: vidRes.mediaUrl,
+          activeRevisionId: revId,
+          revisions: [
+            ...prev.revisions,
+            {
+              id: revId,
+              version: nextVersion,
+              mediaType: vidRes.mediaType,
+              mediaUrl: vidRes.mediaUrl,
+              promptUsed: compiled.fullPrompt,
+              providerUsed: vidRes.providerUsed,
+              seed: compiled.lockedSeed,
+              note: `Video Fix #${newAnnotation.index}: ${payload.comment.slice(0, 44)}`,
+              regionBox: payload.box,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+          annotations: prev.annotations.map((a) =>
+            a.id === annId ? { ...a, status: 'applied', resultRevisionId: revId } : a
+          ),
+        }));
+        notify(
+          `Re-animated ${shot.code} V${nextVersion} with region direction #${newAnnotation.index}.`
+        );
+        return;
+      }
+
       const res = await applyRegionRevisionWithAI(
         shot,
         newAnnotation,
@@ -866,9 +945,9 @@ export default function App() {
     setIsBusy(true);
     try {
       const style = project.bible.look.artStyle || 'realistic';
-      const extracted = await extractCharactersFromScriptWithAI(
+      const world = await analyzeScriptWorldWithAI(
         scriptText,
-        project.bible.characters,
+        project.bible,
         style,
         providers
       );
@@ -878,18 +957,75 @@ export default function App() {
         targetDurationSeconds: targetDurationSec ?? prev.targetDurationSeconds,
         bible: {
           ...prev.bible,
-          characters: extracted.characters,
+          characters: world.characters,
+          props: world.props,
+          locations: world.locations,
         },
       }));
       setActiveTab('casting');
       notify(
-        `Detected ${extracted.characters.length} character(s) via ${extracted.providerUsed}. Review or revise their portraits, then lock cast to build video shots.`
+        `AI analyzed world: ${world.characters.length} character(s), ${world.props.length} prop(s), ${world.locations.length} set(s) extracted via ${world.providerUsed}.`
       );
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Character extraction failed');
+      notify(err instanceof Error ? err.message : 'World analysis failed');
     } finally {
       setIsBusy(false);
     }
+  };
+
+  const handleStartBatchProduction = async (mode: 'image' | 'video' | 'voice') => {
+    if (batchState?.running) return;
+    batchCancelRef.current = false;
+    const targets =
+      mode === 'voice'
+        ? project.shots.filter((s) => s.voice.text.trim().length > 0)
+        : project.shots;
+
+    if (targets.length === 0) {
+      notify('No dialogue shots found to synthesize voice-over.');
+      return;
+    }
+
+    setBatchState({
+      running: true,
+      current: 0,
+      total: targets.length,
+      label:
+        mode === 'image'
+          ? 'BATCH FRAMES'
+          : mode === 'video'
+            ? 'BATCH VIDEOS'
+            : 'BATCH VOICES',
+    });
+
+    let completed = 0;
+    for (let i = 0; i < targets.length; i++) {
+      if (batchCancelRef.current) break;
+      const sh = targets[i];
+      setBatchState({
+        running: true,
+        current: i + 1,
+        total: targets.length,
+        label: `${sh.code} (${mode.toUpperCase()})`,
+      });
+      setSelectedShotId(sh.id);
+      if (mode === 'image') {
+        await handleGenerateImage(sh.id);
+      } else if (mode === 'video') {
+        await handleGenerateVideo(sh.id, 'img2vid');
+      } else {
+        await handleGenerateVoice(sh.id);
+      }
+      completed++;
+    }
+
+    const wasCancelled = batchCancelRef.current;
+    setBatchState(null);
+    notify(
+      wasCancelled
+        ? `Batch stopped after ${completed} shot(s).`
+        : `Batch completed across ${completed} shot(s).`
+    );
   };
 
   const handleProceedCastToProduction = (
@@ -1008,6 +1144,11 @@ export default function App() {
               selectedShotId={selectedShot.id}
               bible={project.bible}
               collapsed={sidebarCollapsed}
+              batchState={batchState}
+              onStartBatch={(m) => void handleStartBatchProduction(m)}
+              onCancelBatch={() => {
+                batchCancelRef.current = true;
+              }}
               onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
               onSelectShot={(id) => seekToShot(id)}
               onDoubleClickShot={(id) => {
@@ -1142,6 +1283,7 @@ export default function App() {
 
             <ShotInspector
               shot={selectedShot}
+              previousShot={getPreviousShot(selectedShot.id)}
               bible={project.bible}
               collapsed={inspectorCollapsed}
               onToggleCollapse={() => setInspectorCollapsed((c) => !c)}
@@ -1236,75 +1378,83 @@ export default function App() {
         </div>
       )}
 
-      {activeTab === 'script' && (
-        <ScriptWorkspace
-          scriptText={project.scriptText}
-          genre={project.genre}
-          logline={project.logline}
-          targetDurationSeconds={project.targetDurationSeconds || 30}
-          providers={providers}
-          locale={locale}
-          onScriptChange={(text) => commitProject((p) => ({ ...p, scriptText: text }), false)}
-          onMetaChange={(patch) => commitProject((p) => ({ ...p, ...patch }), false)}
-          onAnalyzeCharactersAndCast={handleAnalyzeCharactersAndCast}
-          onApplyBreakdown={handleApplyScriptBreakdown}
-          onNotify={notify}
-        />
-      )}
+      <Suspense
+        fallback={
+          <div className="flex-1 flex items-center justify-center bg-[#0E1014] text-[12px] font-mono text-[#8A93A3]">
+            Loading workspace...
+          </div>
+        }
+      >
+        {activeTab === 'script' && (
+          <ScriptWorkspace
+            scriptText={project.scriptText}
+            genre={project.genre}
+            logline={project.logline}
+            targetDurationSeconds={project.targetDurationSeconds || 30}
+            providers={providers}
+            locale={locale}
+            onScriptChange={(text) => commitProject((p) => ({ ...p, scriptText: text }), false)}
+            onMetaChange={(patch) => commitProject((p) => ({ ...p, ...patch }), false)}
+            onAnalyzeCharactersAndCast={handleAnalyzeCharactersAndCast}
+            onApplyBreakdown={handleApplyScriptBreakdown}
+            onNotify={notify}
+          />
+        )}
 
-      {activeTab === 'casting' && (
-        <CastingWorkspace
-          scriptText={project.scriptText}
-          bible={project.bible}
-          providers={providers}
-          locale={locale}
-          onUpdateBible={(bible) => commitProject((p) => ({ ...p, bible }))}
-          onRescanScriptCharacters={() =>
-            handleAnalyzeCharactersAndCast(project.scriptText, project.targetDurationSeconds)
-          }
-          onProceedToVideoProduction={handleProceedCastToProduction}
-          onNotify={notify}
-        />
-      )}
+        {activeTab === 'casting' && (
+          <CastingWorkspace
+            scriptText={project.scriptText}
+            bible={project.bible}
+            providers={providers}
+            locale={locale}
+            onUpdateBible={(bible) => commitProject((p) => ({ ...p, bible }))}
+            onRescanScriptCharacters={() =>
+              handleAnalyzeCharactersAndCast(project.scriptText, project.targetDurationSeconds)
+            }
+            onProceedToVideoProduction={handleProceedCastToProduction}
+            onNotify={notify}
+          />
+        )}
 
-      {activeTab === 'ugc' && (
-        <UGCStudioWorkspace
-          providers={providers}
-          locale={locale}
-          onLaunchUgcProduction={(pkg) => {
-            commitProject((prev) => ({
-              ...prev,
-              title: pkg.title,
-              genre: pkg.genre,
-              logline: pkg.logline,
-              scriptText: pkg.scriptText,
-              bible: pkg.bible,
-              shots: pkg.shots,
-              graphComments: [],
-            }));
-            setSelectedShotId(pkg.shots[0].id);
-            setCurrentTime(0);
-            setActiveTab('studio');
-            setCanvasMode('graph');
-            notify(
-              `Launched 9:16 UGC Affiliate campaign "${pkg.title}" with locked product photo & creator on Node Canvas!`
-            );
-          }}
-          onNotify={notify}
-        />
-      )}
+        {activeTab === 'ugc' && (
+          <UGCStudioWorkspace
+            providers={providers}
+            locale={locale}
+            onLaunchUgcProduction={(pkg) => {
+              commitProject((prev) => ({
+                ...prev,
+                title: pkg.title,
+                genre: pkg.genre,
+                logline: pkg.logline,
+                scriptText: pkg.scriptText,
+                bible: pkg.bible,
+                shots: pkg.shots,
+                graphComments: [],
+              }));
+              setSelectedShotId(pkg.shots[0].id);
+              setCurrentTime(0);
+              setActiveTab('studio');
+              setCanvasMode('graph');
+              notify(
+                `Launched 9:16 UGC Affiliate campaign "${pkg.title}" with locked product photo & creator on Node Canvas!`
+              );
+            }}
+            onNotify={notify}
+          />
+        )}
 
-      {activeTab === 'bible' && (
-        <ContinuityBible
-          bible={project.bible}
-          onChange={(bible) => commitProject((p) => ({ ...p, bible }))}
-          locale={locale}
-        />
-      )}
+        {activeTab === 'bible' && (
+          <ContinuityBible
+            bible={project.bible}
+            onChange={(bible) => commitProject((p) => ({ ...p, bible }))}
+            locale={locale}
+          />
+        )}
 
-      {activeTab === 'providers' && (
-        <ProvidersWorkspace config={providers} onChange={setProviders} locale={locale} />
-      )}
+        {activeTab === 'providers' && (
+          <ProvidersWorkspace config={providers} onChange={setProviders} locale={locale} />
+        )}
+      </Suspense>
 
       {/* Modals & Status Toast */}
       <ExportModal

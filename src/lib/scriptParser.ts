@@ -312,6 +312,50 @@ export function parseScreenplayToProject(
   };
 
   const validBeats = beats.filter((b) => b.actionLines.length > 0 || b.dialogueLines.length > 0);
+
+  // Smart Multi-Format Fallback: if user pasted plain prose/story paragraphs without [SHOT:] or dialogue markers
+  // resulting in a single huge text block, automatically segment sentences/paragraphs into dynamic cinematic shots!
+  if (validBeats.length === 1 && validBeats[0].actionLines.join(' ').length > 260 && validBeats[0].dialogueLines.length === 0) {
+    const fullProse = validBeats[0].actionLines.join(' ');
+    const sentences = fullProse
+      .split(/(?<=[.!?])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (sentences.length >= 2) {
+      validBeats.length = 0;
+      const shotScales = [
+        'Wide Establishing, 35mm',
+        'Medium Tracking Shot, 40mm',
+        'Medium Close-Up, 50mm',
+        'Macro Insert Detail, 85mm',
+        'Wide Cinematic Finale, 35mm',
+      ];
+      const motions: CameraMotion[] = ['push-in', 'pan-right', 'handheld', 'static', 'pull-out'];
+      for (let i = 0; i < sentences.length; i += 2) {
+        const chunk = sentences.slice(i, i + 2).join(' ');
+        const beatIdx = validBeats.length;
+        const inferredSfx: SfxPreset = /rain|hujan|storm/i.test(chunk)
+          ? 'rain-night'
+          : /train|subway|kereta|car|engine/i.test(chunk)
+            ? 'subway-rumble'
+            : /step|walk|langkah|run/i.test(chunk)
+              ? 'footsteps-wet'
+              : /watch|clock|jam|time|waktu/i.test(chunk)
+                ? 'clock-tick'
+                : 'city-wind';
+        validBeats.push({
+          sceneNumber: Math.floor(beatIdx / 4) + 1,
+          locationName: currentLocation,
+          shotType: shotScales[beatIdx % shotScales.length],
+          motion: motions[beatIdx % motions.length],
+          sfx: inferredSfx,
+          actionLines: [chunk],
+          dialogueLines: [],
+        });
+      }
+    }
+  }
+
   const sceneKeys = ['establishing', 'mcu-character', 'prop-insert', 'confrontation', 'departure'];
   const stamp = Date.now();
 
@@ -356,11 +400,14 @@ export function parseScreenplayToProject(
     const taggedPropIds = nextBible.props
       .filter((p) => {
         const upper = actionText.toUpperCase();
+        const keywords = p.name
+          .toUpperCase()
+          .split(/\s+/)
+          .filter((w) => w.length >= 4);
         return (
           upper.includes(p.name.toUpperCase()) ||
-          upper.includes(p.handle.toUpperCase()) ||
-          upper.includes('CHRONOMETER') ||
-          upper.includes('KOMPAS')
+          upper.includes(p.handle.slice(1).toUpperCase()) ||
+          keywords.some((kw) => upper.includes(kw))
         );
       })
       .map((p) => p.id);

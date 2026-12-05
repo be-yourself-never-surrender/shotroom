@@ -4,9 +4,12 @@ import {
   ArrowUp,
   ChevronLeft,
   ChevronRight,
+  Image as ImageIcon,
   Lock,
   Mic,
   Plus,
+  Square,
+  Video,
   Waves,
 } from 'lucide-react';
 import type { ContinuityBibleData, Locale, Shot } from '../types/studio';
@@ -17,6 +20,9 @@ interface ShotSidebarProps {
   selectedShotId: string;
   bible: ContinuityBibleData;
   collapsed: boolean;
+  batchState: { running: boolean; current: number; total: number; label: string } | null;
+  onStartBatch: (mode: 'image' | 'video' | 'voice') => void;
+  onCancelBatch: () => void;
   onToggleCollapse: () => void;
   onSelectShot: (shotId: string) => void;
   onDoubleClickShot: (shotId: string) => void;
@@ -30,6 +36,9 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
   selectedShotId,
   bible,
   collapsed,
+  batchState,
+  onStartBatch,
+  onCancelBatch,
   onToggleCollapse,
   onSelectShot,
   onDoubleClickShot,
@@ -179,13 +188,77 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
         })}
       </div>
 
-      {/* Bottom Continuity Summary Bar */}
-      <div className="px-3 py-2 border-t border-white/[0.06] bg-[#12151C] text-[10px] font-mono text-[#7C8594] flex items-center justify-between">
-        <span>{bible.characters.length} CHAR · {bible.props.length} PROP</span>
-        <span className="text-[#34B37E] flex items-center gap-1">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#34B37E]" />
-          LOCKED
-        </span>
+      {/* Batch AI Production Queue + Continuity Summary */}
+      <div className="p-2 border-t border-white/[0.06] bg-[#12151C] space-y-1.5">
+        {batchState?.running ? (
+          <div className="p-2 rounded-lg bg-[#1A1F2B] border border-[#E5A93B]/50 space-y-1.5">
+            <div className="flex items-center justify-between text-[10px] font-mono">
+              <span className="text-[#F5CC75] truncate">{batchState.label}</span>
+              <button
+                type="button"
+                onClick={onCancelBatch}
+                className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#E5484D] text-white text-[9px]"
+              >
+                <Square className="w-2 h-2 fill-current" />
+                Stop
+              </button>
+            </div>
+            <div className="h-1 rounded-full bg-black/50 overflow-hidden">
+              <div
+                style={{
+                  width: `${Math.round((batchState.current / Math.max(1, batchState.total)) * 100)}%`,
+                }}
+                className="h-full bg-[#E5A93B] transition-all"
+              />
+            </div>
+            <div className="text-[9px] font-mono text-[#8A93A3] text-right">
+              {batchState.current} / {batchState.total} shots
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-1">
+            <div className="text-[9.5px] font-mono uppercase tracking-wider text-[#6D7685] px-0.5">
+              Batch AI Produce All
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              <button
+                type="button"
+                onClick={() => onStartBatch('image')}
+                title="Batch generate AI frames for all shots"
+                className="flex items-center justify-center gap-1 py-1 rounded bg-white/[0.05] hover:bg-white/[0.1] text-[10px] text-[#E6EAF0] border border-white/[0.06]"
+              >
+                <ImageIcon className="w-2.5 h-2.5 text-[#E5A93B]" />
+                <span>Frames</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onStartBatch('video')}
+                title="Batch animate Img2Vid across all shots"
+                className="flex items-center justify-center gap-1 py-1 rounded bg-white/[0.05] hover:bg-white/[0.1] text-[10px] text-[#95CAF5] border border-white/[0.06]"
+              >
+                <Video className="w-2.5 h-2.5" />
+                <span>Videos</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onStartBatch('voice')}
+                title="Batch synthesize Voice-Over for all dialogue shots"
+                className="flex items-center justify-center gap-1 py-1 rounded bg-white/[0.05] hover:bg-white/[0.1] text-[10px] text-[#B69CF5] border border-white/[0.06]"
+              >
+                <Mic className="w-2.5 h-2.5" />
+                <span>Voices</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="pt-1 border-t border-white/[0.05] text-[10px] font-mono text-[#7C8594] flex items-center justify-between px-0.5">
+          <span>{bible.characters.length} CHAR · {bible.props.length} PROP</span>
+          <span className="text-[#34B37E] flex items-center gap-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#34B37E]" />
+            LOCKED
+          </span>
+        </div>
       </div>
     </aside>
   );

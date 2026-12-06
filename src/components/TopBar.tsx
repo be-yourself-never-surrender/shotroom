@@ -8,6 +8,7 @@ import {
   FilePlus2,
   FileText,
   Film,
+  FolderKanban,
   FolderOpen,
   Globe,
   Keyboard,
@@ -34,6 +35,8 @@ interface TopBarProps {
   onNewProject: () => void;
   onLoadDemo: () => void;
   onImportProjectFile: (file: File) => void;
+  onOpenProjects: () => void;
+  projectCount: number;
   onOpenExport: () => void;
   onOpenShortcuts: () => void;
   onOpenCommandPalette: () => void;
@@ -54,6 +57,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onNewProject,
   onLoadDemo,
   onImportProjectFile,
+  onOpenProjects,
+  projectCount,
   onOpenExport,
   onOpenShortcuts,
   onOpenCommandPalette,
@@ -115,6 +120,22 @@ export const TopBar: React.FC<TopBarProps> = ({
               <div className="px-3 py-1 text-[10px] font-mono uppercase tracking-wider text-[#6D7685]">
                 Project Workspace
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenProjects();
+                }}
+                className="w-full px-3 py-1.5 flex items-center justify-between text-[#F2F4F8] hover:bg-white/[0.06] text-left"
+              >
+                <span className="flex items-center gap-2.5">
+                  <FolderKanban className="w-3.5 h-3.5 text-[#E5A93B]" />
+                  <span>Project Library</span>
+                </span>
+                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-white/[0.07] text-[#E5A93B]">
+                  {projectCount}
+                </span>
+              </button>
               <button
                 type="button"
                 onClick={() => {

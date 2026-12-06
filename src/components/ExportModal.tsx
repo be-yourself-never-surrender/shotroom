@@ -15,6 +15,8 @@ import {
   exportFountainScript,
   exportSrtSubtitles,
   openPrintableStoryboard,
+  resolveExportDimensions,
+  type ExportQuality,
   type VideoExportFormat,
 } from '../lib/exporter';
 import { exportProjectJson } from '../lib/storage';
@@ -37,10 +39,16 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 }) => {
   const [burnSubtitles, setBurnSubtitles] = useState(true);
   const [format, setFormat] = useState<VideoExportFormat>('mp4');
+  const [quality, setQuality] = useState<ExportQuality>('1080p');
   const [rendering, setRendering] = useState(false);
   const [progress, setProgress] = useState(0);
 
   if (!open) return null;
+
+  const outDims = resolveExportDimensions(project.bible.look.aspectRatio, quality);
+  const browserSpeechOnlyCount = project.shots.filter(
+    (s) => s.voice.text.trim().length > 0 && !s.voice.audioUrl
+  ).length;
 
   const handleRenderVideo = async () => {
     setRendering(true);
@@ -49,19 +57,21 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       if (format === 'mp4') {
         const res = await exportFilmToMp4(project, {
           burnSubtitles,
+          quality,
           onProgress: (p) => setProgress(p),
         });
         onNotify(
           res.actualFormat === 'mp4'
-            ? 'MP4 (H.264/AAC) video rendered and downloaded successfully.'
+            ? `MP4 (${outDims.width}x${outDims.height} H.264/AAC) rendered and downloaded.`
             : 'Browser WebCodecs unavailable; exported cleanly as WebM video.'
         );
       } else {
         await exportFilmToWebM(project, {
           burnSubtitles,
+          quality,
           onProgress: (p) => setProgress(p),
         });
-        onNotify('WebM film rendered and downloaded successfully.');
+        onNotify(`WebM (${outDims.width}x${outDims.height}) rendered and downloaded.`);
       }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Video export failed');
@@ -137,6 +147,45 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 <div className="text-[9.5px] opacity-80">Open Web / Desktop Backup</div>
               </button>
             </div>
+
+            {/* Resolution / Quality Picker */}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[10px] font-mono text-[#8A93A3]">
+                <span>RESOLUTION</span>
+                <span className="text-[#E5A93B]">
+                  {outDims.width}x{outDims.height} @ {project.bible.look.fps}fps
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    ['720p', '720p Fast'],
+                    ['1080p', '1080p Full HD'],
+                    ['4k', '4K Ultra'],
+                  ] as [ExportQuality, string][]
+                ).map(([q, label]) => (
+                  <button
+                    key={q}
+                    type="button"
+                    disabled={rendering}
+                    onClick={() => setQuality(q)}
+                    className={`py-1.5 px-2 rounded-md text-[10.5px] font-medium border transition-colors ${
+                      quality === q
+                        ? 'bg-[#241E14] border-[#E5A93B] text-[#F5CB74]'
+                        : 'bg-[#14171E] border-[#262C38] text-[#9BA3B0] hover:text-white'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {browserSpeechOnlyCount > 0 && (
+              <div className="p-2 rounded-md bg-[#221B11] border border-[#523F1F] text-[10.5px] text-[#E6C587] leading-relaxed">
+                <strong>Voice Export Note:</strong> {browserSpeechOnlyCount} dialogue shot(s) currently use live browser speech preview. To include narration inside the exported file, run <strong>Voices</strong> batch (TTS API) or use <strong>Record Mic / Upload VO</strong> in Inspector -&gt; Audio.
+              </div>
+            )}
 
             <label className="flex items-center gap-2 text-[11px] text-[#C8CFD9] cursor-pointer">
               <input

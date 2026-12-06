@@ -22,6 +22,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import type {
+  AspectRatio,
   CanvasMode,
   CanvasPoint,
   CaptionStyleConfig,
@@ -47,7 +48,9 @@ type CanvasTool = 'select' | 'box' | 'pan';
 interface CanvasStageProps {
   shots: Shot[];
   selectedShot: Shot;
+  previousShot?: Shot;
   bible: ContinuityBibleData;
+  onChangeAspectRatio: (ratio: AspectRatio) => void;
   graphComments: GraphCommentBox[];
   canvasMode: CanvasMode;
   zenMode: boolean;
@@ -155,7 +158,9 @@ function getMotionStyle(
 export const CanvasStage: React.FC<CanvasStageProps> = ({
   shots,
   selectedShot,
+  previousShot,
   bible,
+  onChangeAspectRatio,
   graphComments,
   canvasMode,
   zenMode,
@@ -814,14 +819,28 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
       {/* FLOATING TOP-RIGHT MONITOR HUD IN EDIT MONITOR */}
       {canvasMode === 'frame' && (
-        <div className="absolute top-3 right-3 z-20 studio-glass px-2.5 py-1.5 rounded-xl flex items-center gap-2">
-          <span className="font-mono text-[11px] text-[#9BA3B0]">
-            <strong className="text-[#F0F2F5]">{selectedShot.code}</strong> · {bible.look.aspectRatio} · {bible.look.fps}fps
+        <div className="absolute top-3 right-3 z-20 studio-glass px-2.5 py-1 rounded-xl flex items-center gap-2">
+          <span className="font-mono text-[11px] text-[#9BA3B0] flex items-center gap-1.5">
+            <strong className="text-[#F0F2F5]">{selectedShot.code}</strong>
+            <span>·</span>
+            <select
+              aria-label="Quick aspect ratio"
+              value={bible.look.aspectRatio}
+              onChange={(e) => onChangeAspectRatio(e.target.value as AspectRatio)}
+              className="bg-[#151822] border border-white/[0.12] hover:border-[#E5A93B]/60 rounded px-1.5 py-0.5 text-[10.5px] font-mono text-[#E8ECF2] focus:outline-none cursor-pointer"
+            >
+              <option value="16:9">16:9</option>
+              <option value="9:16">9:16</option>
+              <option value="1:1">1:1</option>
+              <option value="2.39:1">2.39:1</option>
+              <option value="4:3">4:3</option>
+            </select>
+            <span>· {bible.look.fps}fps</span>
             {(selectedShot.playbackRate ?? 1) !== 1 && (
-              <span className="ml-1 text-[#E5A93B]">{(selectedShot.playbackRate ?? 1).toFixed(2)}x</span>
+              <span className="text-[#E5A93B]">{(selectedShot.playbackRate ?? 1).toFixed(2)}x</span>
             )}
             {selectedShot.keyframes?.enabled && (
-              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-[#18283A] text-[#7CC2F5] text-[9.5px]">
+              <span className="px-1.5 py-0.5 rounded bg-[#18283A] text-[#7CC2F5] text-[9.5px]">
                 KF
               </span>
             )}
@@ -1547,6 +1566,30 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 />
               )}
             </div>
+
+            {/* Live Crossfade Dissolve Transition Preview from Previous Shot */}
+            {selectedShot.transition === 'dissolve' &&
+              previousShot &&
+              shotProgress < 0.22 && (
+                <img
+                  src={previousShot.mediaUrl}
+                  alt="Dissolve blend"
+                  style={{
+                    opacity: Math.max(0, 1 - shotProgress / 0.22),
+                    filter: buildCssFilter(previousShot.grade),
+                  }}
+                  className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                  draggable={false}
+                />
+              )}
+
+            {/* Live Fade-from-Black Transition Preview */}
+            {selectedShot.transition === 'fade-black' && shotProgress < 0.16 && (
+              <div
+                style={{ opacity: Math.max(0, 1 - shotProgress / 0.16) }}
+                className="absolute inset-0 bg-black pointer-events-none"
+              />
+            )}
 
             {/* Before/After Split Compare Wipe */}
             {compareMode && v1Revision && v1Revision.id !== selectedShot.activeRevisionId && (

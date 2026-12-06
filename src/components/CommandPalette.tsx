@@ -5,6 +5,7 @@ import {
   Download,
   FileText,
   Film,
+  FolderKanban,
   Globe,
   LayoutGrid,
   Maximize2,
@@ -27,6 +28,7 @@ interface CommandPaletteProps {
   onTogglePlay: () => void;
   onTidyGraph: () => void;
   onToggleZen: () => void;
+  onOpenProjects: () => void;
   onOpenExport: () => void;
   onToggleLocale: () => void;
 }
@@ -51,6 +53,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onTogglePlay,
   onTidyGraph,
   onToggleZen,
+  onOpenProjects,
   onOpenExport,
   onToggleLocale,
 }) => {
@@ -161,9 +164,16 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
       {
+        id: 'act-projects',
+        group: 'Studio Actions',
+        label: 'Open Project Library (Switch / Duplicate / Delete Films)',
+        icon: <FolderKanban className="w-3.5 h-3.5 text-[#E5A93B]" />,
+        run: onOpenProjects,
+      },
+      {
         id: 'act-export',
         group: 'Studio Actions',
-        label: 'Export Deliverables (WebM Video, Fountain, SRT, PDF)',
+        label: 'Export Deliverables (MP4 H.264/AAC, WebM, Fountain, SRT, PDF)',
         icon: <Download className="w-3.5 h-3.5 text-[#E5A93B]" />,
         run: onOpenExport,
       },
@@ -198,6 +208,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     onTogglePlay,
     onTidyGraph,
     onToggleZen,
+    onOpenProjects,
     onOpenExport,
     onToggleLocale,
   ]);

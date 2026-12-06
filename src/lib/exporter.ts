@@ -16,6 +16,25 @@ import {
 import { downloadBlob } from './storage';
 
 export type VideoExportFormat = 'mp4' | 'webm';
+export type ExportQuality = '720p' | '1080p' | '4k';
+
+export function resolveExportDimensions(
+  aspectRatio: FilmProject['bible']['look']['aspectRatio'],
+  quality: ExportQuality
+): { width: number; height: number; bitrate: number } {
+  const base =
+    ASPECT_RATIO_DIMENSIONS[aspectRatio] || ASPECT_RATIO_DIMENSIONS['16:9'];
+  const longSide = Math.max(base.width, base.height);
+  const targetLong = quality === '4k' ? 3840 : quality === '1080p' ? 1920 : 1280;
+  const scale = targetLong / longSide;
+  const rawW = Math.round(base.width * scale);
+  const rawH = Math.round(base.height * scale);
+  // H.264 requires even dimensions
+  const width = rawW % 2 === 0 ? rawW : rawW - 1;
+  const height = rawH % 2 === 0 ? rawH : rawH - 1;
+  const bitrate = quality === '4k' ? 18_000_000 : quality === '1080p' ? 8_500_000 : 4_800_000;
+  return { width, height, bitrate };
+}
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -281,9 +300,13 @@ async function renderMixedProjectAudio(
 
   const voBuffers = new Map<string, AudioBuffer | null>();
   const sfxBuffers = new Map<string, AudioBuffer | null>();
+  const videoAudioBuffers = new Map<string, AudioBuffer | null>();
   for (const shot of project.shots) {
     voBuffers.set(shot.id, await decodeAudioUrl(offline, shot.voice.audioUrl));
     sfxBuffers.set(shot.id, await decodeAudioUrl(offline, shot.sfx.audioUrl));
+    if (shot.mediaType === 'video' && shot.mediaUrl) {
+      videoAudioBuffers.set(shot.id, await decodeAudioUrl(offline, shot.mediaUrl));
+    }
   }
   const bgmBuffer =
     project.bgm && !project.bgm.muted && project.bgm.audioUrl
@@ -316,6 +339,19 @@ async function renderMixedProjectAudio(
 
   let cursor = 0;
   for (const shot of project.shots) {
+    // Embedded audio passthrough for uploaded or AI-generated video clips with sound
+    const vidAudio = videoAudioBuffers.get(shot.id);
+    if (vidAudio) {
+      const src = offline.createBufferSource();
+      const g = offline.createGain();
+      src.buffer = vidAudio;
+      src.playbackRate.value = Math.max(0.5, Math.min(2, shot.playbackRate ?? 1));
+      g.gain.value = 0.85;
+      src.connect(g);
+      g.connect(offline.destination);
+      src.start(cursor, 0, Math.min(shot.duration, vidAudio.duration));
+    }
+
     const voBuf = voBuffers.get(shot.id);
     if (voBuf) {
       const src = offline.createBufferSource();
@@ -381,10 +417,13 @@ function drawCompositeFrame(
   source: HTMLVideoElement | HTMLImageElement | null,
   progress: number,
   frameIndexInShot: number,
+  shotFrames: number,
+  fps: number,
   globalTimeSec: number,
   project: FilmProject,
   overlayImages: Map<string, HTMLImageElement | null>,
-  burnSubtitles: boolean
+  burnSubtitles: boolean,
+  prevShotFrameCanvas: HTMLCanvasElement | null
 ) {
   const cssFilter = buildCssFilter(shot.grade);
   const lutTint = LUT_PRESET_INFO[shot.grade.lut]?.tintOverlay || 'rgba(0,0,0,0)';
@@ -437,14 +476,29 @@ function drawCompositeFrame(
     ctx.fillRect(0, canvas.height - barH, canvas.width, barH);
   }
 
-  if (shot.transition === 'fade-black' && frameIndexInShot < 14) {
-    ctx.fillStyle = `rgba(0,0,0,${1 - frameIndexInShot / 14})`;
+  if (shot.transition === 'fade-black' && frameIndexInShot < Math.round(fps * 0.55)) {
+    const fadeLen = Math.max(1, Math.round(fps * 0.55));
+    ctx.fillStyle = `rgba(0,0,0,${1 - frameIndexInShot / fadeLen})`;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  // Real Crossfade Dissolve Transition blending previous shot's outgoing frame
+  const dissolveFrames = Math.min(Math.round(fps * 0.65), Math.floor(shotFrames * 0.45));
+  if (
+    shot.transition === 'dissolve' &&
+    prevShotFrameCanvas &&
+    dissolveFrames > 1 &&
+    frameIndexInShot < dissolveFrames
+  ) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - frameIndexInShot / dissolveFrames);
+    ctx.drawImage(prevShotFrameCanvas, 0, 0, canvas.width, canvas.height);
+    ctx.restore();
   }
 
   // Track V2 Overlays (Floating Product Cards, Brand Logos, Promo Badges)
   const overlays: OverlayItem[] = project.overlays || [];
-  const scaleRatio = canvas.width / 720;
+  const scaleRatio = Math.min(canvas.width, canvas.height) / 720;
   for (const ov of overlays) {
     if (globalTimeSec < ov.startTime || globalTimeSec > ov.startTime + ov.duration) continue;
     const cx = (ov.x / 100) * canvas.width;
@@ -656,14 +710,17 @@ function makeExportSlug(title: string): string {
  */
 export async function exportFilmToMp4(
   project: FilmProject,
-  options: { burnSubtitles: boolean; onProgress?: (pct: number) => void }
+  options: {
+    burnSubtitles: boolean;
+    quality?: ExportQuality;
+    onProgress?: (pct: number) => void;
+  }
 ): Promise<{ actualFormat: VideoExportFormat }> {
-  const dims =
-    ASPECT_RATIO_DIMENSIONS[project.bible.look.aspectRatio] ||
-    ASPECT_RATIO_DIMENSIONS['16:9'];
-  // H.264 requires even pixel dimensions
-  const width = dims.width % 2 === 0 ? dims.width : dims.width - 1;
-  const height = dims.height % 2 === 0 ? dims.height : dims.height - 1;
+  const quality = options.quality || '1080p';
+  const { width, height, bitrate } = resolveExportDimensions(
+    project.bible.look.aspectRatio,
+    quality
+  );
   const fps = project.bible.look.fps || 24;
 
   const supportsWebCodecs =
@@ -677,8 +734,11 @@ export async function exportFilmToMp4(
     return { actualFormat: 'webm' };
   }
 
-  // Probe supported H.264 profile & AAC audio config cleanly before starting
-  const videoCandidates = ['avc1.640028', 'avc1.4d002a', 'avc1.42001f'];
+  // Probe supported H.264 profile (High 5.1 for 4K, High 4.0 / Main 4.2 / Baseline 3.1 for 1080p/720p)
+  const videoCandidates =
+    quality === '4k'
+      ? ['avc1.640033', 'avc1.640032', 'avc1.640028', 'avc1.4d002a']
+      : ['avc1.640028', 'avc1.4d002a', 'avc1.42001f'];
   let chosenVideoCodec: string | null = null;
   for (const codec of videoCandidates) {
     try {
@@ -686,7 +746,7 @@ export async function exportFilmToMp4(
         codec,
         width,
         height,
-        bitrate: 6_500_000,
+        bitrate,
         framerate: fps,
       });
       if (res.supported) {
@@ -755,7 +815,7 @@ export async function exportFilmToMp4(
       codec: chosenVideoCodec,
       width,
       height,
-      bitrate: 6_500_000,
+      bitrate,
       framerate: fps,
     });
 
@@ -801,6 +861,11 @@ export async function exportFilmToMp4(
     let globalFrame = 0;
     let shotStartSec = 0;
     const frameDurUs = Math.round(1_000_000 / fps);
+    const prevCanvas = document.createElement('canvas');
+    prevCanvas.width = width;
+    prevCanvas.height = height;
+    const prevCtx = prevCanvas.getContext('2d');
+    let hasPrevFrame = false;
 
     for (const shot of project.shots) {
       const img = images.get(shot.id) || null;
@@ -824,10 +889,13 @@ export async function exportFilmToMp4(
           vid || img,
           progress,
           f,
+          shotFrames,
+          fps,
           globalTimeSec,
           project,
           overlayImages,
-          options.burnSubtitles
+          options.burnSubtitles,
+          hasPrevFrame ? prevCanvas : null
         );
 
         const videoFrame = new VideoFrame(canvas, {
@@ -847,6 +915,12 @@ export async function exportFilmToMp4(
           options.onProgress?.(Math.min(96, 12 + Math.round((globalFrame / totalFrames) * 84)));
           await new Promise((r) => setTimeout(r, 0));
         }
+      }
+
+      if (prevCtx) {
+        prevCtx.clearRect(0, 0, width, height);
+        prevCtx.drawImage(canvas, 0, 0);
+        hasPrevFrame = true;
       }
       shotStartSec += shot.duration;
     }
@@ -873,14 +947,19 @@ export async function exportFilmToMp4(
  */
 export async function exportFilmToWebM(
   project: FilmProject,
-  options: { burnSubtitles: boolean; onProgress?: (pct: number) => void }
+  options: {
+    burnSubtitles: boolean;
+    quality?: ExportQuality;
+    onProgress?: (pct: number) => void;
+  }
 ): Promise<void> {
-  const dims =
-    ASPECT_RATIO_DIMENSIONS[project.bible.look.aspectRatio] ||
-    ASPECT_RATIO_DIMENSIONS['16:9'];
+  const { width, height, bitrate } = resolveExportDimensions(
+    project.bible.look.aspectRatio,
+    options.quality || '1080p'
+  );
   const canvas = document.createElement('canvas');
-  canvas.width = dims.width;
-  canvas.height = dims.height;
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Could not initialize 2D export canvas');
 
@@ -909,7 +988,7 @@ export async function exportFilmToWebM(
 
   const recorder = new MediaRecorder(combinedStream, {
     mimeType,
-    videoBitsPerSecond: 6_000_000,
+    videoBitsPerSecond: bitrate,
   });
 
   const chunks: Blob[] = [];
@@ -931,6 +1010,11 @@ export async function exportFilmToWebM(
 
   let renderedFrames = 0;
   let shotStartSec = 0;
+  const prevCanvas = document.createElement('canvas');
+  prevCanvas.width = width;
+  prevCanvas.height = height;
+  const prevCtx = prevCanvas.getContext('2d');
+  let hasPrevFrame = false;
 
   for (const shot of project.shots) {
     const img = images.get(shot.id) || null;
@@ -953,10 +1037,13 @@ export async function exportFilmToWebM(
         vid || img,
         progress,
         f,
+        shotFrames,
+        fps,
         globalTimeSec,
         project,
         overlayImages,
-        options.burnSubtitles
+        options.burnSubtitles,
+        hasPrevFrame ? prevCanvas : null
       );
 
       renderedFrames++;
@@ -964,6 +1051,11 @@ export async function exportFilmToWebM(
       await new Promise((r) => setTimeout(r, Math.round(1000 / fps)));
     }
 
+    if (prevCtx) {
+      prevCtx.clearRect(0, 0, width, height);
+      prevCtx.drawImage(canvas, 0, 0);
+      hasPrevFrame = true;
+    }
     if (vid) vid.pause();
     shotStartSec += shot.duration;
   }

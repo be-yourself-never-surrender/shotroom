@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AIProvidersConfig,
+  AspectRatio,
   BgmTrackConfig,
   CameraMotion,
   CanvasMode,
@@ -32,10 +33,14 @@ import { ART_STYLE_META, renderCinematicFrame } from './lib/demoRenderer';
 import { studioAudio } from './lib/foleyAudio';
 import { parseScreenplayToProject } from './lib/scriptParser';
 import {
+  deleteProjectFromLibrary,
+  listProjectLibrary,
+  loadProjectById,
   loadProjectFromDb,
   loadProvidersConfig,
   saveProjectToDb,
   saveProvidersConfig,
+  type ProjectSummary,
 } from './lib/storage';
 import { TopBar } from './components/TopBar';
 import { ShotSidebar } from './components/ShotSidebar';
@@ -43,6 +48,7 @@ import { CanvasStage } from './components/CanvasStage';
 import { ShotInspector } from './components/ShotInspector';
 import { TimelineDock } from './components/TimelineDock';
 import { ExportModal, ShortcutsModal } from './components/ExportModal';
+import { ProjectsModal } from './components/ProjectsModal';
 import { CommandPalette } from './components/CommandPalette';
 
 const ScriptWorkspace = lazy(() =>
@@ -100,6 +106,8 @@ export default function App() {
   const [overlaysVisible, setOverlaysVisible] = useState(true);
   const [selectedOverlayId, setSelectedOverlayId] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [projectsOpen, setProjectsOpen] = useState(false);
+  const [projectLibrary, setProjectLibrary] = useState<ProjectSummary[]>([]);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
@@ -143,27 +151,32 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3600);
   }, []);
 
-  // Load persisted project from IndexedDB on initial mount
+  // Load persisted project + multi-project library from IndexedDB on initial mount
   useEffect(() => {
-    void loadProjectFromDb().then((saved) => {
+    void loadProjectFromDb().then(async (saved) => {
       if (saved && saved.shots?.length > 0) {
         setProject({
           ...saved,
+          overlays: saved.overlays || [],
           graphComments: saved.graphComments || [],
           bgm: saved.bgm || DEFAULT_BGM,
           captionStyle: saved.captionStyle || DEFAULT_CAPTION_STYLE,
         });
         setSelectedShotId(saved.shots[0].id);
       }
+      const list = await listProjectLibrary();
+      setProjectLibrary(list);
       hydratedRef.current = true;
     });
   }, []);
 
-  // Persist project cleanly on changes
+  // Persist project cleanly into multi-project library on changes
   useEffect(() => {
     if (!hydratedRef.current) return;
     const id = window.setTimeout(() => {
-      void saveProjectToDb(project);
+      void saveProjectToDb(project).then((updatedList) => {
+        if (updatedList) setProjectLibrary(updatedList);
+      });
     }, 450);
     return () => window.clearTimeout(id);
   }, [project]);
@@ -1341,14 +1354,78 @@ export default function App() {
     );
   };
 
+  const handleOpenProjectFromLibrary = async (id: string) => {
+    setIsPlaying(false);
+    await saveProjectToDb(project);
+    const loaded = await loadProjectById(id);
+    if (!loaded) {
+      notify('Could not open project from library.');
+      return;
+    }
+    setProject({
+      ...loaded,
+      overlays: loaded.overlays || [],
+      graphComments: loaded.graphComments || [],
+      bgm: loaded.bgm || DEFAULT_BGM,
+      captionStyle: loaded.captionStyle || DEFAULT_CAPTION_STYLE,
+    });
+    setHistory({ past: [], future: [] });
+    setSelectedShotId(loaded.shots[0].id);
+    setSelectedOverlayId(null);
+    setCurrentTime(0);
+    setActiveTab('studio');
+    setCanvasMode('frame');
+    notify(`Opened project "${loaded.title}".`);
+  };
+
+  const handleDuplicateProjectInLibrary = async (id: string) => {
+    await saveProjectToDb(project);
+    const source = id === project.id ? project : await loadProjectById(id);
+    if (!source) return;
+    const cloned: FilmProject = {
+      ...source,
+      id: `proj-${Date.now()}`,
+      title: `${source.title} (Copy)`,
+      updatedAt: new Date().toISOString(),
+    };
+    const updatedList = await saveProjectToDb(cloned);
+    setProjectLibrary(updatedList);
+    setProject(cloned);
+    setHistory({ past: [], future: [] });
+    setSelectedShotId(cloned.shots[0].id);
+    setSelectedOverlayId(null);
+    setCurrentTime(0);
+    notify(`Duplicated "${source.title}" in Project Library.`);
+  };
+
+  const handleDeleteProjectFromLibrary = async (id: string) => {
+    const remaining = await deleteProjectFromLibrary(id);
+    setProjectLibrary(remaining);
+    if (id === project.id && remaining.length > 0) {
+      await handleOpenProjectFromLibrary(remaining[0].id);
+    }
+    notify('Deleted project from library.');
+  };
+
   const handleImportProjectFile = async (file: File) => {
     try {
       const parsed = JSON.parse(await file.text()) as FilmProject;
       if (!parsed.shots || !parsed.bible) throw new Error('Invalid .shotroom.json file');
-      commitProject(() => ({ ...parsed, graphComments: parsed.graphComments || [] }));
-      setSelectedShotId(parsed.shots[0].id);
+      await saveProjectToDb(project);
+      const normalized: FilmProject = {
+        ...parsed,
+        id: parsed.id || `proj-imp-${Date.now()}`,
+        overlays: parsed.overlays || [],
+        graphComments: parsed.graphComments || [],
+        bgm: parsed.bgm || DEFAULT_BGM,
+        captionStyle: parsed.captionStyle || DEFAULT_CAPTION_STYLE,
+      };
+      setProject(normalized);
+      setHistory({ past: [], future: [] });
+      setSelectedShotId(normalized.shots[0].id);
+      setSelectedOverlayId(null);
       setCurrentTime(0);
-      notify(`Loaded project "${parsed.title}".`);
+      notify(`Loaded project "${normalized.title}".`);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to import project JSON');
     }
@@ -1377,23 +1454,33 @@ export default function App() {
         onRedo={handleRedo}
         onNewProject={() => {
           setIsPlaying(false);
-          const blank = createBlankProject();
-          commitProject(() => blank);
-          setSelectedShotId(blank.shots[0].id);
-          setCurrentTime(0);
-          notify('Created new blank film project.');
+          void saveProjectToDb(project).then(() => {
+            const blank = createBlankProject();
+            setProject(blank);
+            setHistory({ past: [], future: [] });
+            setSelectedShotId(blank.shots[0].id);
+            setSelectedOverlayId(null);
+            setCurrentTime(0);
+            notify('Created new film project (previous project saved in Library).');
+          });
         }}
         onLoadDemo={() => {
           setIsPlaying(false);
-          const demo = createDemoProject();
-          commitProject(() => demo);
-          setSelectedShotId(demo.shots[0].id);
-          setCurrentTime(0);
-          setActiveTab('studio');
-          setCanvasMode('frame');
-          notify('Loaded "RAIN AT STATION NINE" demo film.');
+          void saveProjectToDb(project).then(() => {
+            const demo = { ...createDemoProject(), id: `proj-demo-${Date.now()}` };
+            setProject(demo);
+            setHistory({ past: [], future: [] });
+            setSelectedShotId(demo.shots[0].id);
+            setSelectedOverlayId(null);
+            setCurrentTime(0);
+            setActiveTab('studio');
+            setCanvasMode('frame');
+            notify('Loaded "RAIN AT STATION NINE" demo (previous project kept in Library).');
+          });
         }}
         onImportProjectFile={(f) => void handleImportProjectFile(f)}
+        onOpenProjects={() => setProjectsOpen(true)}
+        projectCount={Math.max(1, projectLibrary.length)}
         onOpenExport={() => setExportOpen(true)}
         onOpenShortcuts={() => setShortcutsOpen(true)}
         onOpenCommandPalette={() => setPaletteOpen(true)}
@@ -1496,7 +1583,15 @@ export default function App() {
             <CanvasStage
               shots={project.shots}
               selectedShot={selectedShot}
+              previousShot={getPreviousShot(selectedShot.id)}
               bible={project.bible}
+              onChangeAspectRatio={(ratio: AspectRatio) => {
+                commitProject((p) => ({
+                  ...p,
+                  bible: { ...p.bible, look: { ...p.bible.look, aspectRatio: ratio } },
+                }));
+                notify(`Switched monitor aspect ratio to ${ratio}.`);
+              }}
               graphComments={project.graphComments}
               canvasMode={canvasMode}
               zenMode={zenMode}
@@ -1671,6 +1766,7 @@ export default function App() {
                 }))
               }
               onOpenFrameEditor={() => setCanvasMode('frame')}
+              onNotify={notify}
               isBusy={isBusy}
               locale={locale}
             />
@@ -1814,8 +1910,9 @@ export default function App() {
                   opacity: 1,
                 },
               ];
-              commitProject((prev) => ({
-                ...prev,
+              void saveProjectToDb(project);
+              const newUgcProject: FilmProject = {
+                id: `proj-ugc-${Date.now()}`,
                 title: pkg.title,
                 genre: pkg.genre,
                 logline: pkg.logline,
@@ -1839,13 +1936,17 @@ export default function App() {
                   karaokeHighlight: true,
                   highlightColor: '#FFE44D',
                 },
-              }));
+                updatedAt: new Date().toISOString(),
+              };
+              setProject(newUgcProject);
+              setHistory({ past: [], future: [] });
               setSelectedShotId(pkg.shots[0].id);
+              setSelectedOverlayId(null);
               setCurrentTime(0);
               setActiveTab('studio');
               setCanvasMode('frame');
               notify(
-                `Launched 9:16 UGC Affiliate campaign "${pkg.title}" with Karaoke captions, V2 CTA badge & auto-ducked BGM!`
+                `Launched 9:16 UGC Affiliate campaign "${pkg.title}" as a new project in Library!`
               );
             }}
             onNotify={notify}
@@ -1866,6 +1967,42 @@ export default function App() {
       </Suspense>
 
       {/* Modals & Status Toast */}
+      <ProjectsModal
+        open={projectsOpen}
+        onClose={() => setProjectsOpen(false)}
+        projects={projectLibrary}
+        activeProjectId={project.id}
+        onOpenProject={(id) => void handleOpenProjectFromLibrary(id)}
+        onDuplicateProject={(id) => void handleDuplicateProjectInLibrary(id)}
+        onDeleteProject={(id) => void handleDeleteProjectFromLibrary(id)}
+        onNewProject={() => {
+          setIsPlaying(false);
+          void saveProjectToDb(project).then(() => {
+            const blank = createBlankProject();
+            setProject(blank);
+            setHistory({ past: [], future: [] });
+            setSelectedShotId(blank.shots[0].id);
+            setSelectedOverlayId(null);
+            setCurrentTime(0);
+            notify('Created new film project (previous project saved in Library).');
+          });
+        }}
+        onLoadDemo={() => {
+          setIsPlaying(false);
+          void saveProjectToDb(project).then(() => {
+            const demo = { ...createDemoProject(), id: `proj-demo-${Date.now()}` };
+            setProject(demo);
+            setHistory({ past: [], future: [] });
+            setSelectedShotId(demo.shots[0].id);
+            setSelectedOverlayId(null);
+            setCurrentTime(0);
+            setActiveTab('studio');
+            setCanvasMode('frame');
+            notify('Loaded "RAIN AT STATION NINE" demo (previous project kept in Library).');
+          });
+        }}
+        onImportProjectFile={(f) => void handleImportProjectFile(f)}
+      />
       <ExportModal
         open={exportOpen}
         onClose={() => setExportOpen(false)}
@@ -1888,6 +2025,7 @@ export default function App() {
         onTogglePlay={() => setIsPlaying((p) => !p)}
         onTidyGraph={handleTidyGraphLayout}
         onToggleZen={toggleZenMode}
+        onOpenProjects={() => setProjectsOpen(true)}
         onOpenExport={() => setExportOpen(true)}
         onToggleLocale={() => setLocale((l) => (l === 'en' ? 'id' : 'en'))}
       />

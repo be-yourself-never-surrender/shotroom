@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Sliders,
   Sparkles,
+  Square,
   Trash2,
   Upload,
   Video,
@@ -59,6 +60,7 @@ interface ShotInspectorProps {
   onResolveAnnotation: (shotId: string, annId: string) => void;
   onDeleteAnnotation: (shotId: string, annId: string) => void;
   onOpenFrameEditor: () => void;
+  onNotify?: (msg: string) => void;
   isBusy: boolean;
   locale: Locale;
 }
@@ -91,12 +93,117 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
   onResolveAnnotation,
   onDeleteAnnotation,
   onOpenFrameEditor,
+  onNotify,
   isBusy,
   locale,
 }) => {
   const [tab, setTab] = useState<InspectorTab>('generate');
   const [showCompiledPrompt, setShowCompiledPrompt] = useState(false);
+  const [isRecordingMic, setIsRecordingMic] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
   const uploadInputRef = useRef<HTMLInputElement>(null);
+  const voUploadRef = useRef<HTMLInputElement>(null);
+  const sfxUploadRef = useRef<HTMLInputElement>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordChunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (recordTimerRef.current) window.clearInterval(recordTimerRef.current);
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
+    };
+  }, []);
+
+  const handleToggleMicRecord = async () => {
+    if (isRecordingMic) {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
+      setIsRecordingMic(false);
+      if (recordTimerRef.current) {
+        window.clearInterval(recordTimerRef.current);
+        recordTimerRef.current = null;
+      }
+      return;
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      onNotify?.('Microphone recording requires a secure browser context (localhost or HTTPS).');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/mp4')
+          ? 'audio/mp4'
+          : '';
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      recordChunksRef.current = [];
+      const targetShotId = shot.id;
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) recordChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((tr) => tr.stop());
+        const blob = new Blob(recordChunksRef.current, {
+          type: mimeType || 'audio/webm',
+        });
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+          if (!dataUrl) return;
+          onUpdateShot(targetShotId, (prev) => ({
+            ...prev,
+            voice: {
+              ...prev.voice,
+              audioUrl: dataUrl,
+              status: 'ready',
+            },
+          }));
+          onNotify?.('Saved live mic Voice-Over onto A1 Voice (ready for MP4 export).');
+        };
+        reader.readAsDataURL(blob);
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setIsRecordingMic(true);
+      setRecordSeconds(0);
+      recordTimerRef.current = window.setInterval(() => {
+        setRecordSeconds((s) => s + 1);
+      }, 1000);
+    } catch {
+      onNotify?.('Microphone access denied or no mic detected. You can still upload MP3/WAV audio.');
+    }
+  };
+
+  const handleUploadAudioFile = (kind: 'voice' | 'sfx', file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = typeof reader.result === 'string' ? reader.result : '';
+      if (!url) return;
+      if (kind === 'voice') {
+        onUpdateShot(shot.id, (prev) => ({
+          ...prev,
+          voice: { ...prev.voice, audioUrl: url, status: 'ready' },
+        }));
+        onNotify?.(`Attached Voice-Over "${file.name}" to ${shot.code}.`);
+      } else {
+        onUpdateShot(shot.id, (prev) => ({
+          ...prev,
+          sfx: { ...prev.sfx, preset: 'custom', audioUrl: url, status: 'ready' },
+        }));
+        onNotify?.(`Attached SFX "${file.name}" to ${shot.code}.`);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   const compiled = useMemo(
     () => compileShotPrompt(shot, bible, undefined, previousShot),
@@ -948,6 +1055,69 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
               >
                 {t(locale, 'generateVoice')}
               </button>
+
+              {/* Live Mic VO Recorder & Local MP3/WAV Upload */}
+              <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => void handleToggleMicRecord()}
+                  className={`flex items-center justify-center gap-1 py-1.5 px-2 rounded text-[10.5px] font-medium border transition-colors ${
+                    isRecordingMic
+                      ? 'bg-[#E5484D] border-[#FF7B7F] text-white animate-pulse'
+                      : 'bg-[#121620] hover:bg-[#1A202D] border-[#293142] text-[#DCE1EA]'
+                  }`}
+                >
+                  {isRecordingMic ? (
+                    <>
+                      <Square className="w-2.5 h-2.5 fill-current" />
+                      <span>Stop ({recordSeconds}s)</span>
+                    </>
+                  ) : (
+                    <>
+                      <Mic className="w-3 h-3 text-[#E5484D]" />
+                      <span>Record Mic</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => voUploadRef.current?.click()}
+                  className="flex items-center justify-center gap-1 py-1.5 px-2 rounded text-[10.5px] font-medium bg-[#121620] hover:bg-[#1A202D] border border-[#293142] text-[#B8C4D6]"
+                >
+                  <Upload className="w-3 h-3" />
+                  <span>Upload VO</span>
+                </button>
+                <input
+                  ref={voUploadRef}
+                  type="file"
+                  accept="audio/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleUploadAudioFile('voice', f);
+                    e.target.value = '';
+                  }}
+                />
+              </div>
+
+              {shot.voice.audioUrl && (
+                <div className="flex items-center justify-between px-2 py-1 rounded bg-[#10241C] border border-[#23523F] text-[10px] font-mono text-[#7AE8B8]">
+                  <span>Audio Clip Attached (MP4 Ready)</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateShot(shot.id, (prev) => ({
+                        ...prev,
+                        voice: { ...prev.voice, audioUrl: undefined },
+                      }))
+                    }
+                    className="text-[#8FA89C] hover:text-[#E5484D]"
+                    title="Clear recorded/uploaded audio"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* SFX & Cinema Foley */}
@@ -1003,14 +1173,35 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
                 className="w-full rounded bg-[#0D0F12] border border-[#262B36] px-2 py-1.5 text-[11px] text-[#D8DDE6]"
               />
 
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={() => void onGenerateSfx(shot.id)}
-                className="w-full py-1.5 rounded text-[11px] font-medium bg-[#2C2215] hover:bg-[#3A2D1C] text-[#F2C382] border border-[#4D3B23] disabled:opacity-40"
-              >
-                {t(locale, 'generateSfx')}
-              </button>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => void onGenerateSfx(shot.id)}
+                  className="py-1.5 rounded text-[11px] font-medium bg-[#2C2215] hover:bg-[#3A2D1C] text-[#F2C382] border border-[#4D3B23] disabled:opacity-40"
+                >
+                  {t(locale, 'generateSfx')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => sfxUploadRef.current?.click()}
+                  className="flex items-center justify-center gap-1 py-1.5 rounded text-[10.5px] font-medium bg-[#121620] hover:bg-[#1A202D] border border-[#293142] text-[#D8B98D]"
+                >
+                  <Upload className="w-3 h-3" />
+                  <span>Upload SFX</span>
+                </button>
+                <input
+                  ref={sfxUploadRef}
+                  type="file"
+                  accept="audio/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleUploadAudioFile('sfx', f);
+                    e.target.value = '';
+                  }}
+                />
+              </div>
             </div>
           </>
         )}

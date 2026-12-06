@@ -38,6 +38,9 @@ class StudioAudioEngine {
   private activeAudioEl: HTMLAudioElement | null = null;
   private activeSfxEl: HTMLAudioElement | null = null;
   private activeBgmEl: HTMLAudioElement | null = null;
+  private bgmMasterGain: GainNode | null = null;
+  private bgmBaseVolume = 0.25;
+  private bgmIsDucked = false;
   private currentShotId: string | null = null;
   private bgmPlayingKey: string | null = null;
 
@@ -100,26 +103,71 @@ class StudioAudioEngine {
       this.activeBgmEl.pause();
       this.activeBgmEl = null;
     }
+    this.bgmMasterGain = null;
+    this.bgmIsDucked = false;
     this.bgmPlayingKey = null;
   }
 
-  public startBgm(bgm: BgmTrackConfig | undefined, masterVolume = 0.85, durationSec = 45): void {
+  public isBgmDucked(): boolean {
+    return this.bgmIsDucked;
+  }
+
+  public setBgmDucked(ducked: boolean, duckRatio = 0.32): void {
+    const ratio = Math.max(0.12, Math.min(0.85, duckRatio));
+    const targetFactor = ducked ? ratio : 1;
+    this.bgmIsDucked = ducked;
+
+    if (this.activeBgmEl) {
+      this.activeBgmEl.volume = Math.max(0, Math.min(1, this.bgmBaseVolume * targetFactor));
+    }
+    if (this.bgmMasterGain && this.ctx) {
+      const now = this.ctx.currentTime;
+      const targetGain = Math.max(0.001, this.bgmBaseVolume * 0.24 * targetFactor);
+      try {
+        this.bgmMasterGain.gain.cancelScheduledValues(now);
+        this.bgmMasterGain.gain.setValueAtTime(
+          Math.max(0.001, this.bgmMasterGain.gain.value),
+          now
+        );
+        this.bgmMasterGain.gain.linearRampToValueAtTime(targetGain, now + 0.22);
+      } catch {
+        // Ignore ramp conflicts
+      }
+    }
+  }
+
+  public startBgm(
+    bgm: BgmTrackConfig | undefined,
+    masterVolume = 0.85,
+    durationSec = 45,
+    startDucked = false
+  ): void {
     if (!bgm || bgm.muted || (bgm.preset === 'none' && !bgm.audioUrl)) {
       this.stopBgm();
       return;
     }
+    const vol = Math.max(0, Math.min(1, bgm.volume * masterVolume));
+    this.bgmBaseVolume = vol;
+    const duckRatio = bgm.duckLevel ?? 0.32;
+    const shouldDuck = Boolean(bgm.autoDucking ?? true) && startDucked;
+
     const key = `${bgm.preset}:${bgm.audioUrl || ''}`;
-    if (this.bgmPlayingKey === key) return;
+    if (this.bgmPlayingKey === key) {
+      this.setBgmDucked(shouldDuck, duckRatio);
+      return;
+    }
     this.stopBgm();
     this.bgmPlayingKey = key;
+    this.bgmBaseVolume = vol;
+    this.bgmIsDucked = shouldDuck;
 
-    const vol = Math.max(0, Math.min(1, bgm.volume * masterVolume));
     if (vol <= 0.01) return;
 
+    const initialFactor = shouldDuck ? duckRatio : 1;
     if (bgm.audioUrl) {
       const audio = new Audio(bgm.audioUrl);
       audio.loop = true;
-      audio.volume = vol;
+      audio.volume = Math.max(0, Math.min(1, vol * initialFactor));
       void audio.play().catch(() => {});
       this.activeBgmEl = audio;
       return;
@@ -130,8 +178,12 @@ class StudioAudioEngine {
     const dur = Math.max(6, Math.min(180, durationSec));
     const master = ctx.createGain();
     master.gain.setValueAtTime(0.001, now);
-    master.gain.exponentialRampToValueAtTime(vol * 0.24, now + 0.6);
+    master.gain.exponentialRampToValueAtTime(
+      Math.max(0.002, vol * 0.24 * initialFactor),
+      now + 0.5
+    );
     master.connect(ctx.destination);
+    this.bgmMasterGain = master;
     this.bgmNodes.push(master);
 
     // Musical chord palettes per cinema/UGC mood

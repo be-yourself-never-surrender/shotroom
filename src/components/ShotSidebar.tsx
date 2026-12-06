@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Film,
   Image as ImageIcon,
+  Layers,
   Lock,
   Mic,
   Music,
@@ -16,6 +17,7 @@ import {
   Plus,
   Sparkles,
   Square,
+  Trash2,
   Type,
   Upload,
   Users,
@@ -31,14 +33,16 @@ import type {
   ContinuityBibleData,
   Locale,
   LutPreset,
+  OverlayItem,
   SfxPreset,
   Shot,
   TransitionType,
 } from '../types/studio';
 import { LUT_PRESET_INFO } from '../lib/continuityEngine';
 import { BGM_PRESET_INFO, SFX_PRESET_LABELS, studioAudio } from '../lib/foleyAudio';
+import { OVERLAY_TEMPLATE_PRESETS } from '../lib/nleEngine';
 
-type BinTab = 'media' | 'cast' | 'audio' | 'text' | 'fx';
+type BinTab = 'media' | 'cast' | 'audio' | 'text' | 'overlay' | 'fx';
 
 interface ShotSidebarProps {
   shots: Shot[];
@@ -46,6 +50,10 @@ interface ShotSidebarProps {
   bible: ContinuityBibleData;
   bgm: BgmTrackConfig;
   captionStyle: CaptionStyleConfig;
+  overlays: OverlayItem[];
+  selectedOverlayId: string | null;
+  currentTime: number;
+  totalDuration: number;
   width: number;
   collapsed: boolean;
   batchState: { running: boolean; current: number; total: number; label: string } | null;
@@ -60,6 +68,10 @@ interface ShotSidebarProps {
   onToggleEntityOnShot: (kind: 'character' | 'prop' | 'location', entityId: string) => void;
   onUpdateBgm: (next: BgmTrackConfig) => void;
   onUpdateCaptionStyle: (next: CaptionStyleConfig) => void;
+  onSelectOverlay: (id: string | null) => void;
+  onAddOverlay: (item: OverlayItem) => void;
+  onUpdateOverlay: (id: string, patch: Partial<OverlayItem>) => void;
+  onDeleteOverlay: (id: string) => void;
   onApplyShotQuickFx: (patch: {
     lut?: LutPreset;
     transition?: TransitionType;
@@ -115,6 +127,10 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
   bible,
   bgm,
   captionStyle,
+  overlays,
+  selectedOverlayId,
+  currentTime,
+  totalDuration,
   width,
   collapsed,
   batchState,
@@ -129,11 +145,22 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
   onToggleEntityOnShot,
   onUpdateBgm,
   onUpdateCaptionStyle,
+  onSelectOverlay,
+  onAddOverlay,
+  onUpdateOverlay,
+  onDeleteOverlay,
   onApplyShotQuickFx,
 }) => {
   const [binTab, setBinTab] = useState<BinTab>('media');
   const mediaUploadRef = useRef<HTMLInputElement>(null);
   const bgmUploadRef = useRef<HTMLInputElement>(null);
+  const overlayUploadRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (selectedOverlayId) {
+      setBinTab('overlay');
+    }
+  }, [selectedOverlayId]);
 
   if (collapsed) {
     return (
@@ -151,6 +178,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
             ['cast', Users, 'Cast'],
             ['audio', Music, 'Audio'],
             ['text', Type, 'Text'],
+            ['overlay', Layers, 'V2 Overlay'],
             ['fx', Sparkles, 'FX'],
           ] as const
         ).map(([id, Icon, label]) => (
@@ -179,8 +207,35 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
     { id: 'cast', label: 'Cast', icon: <Users className="w-3.5 h-3.5" /> },
     { id: 'audio', label: 'Audio', icon: <Music className="w-3.5 h-3.5" /> },
     { id: 'text', label: 'Text', icon: <Type className="w-3.5 h-3.5" /> },
+    { id: 'overlay', label: 'Overlay', icon: <Layers className="w-3.5 h-3.5" /> },
     { id: 'fx', label: 'FX', icon: <Sparkles className="w-3.5 h-3.5" /> },
   ];
+
+  const handleUploadOverlayImage = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = typeof reader.result === 'string' ? reader.result : '';
+      if (!url) return;
+      const start = Math.max(0, Math.min(Math.max(0, totalDuration - 2), Number(currentTime.toFixed(1))));
+      const item: OverlayItem = {
+        id: `ov-${Date.now()}`,
+        kind: 'image',
+        label: file.name.replace(/\.[^/.]+$/, '').slice(0, 22),
+        imageUrl: url,
+        accentColor: '#34B37E',
+        startTime: start,
+        duration: Math.min(5, Math.max(2, totalDuration - start)),
+        x: 78,
+        y: 22,
+        scale: 1,
+        opacity: 1,
+      };
+      onAddOverlay(item);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const selectedOverlay = overlays.find((o) => o.id === selectedOverlayId) || null;
 
   const handleUploadBgmFile = (file: File) => {
     const reader = new FileReader();
@@ -238,7 +293,9 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                   ? 'Music & Foley SFX'
                   : binTab === 'text'
                     ? 'Caption Styles'
-                    : 'LUTs, FX & Motion'}
+                    : binTab === 'overlay'
+                      ? `V2 Overlays (${overlays.length})`
+                      : 'LUTs, FX & Motion'}
           </span>
           <div className="flex items-center gap-0.5 shrink-0">
             {binTab === 'media' && (
@@ -572,24 +629,60 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                   })}
 
                 {bgm.preset !== 'none' && (
-                  <div className="pt-1 space-y-1">
-                    <div className="flex justify-between text-[10px] text-[#8A93A3]">
-                      <span>BGM Ducking Volume</span>
-                      <span className="font-mono text-[#6EE2AF]">
-                        {Math.round(bgm.volume * 100)}%
-                      </span>
+                  <div className="pt-1.5 space-y-2 p-2 rounded-lg bg-[#14171E] border border-white/[0.06]">
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[10px] text-[#8A93A3]">
+                        <span>BGM Base Volume</span>
+                        <span className="font-mono text-[#6EE2AF]">
+                          {Math.round(bgm.volume * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={bgm.volume}
+                        onChange={(e) =>
+                          onUpdateBgm({ ...bgm, volume: parseFloat(e.target.value) })
+                        }
+                        className="studio-slider w-full"
+                      />
                     </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={1}
-                      step={0.05}
-                      value={bgm.volume}
-                      onChange={(e) =>
-                        onUpdateBgm({ ...bgm, volume: parseFloat(e.target.value) })
-                      }
-                      className="studio-slider w-full"
-                    />
+
+                    <label className="flex items-center justify-between pt-1.5 border-t border-white/[0.06] text-[10.5px] text-[#D4DAE5] cursor-pointer">
+                      <span>Auto-Duck on Voice (A1)</span>
+                      <input
+                        type="checkbox"
+                        checked={bgm.autoDucking ?? true}
+                        onChange={(e) =>
+                          onUpdateBgm({ ...bgm, autoDucking: e.target.checked })
+                        }
+                        className="accent-[#34B37E]"
+                      />
+                    </label>
+
+                    {(bgm.autoDucking ?? true) && (
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-[9.5px] text-[#7D8696]">
+                          <span>Duck Level During Speech</span>
+                          <span className="font-mono text-[#6EE2AF]">
+                            {Math.round((bgm.duckLevel ?? 0.32) * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.15}
+                          max={0.75}
+                          step={0.05}
+                          value={bgm.duckLevel ?? 0.32}
+                          onChange={(e) =>
+                            onUpdateBgm({ ...bgm, duckLevel: parseFloat(e.target.value) })
+                          }
+                          className="studio-slider w-full"
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -711,7 +804,333 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                     className="studio-slider w-full"
                   />
                 </div>
+
+                {/* CapCut Word-by-Word Karaoke Highlight */}
+                <div className="pt-2 border-t border-white/[0.06] space-y-2">
+                  <label className="flex items-center justify-between text-[10.5px] text-[#DCE1EA] cursor-pointer">
+                    <span>Word-by-Word Karaoke</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(captionStyle.karaokeHighlight)}
+                      onChange={(e) =>
+                        onUpdateCaptionStyle({
+                          ...captionStyle,
+                          karaokeHighlight: e.target.checked,
+                        })
+                      }
+                      className="accent-[#E5A93B]"
+                    />
+                  </label>
+                  {captionStyle.karaokeHighlight && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-[9.5px] font-mono text-[#7C8594]">ACTIVE WORD</span>
+                      <div className="flex items-center gap-1.5">
+                        {['#FFE44D', '#34B37E', '#7CC2F5', '#FF6B81'].map((hex) => (
+                          <button
+                            key={hex}
+                            type="button"
+                            onClick={() =>
+                              onUpdateCaptionStyle({ ...captionStyle, highlightColor: hex })
+                            }
+                            style={{ backgroundColor: hex }}
+                            className={`w-4 h-4 rounded-full border-2 transition-transform ${
+                              (captionStyle.highlightColor || '#FFE44D') === hex
+                                ? 'border-white scale-110'
+                                : 'border-transparent opacity-70 hover:opacity-100'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
+            </div>
+          )}
+
+          {/* ===================== TAB 5: V2 OVERLAYS (STICKERS, LOGO, FLOATING PRODUCT) ===================== */}
+          {binTab === 'overlay' && (
+            <div className="space-y-3">
+              <div className="text-[10px] text-[#7D8696] leading-relaxed">
+                Add floating product cards, brand logos, or promo stickers onto Track <span className="font-mono text-[#B794F6]">V2</span>. Drag directly on the Edit Monitor to reposition.
+              </div>
+
+              {/* Upload Logo / Product PNG */}
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => overlayUploadRef.current?.click()}
+                  className="w-full py-1.5 px-2.5 rounded-lg bg-[#1A1629] hover:bg-[#231E38] border border-[#6C52B5]/60 text-[#D4C4FA] text-[10.5px] font-medium flex items-center justify-center gap-1.5"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Upload Logo / Product PNG to V2</span>
+                </button>
+                <input
+                  ref={overlayUploadRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleUploadOverlayImage(f);
+                    e.target.value = '';
+                  }}
+                />
+
+                {/* Quick Pin Locked Bible Props/Products */}
+                {bible.props.filter((p) => p.referenceImageUrl).length > 0 && (
+                  <div className="space-y-1">
+                    <div className="text-[9.5px] font-mono uppercase text-[#6EE2AF]">
+                      Pin Locked Product / Prop to V2
+                    </div>
+                    {bible.props
+                      .filter((p) => p.referenceImageUrl)
+                      .map((pr) => (
+                        <button
+                          key={pr.id}
+                          type="button"
+                          onClick={() => {
+                            const start = Math.max(0, Math.min(Math.max(0, totalDuration - 2), Number(currentTime.toFixed(1))));
+                            onAddOverlay({
+                              id: `ov-prop-${Date.now()}`,
+                              kind: 'image',
+                              label: pr.name.slice(0, 22),
+                              imageUrl: pr.referenceImageUrl,
+                              accentColor: '#34B37E',
+                              startTime: start,
+                              duration: Math.min(4.5, Math.max(2, totalDuration - start)),
+                              x: 80,
+                              y: 24,
+                              scale: 1,
+                              opacity: 1,
+                            });
+                          }}
+                          className="w-full p-1.5 rounded-lg bg-[#14171E] hover:bg-[#1B202B] border border-white/[0.07] flex items-center gap-2 text-left"
+                        >
+                          <img
+                            src={pr.referenceImageUrl}
+                            alt={pr.name}
+                            className="w-8 h-8 rounded object-cover bg-black shrink-0"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[10.5px] text-[#EEF0F4] truncate">{pr.name}</div>
+                            <div className="text-[9px] font-mono text-[#6EE2AF]">+ Pin on V2 at {currentTime.toFixed(1)}s</div>
+                          </div>
+                        </button>
+                      ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Promo Stickers & Cinema Callouts */}
+              <div className="space-y-1.5 pt-2 border-t border-white/[0.06]">
+                <div className="text-[9.5px] font-mono uppercase text-[#B794F6]">
+                  Promo Stickers &amp; Badges
+                </div>
+                <div className="grid grid-cols-1 gap-1.5">
+                  {OVERLAY_TEMPLATE_PRESETS.map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        const start = Math.max(0, Math.min(Math.max(0, totalDuration - 2), Number(currentTime.toFixed(1))));
+                        onAddOverlay({
+                          id: `ov-${Date.now()}`,
+                          kind: preset.kind,
+                          label: preset.label,
+                          text: preset.text,
+                          accentColor: preset.accentColor,
+                          startTime: start,
+                          duration: Math.min(4.5, Math.max(2, totalDuration - start)),
+                          x: preset.x,
+                          y: preset.y,
+                          scale: 1,
+                          opacity: 1,
+                        });
+                      }}
+                      className="p-2 rounded-lg bg-[#14171E] hover:bg-[#1B1F29] border border-white/[0.07] flex items-center justify-between text-left"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[10.5px] font-medium text-[#EEF0F4] truncate">
+                          {preset.label}
+                        </div>
+                        <div
+                          style={{ color: preset.accentColor }}
+                          className="text-[9px] font-mono truncate"
+                        >
+                          {preset.text}
+                        </div>
+                      </div>
+                      <Plus className="w-3.5 h-3.5 text-[#B794F6] shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Active V2 Overlays List & Editor */}
+              {overlays.length > 0 && (
+                <div className="space-y-2 pt-2 border-t border-white/[0.06]">
+                  <div className="text-[9.5px] font-mono uppercase text-[#9BA3B0]">
+                    Active V2 Layers ({overlays.length})
+                  </div>
+                  <div className="space-y-1">
+                    {overlays.map((ov) => {
+                      const active = ov.id === selectedOverlayId;
+                      return (
+                        <div
+                          key={ov.id}
+                          onClick={() => onSelectOverlay(ov.id)}
+                          className={`px-2 py-1.5 rounded-md border cursor-pointer flex items-center justify-between gap-1.5 ${
+                            active
+                              ? 'bg-[#1D1830] border-[#9B7BF7] text-[#F2F4F8]'
+                              : 'bg-[#14171E] border-white/[0.06] text-[#B8C0CE] hover:border-white/20'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-[10.5px] font-medium truncate">{ov.label}</div>
+                            <div className="text-[9px] font-mono text-[#8A93A3]">
+                              {ov.startTime.toFixed(1)}s - {(ov.startTime + ov.duration).toFixed(1)}s
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDeleteOverlay(ov.id);
+                            }}
+                            title="Remove overlay"
+                            className="p-1 text-[#7A8392] hover:text-[#E5484D]"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {selectedOverlay && (
+                    <div className="p-2.5 rounded-lg bg-[#14171E] border border-[#9B7BF7]/45 space-y-2">
+                      <div className="text-[9.5px] font-mono text-[#C8B2FA] uppercase">
+                        Edit: {selectedOverlay.label}
+                      </div>
+                      {selectedOverlay.kind !== 'image' && (
+                        <input
+                          value={selectedOverlay.text || ''}
+                          onChange={(e) =>
+                            onUpdateOverlay(selectedOverlay.id, {
+                              text: e.target.value,
+                              label: e.target.value.slice(0, 22) || selectedOverlay.label,
+                            })
+                          }
+                          placeholder="Badge / callout text..."
+                          className="w-full rounded bg-[#0D0F14] border border-white/[0.1] px-2 py-1 text-[11px] text-[#F0F2F5]"
+                        />
+                      )}
+
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <div className="space-y-0.5">
+                          <span className="text-[9px] font-mono text-[#8A93A3]">
+                            START ({selectedOverlay.startTime.toFixed(1)}s)
+                          </span>
+                          <input
+                            type="range"
+                            min={0}
+                            max={Math.max(0.5, totalDuration - 0.5)}
+                            step={0.2}
+                            value={selectedOverlay.startTime}
+                            onChange={(e) =>
+                              onUpdateOverlay(selectedOverlay.id, {
+                                startTime: parseFloat(e.target.value),
+                              })
+                            }
+                            className="studio-slider w-full"
+                          />
+                        </div>
+                        <div className="space-y-0.5">
+                          <span className="text-[9px] font-mono text-[#8A93A3]">
+                            DUR ({selectedOverlay.duration.toFixed(1)}s)
+                          </span>
+                          <input
+                            type="range"
+                            min={0.8}
+                            max={Math.max(2, totalDuration)}
+                            step={0.2}
+                            value={selectedOverlay.duration}
+                            onChange={(e) =>
+                              onUpdateOverlay(selectedOverlay.id, {
+                                duration: parseFloat(e.target.value),
+                              })
+                            }
+                            className="studio-slider w-full"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <div className="space-y-0.5">
+                          <span className="text-[9px] font-mono text-[#8A93A3]">
+                            SCALE ({selectedOverlay.scale.toFixed(2)}x)
+                          </span>
+                          <input
+                            type="range"
+                            min={0.5}
+                            max={1.8}
+                            step={0.05}
+                            value={selectedOverlay.scale}
+                            onChange={(e) =>
+                              onUpdateOverlay(selectedOverlay.id, {
+                                scale: parseFloat(e.target.value),
+                              })
+                            }
+                            className="studio-slider w-full"
+                          />
+                        </div>
+                        <div className="space-y-0.5">
+                          <span className="text-[9px] font-mono text-[#8A93A3]">
+                            OPACITY ({Math.round(selectedOverlay.opacity * 100)}%)
+                          </span>
+                          <input
+                            type="range"
+                            min={0.2}
+                            max={1}
+                            step={0.05}
+                            value={selectedOverlay.opacity}
+                            onChange={(e) =>
+                              onUpdateOverlay(selectedOverlay.id, {
+                                opacity: parseFloat(e.target.value),
+                              })
+                            }
+                            className="studio-slider w-full"
+                          />
+                        </div>
+                      </div>
+
+                      {selectedOverlay.kind !== 'image' && (
+                        <div className="flex items-center justify-between pt-0.5">
+                          <span className="text-[9px] font-mono text-[#8A93A3]">ACCENT</span>
+                          <div className="flex items-center gap-1.5">
+                            {['#E5A93B', '#E5484D', '#34B37E', '#7CC2F5', '#9B7BF7'].map((c) => (
+                              <button
+                                key={c}
+                                type="button"
+                                onClick={() =>
+                                  onUpdateOverlay(selectedOverlay.id, { accentColor: c })
+                                }
+                                style={{ backgroundColor: c }}
+                                className={`w-3.5 h-3.5 rounded-full border ${
+                                  selectedOverlay.accentColor === c
+                                    ? 'border-white scale-110'
+                                    : 'border-transparent opacity-70'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

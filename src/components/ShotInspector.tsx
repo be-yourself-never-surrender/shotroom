@@ -26,14 +26,17 @@ import type {
   ColorGrade,
   ContinuityBibleData,
   FrameTransform,
+  KeyframeEasing,
   Locale,
   LutPreset,
   RegionAnnotation,
   SfxPreset,
   Shot,
+  ShotKeyframes,
 } from '../types/studio';
 import { compileShotPrompt, LUT_PRESET_INFO } from '../lib/continuityEngine';
 import { SFX_PRESET_LABELS, studioAudio } from '../lib/foleyAudio';
+import { KEYFRAME_PRESETS } from '../lib/nleEngine';
 import { t } from '../lib/i18n';
 
 type InspectorTab = 'generate' | 'grade' | 'audio' | 'notes';
@@ -152,6 +155,25 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
     }));
   };
 
+  const defaultKeyframes: ShotKeyframes = {
+    enabled: false,
+    startScale: shot.transform.scale,
+    startX: shot.transform.offsetX,
+    startY: shot.transform.offsetY,
+    endScale: Math.min(2, Number((shot.transform.scale + 0.16).toFixed(2))),
+    endX: shot.transform.offsetX,
+    endY: shot.transform.offsetY,
+    easing: 'ease-in-out',
+  };
+  const activeKeyframes = shot.keyframes || defaultKeyframes;
+
+  const updateKeyframes = (patch: Partial<ShotKeyframes>) => {
+    onUpdateShot(shot.id, (prev) => ({
+      ...prev,
+      keyframes: { ...(prev.keyframes || defaultKeyframes), ...patch },
+    }));
+  };
+
   const openNotesCount = shot.annotations.filter((a) => a.status === 'open').length;
 
   const tabs: { id: InspectorTab; label: string; icon: React.ReactNode; badge?: number }[] = [
@@ -243,17 +265,23 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
                 />
                 <select
                   value={shot.cameraMotion}
+                  disabled={Boolean(shot.keyframes?.enabled)}
+                  title={
+                    shot.keyframes?.enabled
+                      ? 'Controlled by Keyframe Motion in Grade tab'
+                      : 'Select camera motion preset'
+                  }
                   onChange={(e) =>
                     onUpdateShot(shot.id, (prev) => ({
                       ...prev,
                       cameraMotion: e.target.value as CameraMotion,
                     }))
                   }
-                  className="rounded bg-[#0D0F12] border border-[#262B36] px-2 py-1 text-[11px] text-[#CFD5E0]"
+                  className="rounded bg-[#0D0F12] border border-[#262B36] px-2 py-1 text-[11px] text-[#CFD5E0] disabled:opacity-55"
                 >
                   {CAMERA_MOTIONS.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.label}
+                      {shot.keyframes?.enabled ? `KF: ${m.label}` : m.label}
                     </option>
                   ))}
                 </select>
@@ -662,6 +690,149 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
                   ))}
                 </div>
               </div>
+            </div>
+
+            {/* Keyframe Animation (Start -> End Framing) */}
+            <div className="space-y-2.5 p-2.5 rounded-md bg-[#15181F] border border-[#242934]">
+              <label className="flex items-center justify-between text-[11px] font-semibold text-[#DCE1EA] cursor-pointer">
+                <span>Keyframe Motion (Start -&gt; End)</span>
+                <input
+                  type="checkbox"
+                  checked={activeKeyframes.enabled}
+                  onChange={(e) => updateKeyframes({ enabled: e.target.checked })}
+                  className="accent-[#E5A93B]"
+                />
+              </label>
+
+              {activeKeyframes.enabled ? (
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-2 gap-1">
+                    {KEYFRAME_PRESETS.map((kp) => (
+                      <button
+                        key={kp.id}
+                        type="button"
+                        onClick={() => updateKeyframes(kp.config)}
+                        className="px-2 py-1 rounded bg-[#0F1116] hover:bg-[#1B202C] border border-[#252A34] text-[10px] text-[#C8CFD9] text-left truncate"
+                      >
+                        {kp.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1">
+                    {(
+                      [
+                        ['ease-in-out', 'Smooth'],
+                        ['punch', 'Punch'],
+                        ['linear', 'Linear'],
+                      ] as [KeyframeEasing, string][]
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => updateKeyframes({ easing: id })}
+                        className={`py-1 rounded text-[10px] border ${
+                          activeKeyframes.easing === id
+                            ? 'bg-[#241E14] border-[#E5A93B] text-[#F5CB74]'
+                            : 'bg-[#0F1116] border-[#252A34] text-[#848C9B]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Start Keyframe (0%) */}
+                  <div className="p-2 rounded bg-[#0F1116] border border-[#232833] space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px] font-mono text-[#7CC2F5]">
+                      <span>KEYFRAME A (START 0%)</span>
+                      <span>{activeKeyframes.startScale.toFixed(2)}x</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={1}
+                      max={1.8}
+                      step={0.02}
+                      value={activeKeyframes.startScale}
+                      onChange={(e) =>
+                        updateKeyframes({ startScale: parseFloat(e.target.value) })
+                      }
+                      className="studio-slider w-full"
+                    />
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input
+                        type="range"
+                        min={-20}
+                        max={20}
+                        value={activeKeyframes.startX}
+                        onChange={(e) =>
+                          updateKeyframes({ startX: Number(e.target.value) })
+                        }
+                        title="Start Pan X"
+                        className="studio-slider w-full"
+                      />
+                      <input
+                        type="range"
+                        min={-20}
+                        max={20}
+                        value={activeKeyframes.startY}
+                        onChange={(e) =>
+                          updateKeyframes({ startY: Number(e.target.value) })
+                        }
+                        title="Start Tilt Y"
+                        className="studio-slider w-full"
+                      />
+                    </div>
+                  </div>
+
+                  {/* End Keyframe (100%) */}
+                  <div className="p-2 rounded bg-[#0F1116] border border-[#232833] space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px] font-mono text-[#E5A93B]">
+                      <span>KEYFRAME B (END 100%)</span>
+                      <span>{activeKeyframes.endScale.toFixed(2)}x</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={1}
+                      max={1.8}
+                      step={0.02}
+                      value={activeKeyframes.endScale}
+                      onChange={(e) =>
+                        updateKeyframes({ endScale: parseFloat(e.target.value) })
+                      }
+                      className="studio-slider w-full"
+                    />
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input
+                        type="range"
+                        min={-20}
+                        max={20}
+                        value={activeKeyframes.endX}
+                        onChange={(e) =>
+                          updateKeyframes({ endX: Number(e.target.value) })
+                        }
+                        title="End Pan X"
+                        className="studio-slider w-full"
+                      />
+                      <input
+                        type="range"
+                        min={-20}
+                        max={20}
+                        value={activeKeyframes.endY}
+                        onChange={(e) =>
+                          updateKeyframes({ endY: Number(e.target.value) })
+                        }
+                        title="End Tilt Y"
+                        className="studio-slider w-full"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="text-[10px] text-[#7A8392]">
+                  Enable to animate smooth zoom &amp; pan from Start (0%) to End (100%). Replaces basic camera preset automatically.
+                </div>
+              )}
             </div>
           </>
         )}

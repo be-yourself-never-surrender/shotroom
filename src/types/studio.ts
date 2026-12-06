@@ -107,6 +107,8 @@ export interface CaptionStyleConfig {
   preset: CaptionStyleId;
   position: 'bottom' | 'middle' | 'top';
   fontSize: number; // 12 to 24
+  karaokeHighlight?: boolean; // CapCut word-by-word active highlight
+  highlightColor?: string;
 }
 
 export interface BgmTrackConfig {
@@ -115,6 +117,38 @@ export interface BgmTrackConfig {
   audioUrl?: string;
   volume: number; // 0 to 1
   muted: boolean;
+  autoDucking?: boolean; // Automatically lower music when A1 Voice speaks
+  duckLevel?: number; // 0.15 to 0.75 multiplier while speaking
+}
+
+export type KeyframeEasing = 'linear' | 'ease-in-out' | 'punch';
+
+export interface ShotKeyframes {
+  enabled: boolean;
+  startScale: number;
+  startX: number; // %
+  startY: number; // %
+  endScale: number;
+  endX: number; // %
+  endY: number; // %
+  easing: KeyframeEasing;
+}
+
+export type OverlayKind = 'badge' | 'image' | 'text-callout';
+
+export interface OverlayItem {
+  id: string;
+  kind: OverlayKind;
+  label: string;
+  text?: string;
+  imageUrl?: string;
+  accentColor: string;
+  startTime: number; // seconds from timeline 0
+  duration: number; // seconds
+  x: number; // 5..95 (%) center X
+  y: number; // 5..95 (%) center Y
+  scale: number; // 0.4..2.0
+  opacity: number; // 0.1..1.0
 }
 export type SfxPreset =
   | 'none'
@@ -241,6 +275,7 @@ export interface Shot {
   annotations: RegionAnnotation[];
   grade: ColorGrade;
   transform: FrameTransform;
+  keyframes?: ShotKeyframes;
   voice: VoiceTrack;
   sfx: SfxTrack;
   subtitle: string;
@@ -396,6 +431,7 @@ export interface FilmProject {
   scriptText: string;
   bible: ContinuityBibleData;
   shots: Shot[];
+  overlays?: OverlayItem[];
   bgm?: BgmTrackConfig;
   captionStyle?: CaptionStyleConfig;
   graphComments: GraphCommentBox[];

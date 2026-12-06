@@ -1,6 +1,21 @@
-import type { BgmTrackConfig, CameraMotion, CaptionStyleConfig, FilmProject, SfxPreset, Shot } from '../types/studio';
+import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
+import type {
+  BgmTrackConfig,
+  CaptionStyleConfig,
+  FilmProject,
+  OverlayItem,
+  SfxPreset,
+  Shot,
+} from '../types/studio';
 import { ASPECT_RATIO_DIMENSIONS, buildCssFilter, LUT_PRESET_INFO } from './continuityEngine';
+import {
+  computeBgmDuckingSegments,
+  computeKaraokeState,
+  evaluateShotFraming,
+} from './nleEngine';
 import { downloadBlob } from './storage';
+
+export type VideoExportFormat = 'mp4' | 'webm';
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -25,31 +40,24 @@ function loadVideo(src: string): Promise<HTMLVideoElement | null> {
   });
 }
 
-function computeMotionTransform(motion: CameraMotion, progress: number) {
-  const p = Math.max(0, Math.min(1, progress));
-  switch (motion) {
-    case 'push-in':
-      return { scale: 1 + p * 0.1, tx: 0, ty: 0 };
-    case 'pull-out':
-      return { scale: 1.1 - p * 0.1, tx: 0, ty: 0 };
-    case 'pan-left':
-      return { scale: 1.08, tx: (0.5 - p) * 0.06, ty: 0 };
-    case 'pan-right':
-      return { scale: 1.08, tx: (p - 0.5) * 0.06, ty: 0 };
-    case 'tilt-up':
-      return { scale: 1.08, tx: 0, ty: (0.5 - p) * 0.05 };
-    case 'handheld':
-      return {
-        scale: 1.05,
-        tx: Math.sin(p * Math.PI * 3) * 0.012,
-        ty: Math.cos(p * Math.PI * 2.5) * 0.008,
-      };
-    default:
-      return { scale: 1, tx: 0, ty: 0 };
-  }
+function seekVideoTo(vid: HTMLVideoElement, timeSec: number): Promise<void> {
+  return new Promise((resolve) => {
+    const target = Math.max(0, Math.min(Math.max(0.05, vid.duration || 10) - 0.02, timeSec));
+    if (Math.abs(vid.currentTime - target) < 0.02) {
+      resolve();
+      return;
+    }
+    const done = () => {
+      vid.removeEventListener('seeked', done);
+      resolve();
+    };
+    vid.addEventListener('seeked', done, { once: true });
+    vid.currentTime = target;
+    window.setTimeout(done, 120);
+  });
 }
 
-async function decodeAudioUrl(ctx: AudioContext, url?: string): Promise<AudioBuffer | null> {
+async function decodeAudioUrl(ctx: BaseAudioContext, url?: string): Promise<AudioBuffer | null> {
   if (!url) return null;
   try {
     const res = await fetch(url);
@@ -61,7 +69,7 @@ async function decodeAudioUrl(ctx: AudioContext, url?: string): Promise<AudioBuf
 }
 
 function scheduleProceduralSfxToDest(
-  ctx: AudioContext,
+  ctx: BaseAudioContext,
   dest: AudioNode,
   preset: SfxPreset,
   startSec: number,
@@ -72,7 +80,10 @@ function scheduleProceduralSfxToDest(
   const master = ctx.createGain();
   master.gain.setValueAtTime(0.001, startSec);
   master.gain.exponentialRampToValueAtTime(volume * 0.4, startSec + 0.12);
-  master.gain.setValueAtTime(volume * 0.4, Math.max(startSec + 0.15, startSec + durationSec - 0.2));
+  master.gain.setValueAtTime(
+    volume * 0.4,
+    Math.max(startSec + 0.15, startSec + durationSec - 0.2)
+  );
   master.gain.exponentialRampToValueAtTime(0.001, startSec + durationSec);
   master.connect(dest);
 
@@ -115,7 +126,10 @@ function scheduleProceduralSfxToDest(
       const g = ctx.createGain();
       osc.type = preset === 'clock-tick' ? 'triangle' : 'sine';
       osc.frequency.setValueAtTime(preset === 'clock-tick' ? 1650 : 110, startSec + t);
-      osc.frequency.exponentialRampToValueAtTime(preset === 'clock-tick' ? 420 : 42, startSec + t + 0.06);
+      osc.frequency.exponentialRampToValueAtTime(
+        preset === 'clock-tick' ? 420 : 42,
+        startSec + t + 0.06
+      );
       g.gain.setValueAtTime(0.001, startSec + t);
       g.gain.linearRampToValueAtTime(0.8, startSec + t + 0.006);
       g.gain.exponentialRampToValueAtTime(0.001, startSec + t + 0.09);
@@ -144,10 +158,43 @@ function scheduleProceduralSfxToDest(
   }
 }
 
+function scheduleBgmDuckEnvelope(
+  gainParam: AudioParam,
+  baseLevel: number,
+  project: FilmProject,
+  startSec: number,
+  totalDurationSec: number
+) {
+  const bgm = project.bgm;
+  const autoDuck = bgm?.autoDucking ?? true;
+  const duckRatio = Math.max(0.15, Math.min(0.8, bgm?.duckLevel ?? 0.32));
+  const duckedLevel = Math.max(0.002, baseLevel * duckRatio);
+
+  gainParam.setValueAtTime(0.001, startSec);
+  gainParam.linearRampToValueAtTime(baseLevel, startSec + 0.3);
+
+  if (autoDuck) {
+    const segs = computeBgmDuckingSegments(project.shots, true);
+    for (const seg of segs) {
+      const s = startSec + seg.start;
+      const e = startSec + seg.end;
+      const rampInStart = Math.max(startSec + 0.05, s - 0.12);
+      gainParam.setValueAtTime(baseLevel, rampInStart);
+      gainParam.linearRampToValueAtTime(duckedLevel, s + 0.14);
+      gainParam.setValueAtTime(duckedLevel, Math.max(s + 0.16, e - 0.15));
+      gainParam.linearRampToValueAtTime(baseLevel, Math.min(startSec + totalDurationSec - 0.1, e + 0.12));
+    }
+  }
+
+  gainParam.setValueAtTime(baseLevel, Math.max(startSec + 0.4, startSec + totalDurationSec - 0.4));
+  gainParam.linearRampToValueAtTime(0.001, startSec + totalDurationSec);
+}
+
 function scheduleProceduralBgmToDest(
-  ctx: AudioContext,
+  ctx: BaseAudioContext,
   dest: AudioNode,
   bgm: BgmTrackConfig,
+  project: FilmProject,
   startSec: number,
   totalDurationSec: number
 ) {
@@ -186,11 +233,8 @@ function scheduleProceduralBgmToDest(
 
   const prog = chords[bgm.preset] || chords['noir-synth'];
   const master = ctx.createGain();
-  const level = Math.max(0.02, Math.min(0.32, bgm.volume * 0.24));
-  master.gain.setValueAtTime(0.001, startSec);
-  master.gain.linearRampToValueAtTime(level, startSec + 0.4);
-  master.gain.setValueAtTime(level, Math.max(startSec + 0.5, startSec + totalDurationSec - 0.5));
-  master.gain.exponentialRampToValueAtTime(0.001, startSec + totalDurationSec);
+  const baseLevel = Math.max(0.02, Math.min(0.32, bgm.volume * 0.24));
+  scheduleBgmDuckEnvelope(master.gain, baseLevel, project, startSec, totalDurationSec);
 
   const lpf = ctx.createBiquadFilter();
   lpf.type = 'lowpass';
@@ -224,8 +268,608 @@ function scheduleProceduralBgmToDest(
 }
 
 /**
- * Renders the full multi-shot sequence (both image keyframes & video clips) WITH
- * synchronized Voice-Over + Foley SFX + A3 Background Music audio tracks into a downloadable WebM video.
+ * Renders the ENTIRE mixed timeline audio (A1 Voice + A2 SFX + A3 Auto-Ducked BGM)
+ * offline into a clean 48kHz stereo AudioBuffer shared by both MP4 and WebM exporters.
+ */
+async function renderMixedProjectAudio(
+  project: FilmProject,
+  totalDuration: number,
+  sampleRate = 48000
+): Promise<AudioBuffer> {
+  const length = Math.max(sampleRate, Math.ceil((totalDuration + 0.2) * sampleRate));
+  const offline = new OfflineAudioContext(2, length, sampleRate);
+
+  const voBuffers = new Map<string, AudioBuffer | null>();
+  const sfxBuffers = new Map<string, AudioBuffer | null>();
+  for (const shot of project.shots) {
+    voBuffers.set(shot.id, await decodeAudioUrl(offline, shot.voice.audioUrl));
+    sfxBuffers.set(shot.id, await decodeAudioUrl(offline, shot.sfx.audioUrl));
+  }
+  const bgmBuffer =
+    project.bgm && !project.bgm.muted && project.bgm.audioUrl
+      ? await decodeAudioUrl(offline, project.bgm.audioUrl)
+      : null;
+
+  if (project.bgm && !project.bgm.muted && project.bgm.preset !== 'none') {
+    if (bgmBuffer) {
+      const bgmSrc = offline.createBufferSource();
+      const bgmGain = offline.createGain();
+      bgmSrc.buffer = bgmBuffer;
+      bgmSrc.loop = true;
+      const baseVol = Math.max(0.02, Math.min(0.95, project.bgm.volume));
+      scheduleBgmDuckEnvelope(bgmGain.gain, baseVol, project, 0, totalDuration);
+      bgmSrc.connect(bgmGain);
+      bgmGain.connect(offline.destination);
+      bgmSrc.start(0);
+      bgmSrc.stop(totalDuration + 0.1);
+    } else {
+      scheduleProceduralBgmToDest(
+        offline,
+        offline.destination,
+        project.bgm,
+        project,
+        0,
+        totalDuration
+      );
+    }
+  }
+
+  let cursor = 0;
+  for (const shot of project.shots) {
+    const voBuf = voBuffers.get(shot.id);
+    if (voBuf) {
+      const src = offline.createBufferSource();
+      const g = offline.createGain();
+      src.buffer = voBuf;
+      g.gain.value = shot.voice.volume;
+      src.connect(g);
+      g.connect(offline.destination);
+      src.start(cursor);
+    }
+
+    const sfxBuf = sfxBuffers.get(shot.id);
+    if (sfxBuf) {
+      const src = offline.createBufferSource();
+      const g = offline.createGain();
+      src.buffer = sfxBuf;
+      g.gain.value = shot.sfx.volume;
+      src.connect(g);
+      g.connect(offline.destination);
+      src.start(cursor);
+    } else {
+      scheduleProceduralSfxToDest(
+        offline,
+        offline.destination,
+        shot.sfx.preset,
+        cursor,
+        shot.duration,
+        shot.sfx.volume
+      );
+    }
+    cursor += shot.duration;
+  }
+
+  return offline.startRendering();
+}
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
+
+/**
+ * Single WYSIWYG composite renderer used identically by BOTH MP4 and WebM export:
+ * V1 Video/Image + Keyframes/Motion + Color Grade/LUT/Vignette/Letterbox + V2 Overlays + Karaoke/Styled Captions.
+ */
+function drawCompositeFrame(
+  ctx: CanvasRenderingContext2D,
+  canvas: HTMLCanvasElement,
+  shot: Shot,
+  source: HTMLVideoElement | HTMLImageElement | null,
+  progress: number,
+  frameIndexInShot: number,
+  globalTimeSec: number,
+  project: FilmProject,
+  overlayImages: Map<string, HTMLImageElement | null>,
+  burnSubtitles: boolean
+) {
+  const cssFilter = buildCssFilter(shot.grade);
+  const lutTint = LUT_PRESET_INFO[shot.grade.lut]?.tintOverlay || 'rgba(0,0,0,0)';
+  const framing = evaluateShotFraming(shot, progress, true);
+
+  ctx.save();
+  ctx.fillStyle = '#08090B';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  if (source) {
+    const drawW = canvas.width * framing.scale;
+    const drawH = canvas.height * framing.scale;
+    const dx = (canvas.width - drawW) / 2 + (framing.offsetX / 100) * canvas.width;
+    const dy = (canvas.height - drawH) / 2 + (framing.offsetY / 100) * canvas.height;
+
+    ctx.filter = cssFilter;
+    if (framing.flipX) {
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(source, dx, dy, drawW, drawH);
+    ctx.filter = 'none';
+  }
+  ctx.restore();
+
+  if (lutTint !== 'rgba(0,0,0,0)') {
+    ctx.fillStyle = lutTint;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  if (shot.grade.vignette > 0) {
+    const vig = ctx.createRadialGradient(
+      canvas.width / 2,
+      canvas.height / 2,
+      canvas.height * 0.32,
+      canvas.width / 2,
+      canvas.height / 2,
+      canvas.width * 0.68
+    );
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, `rgba(0,0,0,${(shot.grade.vignette / 100) * 0.78})`);
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  if (shot.grade.letterbox) {
+    const barH = Math.round(canvas.height * 0.11);
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, canvas.width, barH);
+    ctx.fillRect(0, canvas.height - barH, canvas.width, barH);
+  }
+
+  if (shot.transition === 'fade-black' && frameIndexInShot < 14) {
+    ctx.fillStyle = `rgba(0,0,0,${1 - frameIndexInShot / 14})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  // Track V2 Overlays (Floating Product Cards, Brand Logos, Promo Badges)
+  const overlays: OverlayItem[] = project.overlays || [];
+  const scaleRatio = canvas.width / 720;
+  for (const ov of overlays) {
+    if (globalTimeSec < ov.startTime || globalTimeSec > ov.startTime + ov.duration) continue;
+    const cx = (ov.x / 100) * canvas.width;
+    const cy = (ov.y / 100) * canvas.height;
+
+    ctx.save();
+    ctx.globalAlpha = ov.opacity;
+    ctx.translate(cx, cy);
+    ctx.scale(ov.scale, ov.scale);
+
+    if (ov.kind === 'image') {
+      const ovImg = overlayImages.get(ov.id);
+      if (ovImg) {
+        const boxSize = Math.round(92 * Math.min(1.4, scaleRatio));
+        drawRoundedRect(ctx, -boxSize / 2 - 6, -boxSize / 2 - 6, boxSize + 12, boxSize + 12, 12);
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.drawImage(ovImg, -boxSize / 2, -boxSize / 2, boxSize, boxSize);
+      }
+    } else if (ov.kind === 'badge') {
+      const label = (ov.text || ov.label).toUpperCase();
+      const fontPx = Math.round(16 * Math.min(1.4, scaleRatio));
+      ctx.font = `900 ${fontPx}px Inter, sans-serif`;
+      const tw = ctx.measureText(label).width;
+      const padX = Math.round(18 * Math.min(1.4, scaleRatio));
+      const bh = fontPx + Math.round(14 * Math.min(1.4, scaleRatio));
+      const bw = tw + padX * 2;
+      drawRoundedRect(ctx, -bw / 2, -bh / 2, bw, bh, bh / 2);
+      ctx.fillStyle = ov.accentColor || '#E5A93B';
+      ctx.fill();
+      ctx.fillStyle = '#0B0C0E';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, 1);
+    } else {
+      const label = ov.text || ov.label;
+      const fontPx = Math.round(15 * Math.min(1.4, scaleRatio));
+      ctx.font = `600 ${fontPx}px monospace`;
+      const tw = ctx.measureText(label).width;
+      const padX = Math.round(16 * Math.min(1.4, scaleRatio));
+      const bh = fontPx + Math.round(14 * Math.min(1.4, scaleRatio));
+      const bw = tw + padX * 2;
+      ctx.fillStyle = 'rgba(8, 10, 14, 0.82)';
+      ctx.fillRect(-bw / 2, -bh / 2, bw, bh);
+      ctx.fillStyle = ov.accentColor || '#7CC2F5';
+      ctx.fillRect(-bw / 2, -bh / 2, 5, bh);
+      ctx.fillStyle = '#F4F6F9';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 2, 1);
+    }
+    ctx.restore();
+  }
+
+  // Burn Styled / Karaoke Captions
+  if (burnSubtitles && shot.subtitle.trim()) {
+    const capStyle: CaptionStyleConfig = project.captionStyle || {
+      preset: 'cinema-clean',
+      position: 'bottom',
+      fontSize: 15,
+    };
+    const isVertical =
+      project.bible.look.aspectRatio === '9:16' || project.bible.look.aspectRatio === '1:1';
+    const pxSize = Math.round(Math.max(18, capStyle.fontSize * 1.45 * Math.min(1.5, scaleRatio)));
+    const y =
+      capStyle.position === 'top'
+        ? shot.grade.letterbox
+          ? canvas.height * 0.18
+          : 72
+        : capStyle.position === 'middle'
+          ? canvas.height * 0.52
+          : canvas.height - (shot.grade.letterbox ? canvas.height * 0.14 : 52);
+
+    ctx.save();
+    ctx.textBaseline = 'alphabetic';
+
+    if (capStyle.karaokeHighlight) {
+      const k = computeKaraokeState(shot.subtitle, progress, isVertical ? 4 : 7);
+      const upper = capStyle.preset === 'capcut-yellow' || capStyle.preset === 'editorial-top';
+      const displayWords = k.words.map((w) => (upper ? w.toUpperCase() : w));
+      const hlColor = capStyle.highlightColor || '#FFE44D';
+      const fontWeight = capStyle.preset === 'capcut-yellow' ? '900' : '800';
+      ctx.font = `${fontWeight} ${pxSize}px Inter, sans-serif`;
+      const spaceW = ctx.measureText(' ').width * 1.15;
+      const wordWidths = displayWords.map((w) => ctx.measureText(w).width);
+      const totalW =
+        wordWidths.reduce((sum, w) => sum + w, 0) + Math.max(0, displayWords.length - 1) * spaceW;
+
+      if (capStyle.preset !== 'capcut-yellow') {
+        const pillW = Math.min(canvas.width * 0.9, totalW + 38);
+        const pillH = pxSize + 20;
+        drawRoundedRect(ctx, canvas.width / 2 - pillW / 2, y - pxSize - 3, pillW, pillH, 10);
+        ctx.fillStyle =
+          capStyle.preset === 'tiktok-pill' ? '#E5A93B' : 'rgba(8, 10, 14, 0.78)';
+        ctx.fill();
+      }
+
+      let wx = canvas.width / 2 - totalW / 2;
+      ctx.textAlign = 'left';
+      displayWords.forEach((word, wi) => {
+        const isActive = wi === k.activeWordIndex;
+        if (capStyle.preset === 'capcut-yellow') {
+          ctx.lineWidth = Math.max(5, Math.round(pxSize * 0.22));
+          ctx.strokeStyle = '#000000';
+          ctx.lineJoin = 'round';
+          ctx.strokeText(word, wx, y);
+          ctx.fillStyle = isActive ? hlColor : '#FFFFFF';
+          ctx.fillText(word, wx, y);
+        } else if (capStyle.preset === 'tiktok-pill') {
+          if (isActive) {
+            drawRoundedRect(ctx, wx - 6, y - pxSize + 2, wordWidths[wi] + 12, pxSize + 8, 6);
+            ctx.fillStyle = '#0B0C0E';
+            ctx.fill();
+            ctx.fillStyle = hlColor;
+          } else {
+            ctx.fillStyle = '#0B0C0E';
+          }
+          ctx.fillText(word, wx, y);
+        } else {
+          ctx.fillStyle = isActive ? hlColor : '#F4F6F8';
+          ctx.fillText(word, wx, y);
+        }
+        wx += wordWidths[wi] + spaceW;
+      });
+    } else {
+      ctx.textAlign = 'center';
+      const text =
+        capStyle.preset === 'capcut-yellow' || capStyle.preset === 'editorial-top'
+          ? shot.subtitle.trim().toUpperCase()
+          : shot.subtitle.trim();
+      const maxWidth = canvas.width * 0.84;
+
+      if (capStyle.preset === 'capcut-yellow') {
+        ctx.font = `900 ${pxSize}px Inter, sans-serif`;
+        ctx.lineWidth = Math.max(5, Math.round(pxSize * 0.22));
+        ctx.strokeStyle = '#000000';
+        ctx.lineJoin = 'round';
+        ctx.strokeText(text, canvas.width / 2, y, maxWidth);
+        ctx.fillStyle = '#FFE44D';
+        ctx.fillText(text, canvas.width / 2, y, maxWidth);
+      } else if (capStyle.preset === 'tiktok-pill') {
+        ctx.font = `800 ${pxSize}px Inter, sans-serif`;
+        const metrics = ctx.measureText(text);
+        const pillW = Math.min(maxWidth, metrics.width) + 38;
+        const pillH = pxSize + 18;
+        drawRoundedRect(ctx, canvas.width / 2 - pillW / 2, y - pxSize - 2, pillW, pillH, 10);
+        ctx.fillStyle = '#E5A93B';
+        ctx.fill();
+        ctx.fillStyle = '#0B0C0E';
+        ctx.fillText(text, canvas.width / 2, y, maxWidth);
+      } else {
+        ctx.font =
+          capStyle.preset === 'editorial-top'
+            ? `600 ${Math.round(pxSize * 0.86)}px monospace`
+            : `600 ${pxSize}px Inter, sans-serif`;
+        const metrics = ctx.measureText(text);
+        const pillW = Math.min(maxWidth, metrics.width) + 34;
+        const pillH = pxSize + 16;
+        ctx.fillStyle = 'rgba(8, 10, 14, 0.78)';
+        ctx.fillRect(canvas.width / 2 - pillW / 2, y - pxSize - 1, pillW, pillH);
+        if (capStyle.preset === 'minimal-lower') {
+          ctx.fillStyle = '#E5A93B';
+          ctx.fillRect(canvas.width / 2 - pillW / 2, y - pxSize - 1, 4, pillH);
+        }
+        ctx.fillStyle = '#F4F6F8';
+        ctx.fillText(text, canvas.width / 2, y, maxWidth);
+      }
+    }
+    ctx.restore();
+  }
+}
+
+async function preloadProjectVisuals(project: FilmProject) {
+  const images = new Map<string, HTMLImageElement | null>();
+  const videos = new Map<string, HTMLVideoElement | null>();
+  const overlayImages = new Map<string, HTMLImageElement | null>();
+
+  for (const shot of project.shots) {
+    if (shot.mediaType === 'video') {
+      videos.set(shot.id, await loadVideo(shot.mediaUrl));
+    } else {
+      images.set(shot.id, await loadImage(shot.mediaUrl));
+    }
+  }
+  for (const ov of project.overlays || []) {
+    if (ov.kind === 'image' && ov.imageUrl) {
+      overlayImages.set(ov.id, await loadImage(ov.imageUrl));
+    }
+  }
+  return { images, videos, overlayImages };
+}
+
+function makeExportSlug(title: string): string {
+  return (
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'shotroom-film'
+  );
+}
+
+/**
+ * Exports a native H.264 + AAC .mp4 directly in the browser via WebCodecs + mp4-muxer
+ * (fast, frame-accurate, iOS/TikTok/Shopee/CapCut compatible!).
+ * Automatically falls back cleanly to MediaRecorder MP4/WebM if WebCodecs is unsupported.
+ */
+export async function exportFilmToMp4(
+  project: FilmProject,
+  options: { burnSubtitles: boolean; onProgress?: (pct: number) => void }
+): Promise<{ actualFormat: VideoExportFormat }> {
+  const dims =
+    ASPECT_RATIO_DIMENSIONS[project.bible.look.aspectRatio] ||
+    ASPECT_RATIO_DIMENSIONS['16:9'];
+  // H.264 requires even pixel dimensions
+  const width = dims.width % 2 === 0 ? dims.width : dims.width - 1;
+  const height = dims.height % 2 === 0 ? dims.height : dims.height - 1;
+  const fps = project.bible.look.fps || 24;
+
+  const supportsWebCodecs =
+    typeof VideoEncoder !== 'undefined' &&
+    typeof AudioEncoder !== 'undefined' &&
+    typeof VideoFrame !== 'undefined' &&
+    typeof AudioData !== 'undefined';
+
+  if (!supportsWebCodecs) {
+    await exportFilmToWebM(project, options);
+    return { actualFormat: 'webm' };
+  }
+
+  // Probe supported H.264 profile & AAC audio config cleanly before starting
+  const videoCandidates = ['avc1.640028', 'avc1.4d002a', 'avc1.42001f'];
+  let chosenVideoCodec: string | null = null;
+  for (const codec of videoCandidates) {
+    try {
+      const res = await VideoEncoder.isConfigSupported({
+        codec,
+        width,
+        height,
+        bitrate: 6_500_000,
+        framerate: fps,
+      });
+      if (res.supported) {
+        chosenVideoCodec = codec;
+        break;
+      }
+    } catch {
+      // Try next profile
+    }
+  }
+
+  let audioSupported = false;
+  try {
+    const aRes = await AudioEncoder.isConfigSupported({
+      codec: 'mp4a.40.2',
+      numberOfChannels: 2,
+      sampleRate: 48000,
+      bitrate: 128_000,
+    });
+    audioSupported = Boolean(aRes.supported);
+  } catch {
+    audioSupported = false;
+  }
+
+  if (!chosenVideoCodec) {
+    await exportFilmToWebM(project, options);
+    return { actualFormat: 'webm' };
+  }
+
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Could not initialize 2D MP4 export canvas');
+
+    options.onProgress?.(4);
+    const { images, videos, overlayImages } = await preloadProjectVisuals(project);
+    const totalDuration = Math.max(0.5, project.shots.reduce((sum, s) => sum + s.duration, 0));
+    const totalFrames = Math.max(1, Math.round(totalDuration * fps));
+
+    options.onProgress?.(10);
+    const mixedAudio = audioSupported
+      ? await renderMixedProjectAudio(project, totalDuration, 48000)
+      : null;
+
+    const target = new ArrayBufferTarget();
+    const muxer = new Muxer({
+      target,
+      video: { codec: 'avc', width, height },
+      audio: audioSupported
+        ? { codec: 'aac', numberOfChannels: 2, sampleRate: 48000 }
+        : undefined,
+      fastStart: 'in-memory',
+    });
+
+    let encodeError: Error | null = null;
+    const videoEncoder = new VideoEncoder({
+      output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+      error: (err) => {
+        encodeError = err instanceof Error ? err : new Error(String(err));
+      },
+    });
+
+    videoEncoder.configure({
+      codec: chosenVideoCodec,
+      width,
+      height,
+      bitrate: 6_500_000,
+      framerate: fps,
+    });
+
+    let audioEncoder: AudioEncoder | null = null;
+    if (audioSupported && mixedAudio) {
+      audioEncoder = new AudioEncoder({
+        output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+        error: (err) => {
+          encodeError = err instanceof Error ? err : new Error(String(err));
+        },
+      });
+      audioEncoder.configure({
+        codec: 'mp4a.40.2',
+        numberOfChannels: 2,
+        sampleRate: 48000,
+        bitrate: 128_000,
+      });
+
+      // Encode stereo f32-planar chunks in clean 1024-sample frames
+      const ch0 = mixedAudio.getChannelData(0);
+      const ch1 = mixedAudio.numberOfChannels > 1 ? mixedAudio.getChannelData(1) : ch0;
+      const chunkSize = 1024;
+      for (let offset = 0; offset < mixedAudio.length; offset += chunkSize) {
+        const frames = Math.min(chunkSize, mixedAudio.length - offset);
+        const planar = new Float32Array(frames * 2);
+        planar.set(ch0.subarray(offset, offset + frames), 0);
+        planar.set(ch1.subarray(offset, offset + frames), frames);
+        const audioData = new AudioData({
+          format: 'f32-planar',
+          sampleRate: 48000,
+          numberOfFrames: frames,
+          numberOfChannels: 2,
+          timestamp: Math.round((offset / 48000) * 1_000_000),
+          data: planar,
+        });
+        audioEncoder.encode(audioData);
+        audioData.close();
+      }
+      await audioEncoder.flush();
+      audioEncoder.close();
+    }
+
+    let globalFrame = 0;
+    let shotStartSec = 0;
+    const frameDurUs = Math.round(1_000_000 / fps);
+
+    for (const shot of project.shots) {
+      const img = images.get(shot.id) || null;
+      const vid = videos.get(shot.id) || null;
+      const shotFrames = Math.max(1, Math.round(shot.duration * fps));
+      const clipRate = shot.playbackRate ?? 1;
+
+      for (let f = 0; f < shotFrames; f++) {
+        if (encodeError) throw encodeError;
+        const progress = f / Math.max(1, shotFrames - 1);
+        const globalTimeSec = shotStartSec + f / fps;
+
+        if (vid) {
+          await seekVideoTo(vid, ((f / fps) * clipRate) % Math.max(0.5, vid.duration || 5));
+        }
+
+        drawCompositeFrame(
+          ctx,
+          canvas,
+          shot,
+          vid || img,
+          progress,
+          f,
+          globalTimeSec,
+          project,
+          overlayImages,
+          options.burnSubtitles
+        );
+
+        const videoFrame = new VideoFrame(canvas, {
+          timestamp: globalFrame * frameDurUs,
+          duration: frameDurUs,
+        });
+        videoEncoder.encode(videoFrame, { keyFrame: globalFrame % (fps * 2) === 0 });
+        videoFrame.close();
+
+        // Keep WebCodecs encoder queue healthy without memory spikes
+        if (videoEncoder.encodeQueueSize > 8) {
+          await new Promise((r) => setTimeout(r, 8));
+        }
+
+        globalFrame++;
+        if (globalFrame % 4 === 0) {
+          options.onProgress?.(Math.min(96, 12 + Math.round((globalFrame / totalFrames) * 84)));
+          await new Promise((r) => setTimeout(r, 0));
+        }
+      }
+      shotStartSec += shot.duration;
+    }
+
+    await videoEncoder.flush();
+    videoEncoder.close();
+    if (encodeError) throw encodeError;
+
+    muxer.finalize();
+    const mp4Blob = new Blob([target.buffer], { type: 'video/mp4' });
+    options.onProgress?.(100);
+    downloadBlob(mp4Blob, `${makeExportSlug(project.title)}.mp4`);
+    return { actualFormat: 'mp4' };
+  } catch {
+    // Seamless fallback to WebM if hardware/browser encoder rejects config
+    await exportFilmToWebM(project, options);
+    return { actualFormat: 'webm' };
+  }
+}
+
+/**
+ * Renders the full multi-shot sequence (V1 + Keyframes + V2 Overlays + Karaoke Captions +
+ * A1 Voice + A2 SFX + A3 Auto-Ducked BGM) into a downloadable WebM video.
  */
 export async function exportFilmToWebM(
   project: FilmProject,
@@ -240,35 +884,15 @@ export async function exportFilmToWebM(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Could not initialize 2D export canvas');
 
-  const images = new Map<string, HTMLImageElement | null>();
-  const videos = new Map<string, HTMLVideoElement | null>();
+  const { images, videos, overlayImages } = await preloadProjectVisuals(project);
+  const totalDuration = Math.max(0.5, project.shots.reduce((sum, s) => sum + s.duration, 0));
+  const mixedAudio = await renderMixedProjectAudio(project, totalDuration, 48000);
 
-  for (const shot of project.shots) {
-    if (shot.mediaType === 'video') {
-      videos.set(shot.id, await loadVideo(shot.mediaUrl));
-    } else {
-      images.set(shot.id, await loadImage(shot.mediaUrl));
-    }
-  }
-
-  // Set up Web Audio mixer -> MediaStreamDestination so exported WebM includes real sound!
   const AudioCtx =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const audioCtx = new AudioCtx();
   const audioDest = audioCtx.createMediaStreamDestination();
-
-  // Pre-decode any generated TTS / SFX / custom BGM audio blobs
-  const voBuffers = new Map<string, AudioBuffer | null>();
-  const sfxBuffers = new Map<string, AudioBuffer | null>();
-  for (const shot of project.shots) {
-    voBuffers.set(shot.id, await decodeAudioUrl(audioCtx, shot.voice.audioUrl));
-    sfxBuffers.set(shot.id, await decodeAudioUrl(audioCtx, shot.sfx.audioUrl));
-  }
-  const bgmBuffer =
-    project.bgm && !project.bgm.muted && project.bgm.audioUrl
-      ? await decodeAudioUrl(audioCtx, project.bgm.audioUrl)
-      : null;
 
   const fps = project.bible.look.fps || 24;
   const videoStream = canvas.captureStream(fps);
@@ -293,204 +917,47 @@ export async function exportFilmToWebM(
     if (e.data.size > 0) chunks.push(e.data);
   };
 
-  const totalDuration = project.shots.reduce((sum, s) => sum + s.duration, 0);
   const totalFrames = Math.max(1, Math.round(totalDuration * fps));
-
   const donePromise = new Promise<Blob>((resolve) => {
     recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType }));
   });
 
-  // Schedule full timeline audio tracks onto audioCtx right as recorder starts
-  const baseAudioStart = audioCtx.currentTime + 0.05;
-  if (project.bgm && !project.bgm.muted && project.bgm.preset !== 'none') {
-    if (bgmBuffer) {
-      const bgmSrc = audioCtx.createBufferSource();
-      const bgmGain = audioCtx.createGain();
-      bgmSrc.buffer = bgmBuffer;
-      bgmSrc.loop = true;
-      bgmGain.gain.value = Math.max(0.02, Math.min(1, project.bgm.volume));
-      bgmSrc.connect(bgmGain);
-      bgmGain.connect(audioDest);
-      bgmSrc.start(baseAudioStart);
-      bgmSrc.stop(baseAudioStart + totalDuration + 0.1);
-    } else {
-      scheduleProceduralBgmToDest(audioCtx, audioDest, project.bgm, baseAudioStart, totalDuration);
-    }
-  }
-
-  let audioCursor = 0;
-  for (const shot of project.shots) {
-    const startAt = baseAudioStart + audioCursor;
-    const voBuf = voBuffers.get(shot.id);
-    if (voBuf) {
-      const src = audioCtx.createBufferSource();
-      const g = audioCtx.createGain();
-      src.buffer = voBuf;
-      g.gain.value = shot.voice.volume;
-      src.connect(g);
-      g.connect(audioDest);
-      src.start(startAt);
-    }
-
-    const sfxBuf = sfxBuffers.get(shot.id);
-    if (sfxBuf) {
-      const src = audioCtx.createBufferSource();
-      const g = audioCtx.createGain();
-      src.buffer = sfxBuf;
-      g.gain.value = shot.sfx.volume;
-      src.connect(g);
-      g.connect(audioDest);
-      src.start(startAt);
-    } else {
-      scheduleProceduralSfxToDest(
-        audioCtx,
-        audioDest,
-        shot.sfx.preset,
-        startAt,
-        shot.duration,
-        shot.sfx.volume
-      );
-    }
-    audioCursor += shot.duration;
-  }
+  const mixSrc = audioCtx.createBufferSource();
+  mixSrc.buffer = mixedAudio;
+  mixSrc.connect(audioDest);
+  mixSrc.start(audioCtx.currentTime + 0.04);
 
   recorder.start();
 
   let renderedFrames = 0;
+  let shotStartSec = 0;
+
   for (const shot of project.shots) {
-    const img = images.get(shot.id);
-    const vid = videos.get(shot.id);
+    const img = images.get(shot.id) || null;
+    const vid = videos.get(shot.id) || null;
     if (vid) {
       vid.currentTime = 0;
+      vid.playbackRate = shot.playbackRate ?? 1;
       void vid.play().catch(() => {});
     }
 
     const shotFrames = Math.max(1, Math.round(shot.duration * fps));
-    const cssFilter = buildCssFilter(shot.grade);
-    const lutTint = LUT_PRESET_INFO[shot.grade.lut]?.tintOverlay || 'rgba(0,0,0,0)';
-
     for (let f = 0; f < shotFrames; f++) {
       const progress = f / Math.max(1, shotFrames - 1);
-      const motion = computeMotionTransform(shot.cameraMotion, progress);
+      const globalTimeSec = shotStartSec + f / fps;
 
-      ctx.save();
-      ctx.fillStyle = '#08090B';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      const source = vid || img;
-      if (source) {
-        const totalScale = shot.transform.scale * (vid ? 1 : motion.scale);
-        const drawW = canvas.width * totalScale;
-        const drawH = canvas.height * totalScale;
-        const dx =
-          (canvas.width - drawW) / 2 +
-          (shot.transform.offsetX / 100 + (vid ? 0 : motion.tx)) * canvas.width;
-        const dy =
-          (canvas.height - drawH) / 2 +
-          (shot.transform.offsetY / 100 + (vid ? 0 : motion.ty)) * canvas.height;
-
-        ctx.filter = cssFilter;
-        if (shot.transform.flipX) {
-          ctx.translate(canvas.width, 0);
-          ctx.scale(-1, 1);
-        }
-        ctx.drawImage(source, dx, dy, drawW, drawH);
-        ctx.filter = 'none';
-      }
-      ctx.restore();
-
-      if (lutTint !== 'rgba(0,0,0,0)') {
-        ctx.fillStyle = lutTint;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-      }
-
-      if (shot.grade.vignette > 0) {
-        const vig = ctx.createRadialGradient(
-          canvas.width / 2,
-          canvas.height / 2,
-          canvas.height * 0.32,
-          canvas.width / 2,
-          canvas.height / 2,
-          canvas.width * 0.68
-        );
-        vig.addColorStop(0, 'rgba(0,0,0,0)');
-        vig.addColorStop(1, `rgba(0,0,0,${(shot.grade.vignette / 100) * 0.78})`);
-        ctx.fillStyle = vig;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-      }
-
-      if (shot.grade.letterbox) {
-        const barH = Math.round(canvas.height * 0.11);
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(0, 0, canvas.width, barH);
-        ctx.fillRect(0, canvas.height - barH, canvas.width, barH);
-      }
-
-      if (shot.transition === 'fade-black' && f < 14) {
-        ctx.fillStyle = `rgba(0,0,0,${1 - f / 14})`;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-      }
-
-      if (options.burnSubtitles && shot.subtitle.trim()) {
-        const capStyle: CaptionStyleConfig = project.captionStyle || {
-          preset: 'cinema-clean',
-          position: 'bottom',
-          fontSize: 15,
-        };
-        const scaleFactor = canvas.width / 720;
-        const pxSize = Math.round(Math.max(18, capStyle.fontSize * 1.45 * Math.min(1.5, scaleFactor)));
-        ctx.save();
-        ctx.textAlign = 'center';
-        const text =
-          capStyle.preset === 'capcut-yellow' || capStyle.preset === 'editorial-top'
-            ? shot.subtitle.trim().toUpperCase()
-            : shot.subtitle.trim();
-        const maxWidth = canvas.width * 0.84;
-        const y =
-          capStyle.position === 'top'
-            ? shot.grade.letterbox
-              ? canvas.height * 0.18
-              : 66
-            : capStyle.position === 'middle'
-              ? canvas.height * 0.52
-              : canvas.height - (shot.grade.letterbox ? canvas.height * 0.14 : 48);
-
-        if (capStyle.preset === 'capcut-yellow') {
-          ctx.font = `900 ${pxSize}px Inter, sans-serif`;
-          ctx.lineWidth = Math.max(5, Math.round(pxSize * 0.22));
-          ctx.strokeStyle = '#000000';
-          ctx.lineJoin = 'round';
-          ctx.strokeText(text, canvas.width / 2, y, maxWidth);
-          ctx.fillStyle = '#FFE44D';
-          ctx.fillText(text, canvas.width / 2, y, maxWidth);
-        } else if (capStyle.preset === 'tiktok-pill') {
-          ctx.font = `800 ${pxSize}px Inter, sans-serif`;
-          const metrics = ctx.measureText(text);
-          const pillW = Math.min(maxWidth, metrics.width) + 38;
-          const pillH = pxSize + 18;
-          ctx.fillStyle = '#E5A93B';
-          ctx.fillRect(canvas.width / 2 - pillW / 2, y - pxSize - 2, pillW, pillH);
-          ctx.fillStyle = '#0B0C0E';
-          ctx.fillText(text, canvas.width / 2, y, maxWidth);
-        } else {
-          ctx.font =
-            capStyle.preset === 'editorial-top'
-              ? `600 ${Math.round(pxSize * 0.86)}px monospace`
-              : `600 ${pxSize}px Inter, sans-serif`;
-          const metrics = ctx.measureText(text);
-          const pillW = Math.min(maxWidth, metrics.width) + 34;
-          const pillH = pxSize + 16;
-          ctx.fillStyle = 'rgba(8, 10, 14, 0.78)';
-          ctx.fillRect(canvas.width / 2 - pillW / 2, y - pxSize - 1, pillW, pillH);
-          if (capStyle.preset === 'minimal-lower') {
-            ctx.fillStyle = '#E5A93B';
-            ctx.fillRect(canvas.width / 2 - pillW / 2, y - pxSize - 1, 4, pillH);
-          }
-          ctx.fillStyle = '#F4F6F8';
-          ctx.fillText(text, canvas.width / 2, y, maxWidth);
-        }
-        ctx.restore();
-      }
+      drawCompositeFrame(
+        ctx,
+        canvas,
+        shot,
+        vid || img,
+        progress,
+        f,
+        globalTimeSec,
+        project,
+        overlayImages,
+        options.burnSubtitles
+      );
 
       renderedFrames++;
       options.onProgress?.(Math.min(99, Math.round((renderedFrames / totalFrames) * 100)));
@@ -498,29 +965,19 @@ export async function exportFilmToWebM(
     }
 
     if (vid) vid.pause();
+    shotStartSec += shot.duration;
   }
 
   recorder.stop();
   const webmBlob = await donePromise;
   void audioCtx.close().catch(() => {});
   options.onProgress?.(100);
-
-  const slug =
-    project.title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'shotroom-film';
-  downloadBlob(webmBlob, `${slug}.webm`);
+  downloadBlob(webmBlob, `${makeExportSlug(project.title)}.webm`);
 }
 
 export function exportFountainScript(project: FilmProject): void {
-  const slug =
-    project.title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'screenplay';
   const blob = new Blob([project.scriptText], { type: 'text/plain;charset=utf-8' });
-  downloadBlob(blob, `${slug}.fountain`);
+  downloadBlob(blob, `${makeExportSlug(project.title)}.fountain`);
 }
 
 function formatSrtTime(sec: number): string {
@@ -549,13 +1006,8 @@ export function exportSrtSubtitles(project: FilmProject): void {
     cursor = end;
   }
 
-  const slug =
-    project.title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'subtitles';
   const blob = new Blob([blocks.join('\n')], { type: 'text/plain;charset=utf-8' });
-  downloadBlob(blob, `${slug}.srt`);
+  downloadBlob(blob, `${makeExportSlug(project.title)}.srt`);
 }
 
 export function openPrintableStoryboard(project: FilmProject): void {

@@ -29,6 +29,7 @@ import type {
   GraphCommentBox,
   Locale,
   NormalizedBox,
+  OverlayItem,
   RegionAnnotation,
   Shot,
 } from '../types/studio';
@@ -38,6 +39,7 @@ import {
   cropRegionThumbnail,
   LUT_PRESET_INFO,
 } from '../lib/continuityEngine';
+import { computeKaraokeState, evaluateShotFraming } from '../lib/nleEngine';
 import { t } from '../lib/i18n';
 
 type CanvasTool = 'select' | 'box' | 'pan';
@@ -81,9 +83,16 @@ interface CanvasStageProps {
   onQuickGenerateImage: (shotId: string) => Promise<void>;
   onQuickGenerateVideo: (shotId: string) => Promise<void>;
   isPlaying: boolean;
+  currentTime: number;
   shotProgress: number;
   subtitlesEnabled: boolean;
   captionStyle: CaptionStyleConfig;
+  overlays: OverlayItem[];
+  overlaysVisible: boolean;
+  selectedOverlayId: string | null;
+  onSelectOverlay: (id: string | null) => void;
+  onUpdateOverlay: (id: string, patch: Partial<OverlayItem>) => void;
+  onDeleteOverlay: (id: string) => void;
   onPauseForFix: () => void;
   isBusy: boolean;
   locale: Locale;
@@ -168,9 +177,16 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onQuickGenerateImage,
   onQuickGenerateVideo,
   isPlaying,
+  currentTime,
   shotProgress,
   subtitlesEnabled,
   captionStyle,
+  overlays,
+  overlaysVisible,
+  selectedOverlayId,
+  onSelectOverlay,
+  onUpdateOverlay,
+  onDeleteOverlay,
   onPauseForFix,
   isBusy,
   locale,
@@ -704,8 +720,57 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const activeFilter = buildCssFilter(selectedShot.grade);
   const lutTint = LUT_PRESET_INFO[selectedShot.grade.lut]?.tintOverlay || 'rgba(0,0,0,0)';
   const motionStyle = getMotionStyle(selectedShot.cameraMotion, shotProgress, isPlaying);
+  const activeFraming = evaluateShotFraming(
+    selectedShot,
+    shotProgress,
+    isPlaying || Boolean(selectedShot.keyframes?.enabled)
+  );
+  const activeOverlays = useMemo(
+    () =>
+      overlaysVisible
+        ? overlays.filter(
+            (ov) => currentTime >= ov.startTime && currentTime <= ov.startTime + ov.duration
+          )
+        : [],
+    [overlays, overlaysVisible, currentTime]
+  );
+  const isVerticalAspect = bible.look.aspectRatio === '9:16' || bible.look.aspectRatio === '1:1';
+  const karaokeState = useMemo(
+    () =>
+      captionStyle.karaokeHighlight
+        ? computeKaraokeState(selectedShot.subtitle, shotProgress, isVerticalAspect ? 4 : 7)
+        : null,
+    [captionStyle.karaokeHighlight, selectedShot.subtitle, shotProgress, isVerticalAspect]
+  );
   const v1Revision = selectedShot.revisions[0];
   const boxedShotIds = graphDraftBox ? getIntersectingShotIds(graphDraftBox) : [];
+
+  const startDragOverlay = (e: React.MouseEvent, ov: OverlayItem) => {
+    e.stopPropagation();
+    if (isPlaying) return;
+    onSelectOverlay(ov.id);
+    const rect = frameBoxRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const startMouseX = e.clientX;
+    const startMouseY = e.clientY;
+    const originX = ov.x;
+    const originY = ov.y;
+
+    const onMove = (ev: MouseEvent) => {
+      const dxPct = ((ev.clientX - startMouseX) / rect.width) * 100;
+      const dyPct = ((ev.clientY - startMouseY) / rect.height) * 100;
+      onUpdateOverlay(ov.id, {
+        x: Math.max(6, Math.min(94, Math.round((originX + dxPct) * 10) / 10)),
+        y: Math.max(6, Math.min(94, Math.round((originY + dyPct) * 10) / 10)),
+      });
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
 
   return (
     <div className="flex-1 min-w-0 min-h-0 relative bg-[#0E1014] flex flex-col overflow-hidden select-none">
@@ -754,6 +819,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             <strong className="text-[#F0F2F5]">{selectedShot.code}</strong> · {bible.look.aspectRatio} · {bible.look.fps}fps
             {(selectedShot.playbackRate ?? 1) !== 1 && (
               <span className="ml-1 text-[#E5A93B]">{(selectedShot.playbackRate ?? 1).toFixed(2)}x</span>
+            )}
+            {selectedShot.keyframes?.enabled && (
+              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-[#18283A] text-[#7CC2F5] text-[9.5px]">
+                KF
+              </span>
             )}
           </span>
           <div className="h-3.5 w-[1px] bg-white/10" />
@@ -1451,9 +1521,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             <div
               className="absolute inset-0 overflow-hidden"
               style={{
-                transform: `scale(${selectedShot.transform.scale}) translate(${selectedShot.transform.offsetX}%, ${selectedShot.transform.offsetY}%) scaleX(${
-                  selectedShot.transform.flipX ? -1 : 1
+                transform: `scale(${activeFraming.scale.toFixed(4)}) translate(${activeFraming.offsetX.toFixed(2)}%, ${activeFraming.offsetY.toFixed(2)}%) scaleX(${
+                  activeFraming.flipX ? -1 : 1
                 })`,
+                transition: isPlaying ? 'transform 70ms linear' : 'transform 120ms ease-out',
               }}
             >
               {selectedShot.mediaType === 'video' ? (
@@ -1470,7 +1541,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 <img
                   src={selectedShot.mediaUrl}
                   alt={selectedShot.code}
-                  style={{ filter: activeFilter, ...motionStyle }}
+                  style={{ filter: activeFilter }}
                   className="w-full h-full object-cover pointer-events-none"
                   draggable={false}
                 />
@@ -1583,6 +1654,67 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               </div>
             )}
 
+            {/* Track V2 Overlays (Floating Product Cards, Brand Logos, Promo Badges - Direct Drag without AI Box Conflict) */}
+            {activeOverlays.map((ov) => {
+              const isSelected = ov.id === selectedOverlayId && !isPlaying;
+              return (
+                <div
+                  key={ov.id}
+                  onMouseDown={(e) => startDragOverlay(e, ov)}
+                  onContextMenu={(e) => e.stopPropagation()}
+                  style={{
+                    left: `${ov.x}%`,
+                    top: `${ov.y}%`,
+                    opacity: ov.opacity,
+                    transform: `translate(-50%, -50%) scale(${ov.scale})`,
+                  }}
+                  className={`absolute z-20 select-none ${
+                    isPlaying ? 'pointer-events-none' : 'cursor-move'
+                  } ${isSelected ? 'ring-2 ring-[#9B7BF7] rounded-lg' : ''}`}
+                >
+                  {ov.kind === 'image' && ov.imageUrl ? (
+                    <div className="relative rounded-lg overflow-hidden shadow-2xl border border-white/20 bg-black/50 p-1">
+                      <img
+                        src={ov.imageUrl}
+                        alt={ov.label}
+                        className="w-20 h-20 object-contain rounded pointer-events-none"
+                        draggable={false}
+                      />
+                    </div>
+                  ) : ov.kind === 'badge' ? (
+                    <div
+                      style={{ backgroundColor: ov.accentColor }}
+                      className="px-3 py-1 rounded-full text-[11px] font-black tracking-wide uppercase text-[#0B0C0E] shadow-[0_6px_20px_rgba(0,0,0,0.65)] whitespace-nowrap"
+                    >
+                      {ov.text || ov.label}
+                    </div>
+                  ) : (
+                    <div
+                      style={{ borderLeftColor: ov.accentColor }}
+                      className="px-3 py-1 rounded bg-black/80 backdrop-blur-sm border-l-[3px] text-[11px] font-mono font-semibold tracking-wider text-[#F4F6F9] shadow-xl whitespace-nowrap"
+                    >
+                      {ov.text || ov.label}
+                    </div>
+                  )}
+
+                  {isSelected && (
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteOverlay(ov.id);
+                      }}
+                      title="Delete V2 overlay"
+                      className="absolute -top-2.5 -right-2.5 w-5 h-5 rounded-full bg-[#E5484D] text-white flex items-center justify-center shadow"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+
             {subtitlesEnabled && selectedShot.subtitle.trim() && (
               <div
                 className={`absolute inset-x-6 text-center pointer-events-none z-10 ${
@@ -1619,7 +1751,39 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                             : 'inline-block px-3.5 py-1.5 rounded-md bg-black/75 text-[#F4F6F9] font-medium shadow-md max-w-[84%]'
                   }
                 >
-                  {selectedShot.subtitle}
+                  {karaokeState && karaokeState.words.length > 0
+                    ? karaokeState.words.map((word, wi) => {
+                        const isActiveWord = wi === karaokeState.activeWordIndex;
+                        const hlColor = captionStyle.highlightColor || '#FFE44D';
+                        return (
+                          <span
+                            key={`${word}-${wi}`}
+                            style={
+                              isActiveWord
+                                ? captionStyle.preset === 'tiktok-pill'
+                                  ? {
+                                      backgroundColor: '#0B0C0E',
+                                      color: hlColor,
+                                    }
+                                  : {
+                                      color: hlColor,
+                                      transform: 'scale(1.12)',
+                                    }
+                                : captionStyle.preset === 'capcut-yellow'
+                                  ? { color: '#FFFFFF' }
+                                  : undefined
+                            }
+                            className={`inline-block mx-[0.18em] transition-transform duration-75 ${
+                              isActiveWord
+                                ? 'font-black px-1 rounded'
+                                : 'opacity-90'
+                            }`}
+                          >
+                            {word}
+                          </span>
+                        );
+                      })
+                    : selectedShot.subtitle}
                 </span>
               </div>
             )}

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Captions,
   ChevronDown,
@@ -7,6 +7,7 @@ import {
   ChevronUp,
   Copy,
   Film,
+  Layers,
   Lock,
   Magnet,
   Maximize2,
@@ -25,18 +26,26 @@ import {
   VolumeX,
   Waves,
 } from 'lucide-react';
-import type { BgmTrackConfig, Locale, Shot, TransitionType } from '../types/studio';
+import type { BgmTrackConfig, Locale, OverlayItem, Shot, TransitionType } from '../types/studio';
 import { formatTimecode } from '../lib/continuityEngine';
 import { SFX_PRESET_LABELS } from '../lib/foleyAudio';
+import { computeBgmDuckingSegments, extractAudioPeaks } from '../lib/nleEngine';
 import { t } from '../lib/i18n';
 
 interface TimelineDockProps {
   shots: Shot[];
   selectedShotId: string;
+  overlays: OverlayItem[];
+  overlaysVisible: boolean;
+  selectedOverlayId: string | null;
   bgm: BgmTrackConfig;
   height: number;
   onHeightChange: (h: number) => void;
   onSelectShot: (shotId: string) => void;
+  onReorderShot: (fromShotId: string, toIndex: number) => void;
+  onToggleOverlaysVisible: () => void;
+  onSelectOverlay: (id: string | null) => void;
+  onUpdateOverlay: (id: string, patch: Partial<OverlayItem>) => void;
   currentTime: number;
   totalDuration: number;
   fps: 24 | 30;
@@ -73,22 +82,49 @@ interface TimelineDockProps {
 
 const TRANSITION_ORDER: TransitionType[] = ['cut', 'dissolve', 'fade-black'];
 
-/** Deterministic procedural waveform bars for crisp NLE audio clips */
-function WaveformBars({ seed, count, color }: { seed: number; count: number; color: string }) {
-  const bars = useMemo(() => {
+/** Real decoded audio waveform bars when an audio file/blob exists, with clean deterministic fallback */
+function WaveformBars({
+  seed,
+  count,
+  color,
+  audioUrl,
+}: {
+  seed: number;
+  count: number;
+  color: string;
+  audioUrl?: string;
+}) {
+  const n = Math.max(10, Math.min(320, count));
+  const [realPeaks, setRealPeaks] = useState<number[] | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!audioUrl) {
+      setRealPeaks(null);
+      return;
+    }
+    void extractAudioPeaks(audioUrl, Math.min(140, n)).then((peaks) => {
+      if (active) setRealPeaks(peaks);
+    });
+    return () => {
+      active = false;
+    };
+  }, [audioUrl, n]);
+
+  const fallbackBars = useMemo(() => {
     const arr: number[] = [];
     let s = (seed >>> 0) || 42;
-    const n = Math.max(10, Math.min(320, count));
     for (let i = 0; i < n; i++) {
       s = (s * 1664525 + 1013904223) >>> 0;
-      const pct = 18 + (s % 74);
-      arr.push(pct);
+      arr.push(18 + (s % 74));
     }
     return arr;
-  }, [seed, count]);
+  }, [seed, n]);
+
+  const bars = realPeaks && realPeaks.length > 0 ? realPeaks : fallbackBars;
 
   return (
-    <div className="absolute inset-0 flex items-center justify-between gap-[1px] px-1 opacity-40 pointer-events-none overflow-hidden">
+    <div className="absolute inset-0 flex items-center justify-between gap-[1px] px-1 opacity-45 pointer-events-none overflow-hidden">
       {bars.map((h, i) => (
         <span
           key={i}
@@ -103,10 +139,17 @@ function WaveformBars({ seed, count, color }: { seed: number; count: number; col
 export const TimelineDock: React.FC<TimelineDockProps> = ({
   shots,
   selectedShotId,
+  overlays,
+  overlaysVisible,
+  selectedOverlayId,
   bgm,
   height,
   onHeightChange,
   onSelectShot,
+  onReorderShot,
+  onToggleOverlaysVisible,
+  onSelectOverlay,
+  onUpdateOverlay,
   currentTime,
   totalDuration,
   fps,
@@ -146,6 +189,55 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
   const [collapsed, setCollapsed] = useState(false);
   const [snapEnabled, setSnapEnabled] = useState(true);
   const [v1Locked, setV1Locked] = useState(false);
+  const [draggingShotId, setDraggingShotId] = useState<string | null>(null);
+  const [dropTargetIdx, setDropTargetIdx] = useState<number | null>(null);
+
+  const duckingSegments = useMemo(
+    () => (bgm.autoDucking ?? true ? computeBgmDuckingSegments(shots, voiceEnabled) : []),
+    [bgm.autoDucking, shots, voiceEnabled]
+  );
+
+  const startDragOverlayTiming = (
+    e: React.MouseEvent,
+    ov: OverlayItem,
+    mode: 'move' | 'resize'
+  ) => {
+    e.stopPropagation();
+    onSelectOverlay(ov.id);
+    const startX = e.clientX;
+    const origStart = ov.startTime;
+    const origDur = ov.duration;
+    const onMove = (ev: MouseEvent) => {
+      const deltaSec = (ev.clientX - startX) / pxPerSec;
+      if (mode === 'move') {
+        const raw = origStart + deltaSec;
+        const nextStart = Math.max(
+          0,
+          Math.min(
+            Math.max(0, totalDuration - 0.5),
+            snapEnabled ? Math.round(raw * 2) / 2 : Math.round(raw * 10) / 10
+          )
+        );
+        onUpdateOverlay(ov.id, { startTime: nextStart });
+      } else {
+        const raw = origDur + deltaSec;
+        const nextDur = Math.max(
+          0.6,
+          Math.min(
+            totalDuration,
+            snapEnabled ? Math.round(raw * 2) / 2 : Math.round(raw * 10) / 10
+          )
+        );
+        onUpdateOverlay(ov.id, { duration: nextDur });
+      }
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
 
   const shotOffsets = useMemo(() => {
     let cursor = 0;
@@ -478,6 +570,23 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
               <span>{fps} FPS</span>
             </div>
 
+            {/* V2 Overlay Header */}
+            <div className="h-[26px] shrink-0 border-b border-white/[0.05] px-2 flex items-center justify-between text-[#C5ACF9]">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Layers className="w-3 h-3 shrink-0" />
+                <span className="truncate text-[10px]">V2 Overlay</span>
+              </div>
+              <button
+                onClick={onToggleOverlaysVisible}
+                title="Hide/Show V2 Overlays"
+                className={`px-1 rounded font-mono text-[9px] font-semibold ${
+                  !overlaysVisible ? 'bg-[#E5484D] text-white' : 'text-[#667080] hover:text-white'
+                }`}
+              >
+                M
+              </button>
+            </div>
+
             {/* V1 Video Header */}
             <div className="h-[54px] shrink-0 border-b border-white/[0.05] px-2 flex items-center justify-between text-[#DCE1EA]">
               <div className="flex items-center gap-1.5 min-w-0">
@@ -588,27 +697,100 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
                 ))}
               </div>
 
-              {/* V1 Filmstrip Video Track */}
+              {/* V2 Overlay Track (Stickers, Floating Products, Brand Logos) */}
+              <div className="h-[26px] border-b border-white/[0.05] relative">
+                {overlays.length === 0 && (
+                  <div className="h-full px-2 flex items-center text-[9px] font-mono text-[#4B5364] pointer-events-none">
+                    V2 Overlay Track (Add promo stickers, logos, or floating products from Left Rail)
+                  </div>
+                )}
+                {overlays.map((ov) => {
+                  const left = ov.startTime * pxPerSec;
+                  const width = Math.max(38, ov.duration * pxPerSec - 2);
+                  const active = ov.id === selectedOverlayId;
+                  return (
+                    <div
+                      key={ov.id}
+                      style={{ left, width }}
+                      onMouseDown={(e) => startDragOverlayTiming(e, ov, 'move')}
+                      className={`absolute top-0.5 bottom-0.5 rounded px-1.5 flex items-center justify-between gap-1 text-[9.5px] border cursor-grab active:cursor-grabbing overflow-hidden ${
+                        !overlaysVisible
+                          ? 'bg-white/[0.02] border-white/[0.05] text-[#555C69] opacity-55'
+                          : active
+                            ? 'bg-[#2C204A] border-[#B794F6] text-[#F5F2FF] z-10'
+                            : 'bg-[#1F1834] border-[#5D439B] text-[#D8C7FC] hover:border-[#9B7BF7]'
+                      }`}
+                    >
+                      <span className="truncate font-medium">{ov.label}</span>
+                      <div
+                        onMouseDown={(e) => startDragOverlayTiming(e, ov, 'resize')}
+                        title="Drag edge to adjust overlay duration"
+                        className="absolute right-0 top-0 bottom-0 w-1.5 cursor-ew-resize hover:bg-[#B794F6]"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* V1 Filmstrip Video Track (with Direct Drag-and-Drop Reorder!) */}
               <div className="h-[54px] border-b border-white/[0.05] relative">
-                {shotOffsets.map(({ shot, start }) => {
+                {shotOffsets.map(({ shot, start }, shotIdx) => {
                   const left = start * pxPerSec;
                   const width = Math.max(44, shot.duration * pxPerSec - 2);
                   const selected = shot.id === selectedShotId;
                   const openNotes = shot.annotations.filter((a) => a.status === 'open').length;
                   const tileCount = Math.max(1, Math.min(8, Math.ceil(width / 68)));
+                  const isDropTarget =
+                    dropTargetIdx === shotIdx && draggingShotId && draggingShotId !== shot.id;
 
                   return (
                     <div
                       key={shot.id}
+                      draggable={!v1Locked}
+                      onDragStart={(e) => {
+                        if (v1Locked) {
+                          e.preventDefault();
+                          return;
+                        }
+                        setDraggingShotId(shot.id);
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', shot.id);
+                      }}
+                      onDragOver={(e) => {
+                        if (!draggingShotId || v1Locked) return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        setDropTargetIdx(shotIdx);
+                      }}
+                      onDragLeave={() => {
+                        if (dropTargetIdx === shotIdx) setDropTargetIdx(null);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const fromId = draggingShotId || e.dataTransfer.getData('text/plain');
+                        if (fromId && fromId !== shot.id) {
+                          onReorderShot(fromId, shotIdx);
+                        }
+                        setDraggingShotId(null);
+                        setDropTargetIdx(null);
+                      }}
+                      onDragEnd={() => {
+                        setDraggingShotId(null);
+                        setDropTargetIdx(null);
+                      }}
                       style={{ left, width }}
                       onClick={() => {
                         onSelectShot(shot.id);
                         onSeek(start + 0.01);
                       }}
                       className={`absolute top-1 bottom-1 rounded-md overflow-hidden cursor-pointer group border transition-all ${
-                        selected
-                          ? 'border-[#E5A93B] ring-1 ring-[#E5A93B]/45 z-10'
-                          : 'border-white/[0.11] hover:border-white/[0.28]'
+                        draggingShotId === shot.id ? 'opacity-45' : ''
+                      } ${
+                        isDropTarget
+                          ? 'border-l-[3px] border-l-[#E5A93B] border-[#E5A93B]/60'
+                          : selected
+                            ? 'border-[#E5A93B] ring-1 ring-[#E5A93B]/45 z-10'
+                            : 'border-white/[0.11] hover:border-white/[0.28]'
                       }`}
                     >
                       {/* Multi-Frame Filmstrip Tiles (Premiere / CapCut style!) */}
@@ -670,6 +852,11 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
 
                       {!v1Locked && (
                         <div
+                          draggable={false}
+                          onDragStart={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                          }}
                           onMouseDown={(e) => startResizeDuration(e, shot)}
                           title="Drag edge to trim clip duration"
                           className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize hover:bg-[#E5A93B]/75"
@@ -727,6 +914,7 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
                         seed={shot.seed}
                         count={Math.floor(width / 5)}
                         color="#5BB2F5"
+                        audioUrl={shot.voice.audioUrl}
                       />
                       <div className="relative z-10 min-w-0 truncate text-[9.5px]">
                         <span className="font-mono font-semibold text-[#75C2FA] mr-1">
@@ -763,6 +951,7 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
                         seed={shot.seed + 77}
                         count={Math.floor(width / 6)}
                         color="#E5A93B"
+                        audioUrl={shot.sfx.audioUrl}
                       />
                       <span className="relative z-10 truncate text-[9.5px] font-mono">
                         {SFX_PRESET_LABELS[shot.sfx.preset]}
@@ -772,7 +961,7 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
                 })}
               </div>
 
-              {/* A3 Continuous Background Music (BGM) Track */}
+              {/* A3 Continuous Background Music (BGM) Track with Visual Auto-Ducking Dips */}
               <div className="h-[28px] relative">
                 {bgm.preset !== 'none' && (
                   <div
@@ -787,10 +976,31 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
                       seed={99102}
                       count={Math.floor((totalDuration * pxPerSec) / 6)}
                       color="#34B37E"
+                      audioUrl={bgm.audioUrl}
                     />
-                    <span className="relative z-10 font-mono text-[9.5px] truncate">
-                      BGM: {bgm.title} ({Math.round(bgm.volume * 100)}%)
-                    </span>
+                    {bgmEnabled &&
+                      !bgm.muted &&
+                      duckingSegments.map((seg) => (
+                        <div
+                          key={`duck-${seg.shotId}`}
+                          style={{
+                            left: seg.start * pxPerSec,
+                            width: Math.max(12, (seg.end - seg.start) * pxPerSec),
+                          }}
+                          title="Auto-Ducking active while A1 Voice speaks"
+                          className="absolute inset-y-0 bg-black/35 border-t border-dashed border-[#6EE2AF]/45 pointer-events-none"
+                        />
+                      ))}
+                    <div className="relative z-10 flex items-center gap-2 min-w-0">
+                      <span className="font-mono text-[9.5px] truncate">
+                        BGM: {bgm.title} ({Math.round(bgm.volume * 100)}%)
+                      </span>
+                      {(bgm.autoDucking ?? true) && (
+                        <span className="px-1 rounded bg-[#18382B] border border-[#34B37E]/50 font-mono text-[8px] text-[#6EE2AF] shrink-0">
+                          AUTO-DUCK
+                        </span>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>

@@ -10,6 +10,7 @@ import type {
   Locale,
   LutPreset,
   NormalizedBox,
+  OverlayItem,
   RegionAnnotation,
   SfxPreset,
   Shot,
@@ -65,12 +66,16 @@ const DEFAULT_BGM: BgmTrackConfig = {
   title: 'Midnight Analog Pad',
   volume: 0.32,
   muted: false,
+  autoDucking: true,
+  duckLevel: 0.32,
 };
 
 const DEFAULT_CAPTION_STYLE: CaptionStyleConfig = {
   preset: 'cinema-clean',
   position: 'bottom',
   fontSize: 15,
+  karaokeHighlight: false,
+  highlightColor: '#FFE44D',
 };
 
 const PLAYBACK_SPEEDS = [0.5, 1, 1.5, 2] as const;
@@ -91,7 +96,9 @@ export default function App() {
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
   const [leftWidth, setLeftWidth] = useState(272);
   const [rightWidth, setRightWidth] = useState(304);
-  const [timelineHeight, setTimelineHeight] = useState(228);
+  const [timelineHeight, setTimelineHeight] = useState(252);
+  const [overlaysVisible, setOverlaysVisible] = useState(true);
+  const [selectedOverlayId, setSelectedOverlayId] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -125,6 +132,7 @@ export default function App() {
 
   const activeBgm = project.bgm || DEFAULT_BGM;
   const activeCaptionStyle = project.captionStyle || DEFAULT_CAPTION_STYLE;
+  const activeOverlays = project.overlays || [];
 
   const toastTimerRef = useRef<number | null>(null);
   const hydratedRef = useRef(false);
@@ -262,14 +270,39 @@ export default function App() {
     return () => cancelAnimationFrame(rafId);
   }, [isPlaying, totalDuration, loop, playbackSpeed]);
 
-  // Continuous A3 Background Music Track synced to Play/Pause
+  // Continuous A3 Background Music Track + Live Auto-Ducking synced to Play/Pause & A1 Voice
+  const activeShotHasSpeech = Boolean(
+    voiceEnabled &&
+      playheadShotInfo.shot &&
+      (playheadShotInfo.shot.voice.text.trim().length > 0 || playheadShotInfo.shot.voice.audioUrl)
+  );
+
   useEffect(() => {
     if (isPlaying && bgmEnabled && !activeBgm.muted && activeBgm.preset !== 'none') {
-      studioAudio.startBgm(activeBgm, masterVolume, Math.max(12, totalDuration + 4));
+      studioAudio.startBgm(
+        activeBgm,
+        masterVolume,
+        Math.max(12, totalDuration + 4),
+        activeShotHasSpeech
+      );
     } else {
       studioAudio.stopBgm();
     }
-  }, [isPlaying, bgmEnabled, activeBgm, masterVolume, totalDuration]);
+  }, [isPlaying, bgmEnabled, activeBgm, masterVolume, totalDuration, activeShotHasSpeech]);
+
+  useEffect(() => {
+    if (!isPlaying || !bgmEnabled || activeBgm.muted || activeBgm.preset === 'none') return;
+    const shouldDuck = Boolean(activeBgm.autoDucking ?? true) && activeShotHasSpeech;
+    studioAudio.setBgmDucked(shouldDuck, activeBgm.duckLevel ?? 0.32);
+  }, [
+    isPlaying,
+    bgmEnabled,
+    activeBgm.muted,
+    activeBgm.preset,
+    activeBgm.autoDucking,
+    activeBgm.duckLevel,
+    activeShotHasSpeech,
+  ]);
 
   // Trigger voice & foley SFX whenever active shot changes during playback
   useEffect(() => {
@@ -625,6 +658,50 @@ export default function App() {
         shots: arr.map((s, i) => ({ ...s, code: `SH${String(i + 1).padStart(2, '0')}` })),
       };
     });
+  };
+
+  const handleReorderShot = (fromShotId: string, toIndex: number) => {
+    const fromIdx = project.shots.findIndex((s) => s.id === fromShotId);
+    if (fromIdx < 0 || toIndex < 0 || toIndex >= project.shots.length || fromIdx === toIndex) return;
+    commitProject((prev) => {
+      const arr = [...prev.shots];
+      const [moved] = arr.splice(fromIdx, 1);
+      arr.splice(toIndex, 0, moved);
+      return {
+        ...prev,
+        shots: arr.map((s, i) => ({ ...s, code: `SH${String(i + 1).padStart(2, '0')}` })),
+      };
+    });
+    notify(`Reordered clip to position #${toIndex + 1} on V1 timeline.`);
+  };
+
+  const handleAddOverlay = (item: OverlayItem) => {
+    commitProject((prev) => ({
+      ...prev,
+      overlays: [...(prev.overlays || []), item],
+    }));
+    setOverlaysVisible(true);
+    setSelectedOverlayId(item.id);
+    notify(`Added "${item.label}" to Track V2 Overlay.`);
+  };
+
+  const handleUpdateOverlay = (id: string, patch: Partial<OverlayItem>) => {
+    commitProject(
+      (prev) => ({
+        ...prev,
+        overlays: (prev.overlays || []).map((ov) => (ov.id === id ? { ...ov, ...patch } : ov)),
+      }),
+      false
+    );
+  };
+
+  const handleDeleteOverlay = (id: string) => {
+    commitProject((prev) => ({
+      ...prev,
+      overlays: (prev.overlays || []).filter((ov) => ov.id !== id),
+    }));
+    if (selectedOverlayId === id) setSelectedOverlayId(null);
+    notify('Removed overlay from Track V2.');
   };
 
   const handleTidyGraphLayout = () => {
@@ -1333,6 +1410,10 @@ export default function App() {
               bible={project.bible}
               bgm={activeBgm}
               captionStyle={activeCaptionStyle}
+              overlays={activeOverlays}
+              selectedOverlayId={selectedOverlayId}
+              currentTime={currentTime}
+              totalDuration={totalDuration}
               width={leftWidth}
               collapsed={sidebarCollapsed}
               batchState={batchState}
@@ -1382,6 +1463,10 @@ export default function App() {
               onUpdateCaptionStyle={(next) => {
                 commitProject((p) => ({ ...p, captionStyle: next }), false);
               }}
+              onSelectOverlay={setSelectedOverlayId}
+              onAddOverlay={handleAddOverlay}
+              onUpdateOverlay={handleUpdateOverlay}
+              onDeleteOverlay={handleDeleteOverlay}
               onApplyShotQuickFx={(patch: {
                 lut?: LutPreset;
                 transition?: TransitionType;
@@ -1514,9 +1599,16 @@ export default function App() {
               onQuickGenerateImage={handleGenerateImage}
               onQuickGenerateVideo={(sid) => handleGenerateVideo(sid, 'img2vid')}
               isPlaying={isPlaying}
+              currentTime={currentTime}
               shotProgress={playheadShotInfo.progress}
               subtitlesEnabled={subtitlesEnabled}
               captionStyle={activeCaptionStyle}
+              overlays={activeOverlays}
+              overlaysVisible={overlaysVisible}
+              selectedOverlayId={selectedOverlayId}
+              onSelectOverlay={setSelectedOverlayId}
+              onUpdateOverlay={handleUpdateOverlay}
+              onDeleteOverlay={handleDeleteOverlay}
               onPauseForFix={() => {
                 setIsPlaying(false);
                 setCanvasMode('frame');
@@ -1587,10 +1679,17 @@ export default function App() {
           <TimelineDock
             shots={project.shots}
             selectedShotId={selectedShot.id}
+            overlays={activeOverlays}
+            overlaysVisible={overlaysVisible}
+            selectedOverlayId={selectedOverlayId}
             bgm={activeBgm}
             height={timelineHeight}
             onHeightChange={setTimelineHeight}
             onSelectShot={(id) => seekToShot(id)}
+            onReorderShot={handleReorderShot}
+            onToggleOverlaysVisible={() => setOverlaysVisible((v) => !v)}
+            onSelectOverlay={setSelectedOverlayId}
+            onUpdateOverlay={handleUpdateOverlay}
             currentTime={currentTime}
             totalDuration={totalDuration}
             fps={project.bible.look.fps}
@@ -1697,6 +1796,24 @@ export default function App() {
             providers={providers}
             locale={locale}
             onLaunchUgcProduction={(pkg) => {
+              const totalUgcDur = pkg.shots.reduce((sum, s) => sum + s.duration, 0);
+              const lastShot = pkg.shots[pkg.shots.length - 1];
+              const ctaStart = Math.max(0, totalUgcDur - (lastShot?.duration || 3.5));
+              const defaultOverlays: OverlayItem[] = [
+                {
+                  id: `ov-ugc-cta-${Date.now()}`,
+                  kind: 'badge',
+                  label: 'Keranjang Kuning CTA',
+                  text: 'CEK KERANJANG KUNING',
+                  accentColor: '#E5A93B',
+                  startTime: Number(ctaStart.toFixed(1)),
+                  duration: Math.max(2, lastShot?.duration || 3.5),
+                  x: 50,
+                  y: 78,
+                  scale: 1,
+                  opacity: 1,
+                },
+              ];
               commitProject((prev) => ({
                 ...prev,
                 title: pkg.title,
@@ -1705,17 +1822,22 @@ export default function App() {
                 scriptText: pkg.scriptText,
                 bible: pkg.bible,
                 shots: pkg.shots,
+                overlays: defaultOverlays,
                 graphComments: [],
                 bgm: {
                   preset: 'upbeat-affiliate',
-                  title: 'Affiliate Pop Bounce',
+                  title: 'Crisp Viral Pulse',
                   volume: 0.28,
                   muted: false,
+                  autoDucking: true,
+                  duckLevel: 0.3,
                 },
                 captionStyle: {
                   preset: 'capcut-yellow',
                   position: 'middle',
                   fontSize: 18,
+                  karaokeHighlight: true,
+                  highlightColor: '#FFE44D',
                 },
               }));
               setSelectedShotId(pkg.shots[0].id);
@@ -1723,7 +1845,7 @@ export default function App() {
               setActiveTab('studio');
               setCanvasMode('frame');
               notify(
-                `Launched 9:16 UGC Affiliate campaign "${pkg.title}" in Edit Monitor with viral yellow captions & upbeat BGM!`
+                `Launched 9:16 UGC Affiliate campaign "${pkg.title}" with Karaoke captions, V2 CTA badge & auto-ducked BGM!`
               );
             }}
             onNotify={notify}

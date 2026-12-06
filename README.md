@@ -6,16 +6,6 @@ Connect your own AI models (including **Custom API Keys / 9router** across all 5
 
 ---
 
-### Pro NLE Edit Monitor & 6-Track Timeline
-
-![Shotroom Edit Monitor and 6-Track NLE Timeline](./docs/studio-edit-monitor.png)
-
-### Continuity Node Graph (Edit vs Node View)
-
-![Shotroom Infinite Continuity Node Graph](./docs/studio-node-graph.png)
-
----
-
 ## Core Studio Capabilities
 
 ### 1. Pro NLE Video Editor (`Edit Monitor` + `Node Graph`)

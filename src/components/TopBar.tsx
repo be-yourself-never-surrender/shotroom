@@ -13,7 +13,6 @@ import {
   Globe,
   Keyboard,
   Redo2,
-  RotateCcw,
   ShoppingBag,
   Undo2,
   Users,
@@ -33,7 +32,6 @@ interface TopBarProps {
   onUndo: () => void;
   onRedo: () => void;
   onNewProject: () => void;
-  onLoadDemo: () => void;
   onImportProjectFile: (file: File) => void;
   onOpenProjects: () => void;
   projectCount: number;
@@ -55,7 +53,6 @@ export const TopBar: React.FC<TopBarProps> = ({
   onUndo,
   onRedo,
   onNewProject,
-  onLoadDemo,
   onImportProjectFile,
   onOpenProjects,
   projectCount,
@@ -146,17 +143,6 @@ export const TopBar: React.FC<TopBarProps> = ({
               >
                 <FilePlus2 className="w-3.5 h-3.5 text-[#9BA3B0]" />
                 <span>{t(locale, 'newProject')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onLoadDemo();
-                }}
-                className="w-full px-3 py-1.5 flex items-center gap-2.5 text-[#DCE1EA] hover:bg-white/[0.06] text-left"
-              >
-                <RotateCcw className="w-3.5 h-3.5 text-[#9BA3B0]" />
-                <span>{t(locale, 'loadDemo')}</span>
               </button>
               <button
                 type="button"

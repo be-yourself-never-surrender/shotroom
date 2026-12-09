@@ -213,15 +213,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
             <button
               type="button"
-              disabled={rendering}
+              disabled={rendering || project.shots.length === 0}
               onClick={() => void handleRenderVideo()}
               className="w-full py-2 rounded text-[12px] font-semibold bg-[#E5A93B] hover:bg-[#EEB64D] text-[#0B0C0E] disabled:opacity-50"
             >
-              {rendering
-                ? `Encoding ${format.toUpperCase()} (${progress}%)...`
-                : format === 'mp4'
-                  ? 'Render & Download MP4 (H.264 / AAC)'
-                  : t(locale, 'exportVideo')}
+              {project.shots.length === 0
+                ? 'Add at least 1 shot before rendering'
+                : rendering
+                  ? `Encoding ${format.toUpperCase()} (${progress}%)...`
+                  : format === 'mp4'
+                    ? 'Render & Download MP4 (H.264 / AAC)'
+                    : t(locale, 'exportVideo')}
             </button>
           </div>
 

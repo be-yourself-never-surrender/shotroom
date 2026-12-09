@@ -31,10 +31,8 @@ import {
   buildUgcHooks,
   buildUgcProductionPackage,
   generateUgcCampaignDraft,
-  renderDemoProductPackshot,
   renderUgcShotFrame,
   UGC_CREATOR_TEMPLATES,
-  UGC_DEMO_PRODUCTS,
   UGC_FRAMEWORKS,
   UGC_PLATFORMS,
 } from './ugcEngine';
@@ -59,26 +57,25 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
   onLaunchUgcProduction,
   onNotify,
 }) => {
-  const defaultProduct = UGC_DEMO_PRODUCTS[0];
   const defaultCreator = UGC_CREATOR_TEMPLATES[0];
 
   const [brief, setBrief] = useState<UgcProductBrief>(() => {
     try {
-      const saved = localStorage.getItem('shotroom-ugc-brief-v1');
+      const saved = localStorage.getItem('shotroom-ugc-brief-v2');
       if (saved) return JSON.parse(saved) as UgcProductBrief;
     } catch {
       // ignore storage errors
     }
     return {
-      productName: defaultProduct.productName,
-      brandName: defaultProduct.brandName,
-      category: defaultProduct.category,
-      pricePromo: defaultProduct.pricePromo,
-      sellingPoints: [...defaultProduct.sellingPoints],
-      targetAudience: defaultProduct.targetAudience,
-      painPoint: defaultProduct.painPoint,
+      productName: '',
+      brandName: '',
+      category: '',
+      pricePromo: '',
+      sellingPoints: ['', '', ''],
+      targetAudience: '',
+      painPoint: '',
       ctaText: UGC_PLATFORMS[0].ctaDefaultId,
-      productImageUrl: renderDemoProductPackshot(defaultProduct),
+      productImageUrl: '',
       platform: 'tiktok-shop',
       framework: 'pas',
       language: 'id',
@@ -93,7 +90,9 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
     };
   });
 
-  const [hooks, setHooks] = useState<UgcHookVariant[]>(() => buildUgcHooks(brief));
+  const [hooks, setHooks] = useState<UgcHookVariant[]>(() =>
+    brief.productName.trim() ? buildUgcHooks(brief) : []
+  );
   const [selectedHookId, setSelectedHookId] = useState<string>('hook-pain');
   const [beats, setBeats] = useState<UgcBeatDraft[]>([]);
   const [creatorAvatar, setCreatorAvatar] = useState<string>('');
@@ -103,7 +102,7 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
   // Persist UGC draft brief across tab switches
   useEffect(() => {
     try {
-      localStorage.setItem('shotroom-ugc-brief-v1', JSON.stringify(brief));
+      localStorage.setItem('shotroom-ugc-brief-v2', JSON.stringify(brief));
     } catch {
       // ignore quota limits for very large custom images
     }
@@ -117,16 +116,19 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
     [hooks, selectedHookId]
   );
 
-  // Build initial ready-to-view UGC campaign preview on mount
-  useEffect(() => {
-    void rebuildCampaign(brief, activeHookText, false);
-  }, []);
-
   const rebuildCampaign = async (
     targetBrief: UgcProductBrief,
     hookText: string,
     announce = true
   ) => {
+    if (!targetBrief.productName.trim()) {
+      onNotify(
+        locale === 'id'
+          ? 'Isi nama produk terlebih dahulu sebelum generate kampanye UGC.'
+          : 'Enter your product name first before generating the UGC campaign.'
+      );
+      return;
+    }
     setBuilding(true);
     try {
       const nextHooks = buildUgcHooks(targetBrief);
@@ -144,27 +146,6 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
     } finally {
       setBuilding(false);
     }
-  };
-
-  const handleSelectDemoProduct = (presetId: string) => {
-    const found = UGC_DEMO_PRODUCTS.find((p) => p.id === presetId);
-    if (!found) return;
-    const packshot = renderDemoProductPackshot(found);
-    const nextBrief: UgcProductBrief = {
-      ...brief,
-      productName: found.productName,
-      brandName: found.brandName,
-      category: found.category,
-      pricePromo: found.pricePromo,
-      sellingPoints: [...found.sellingPoints],
-      targetAudience: found.targetAudience,
-      painPoint: found.painPoint,
-      productImageUrl: packshot,
-    };
-    setBrief(nextBrief);
-    const nextHooks = buildUgcHooks(nextBrief);
-    setHooks(nextHooks);
-    void rebuildCampaign(nextBrief, nextHooks[0].text, true);
   };
 
   const handleUploadProductPhoto = (file: File) => {
@@ -273,26 +254,31 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
             </span>
           </div>
 
-          {/* Product Thumbnail + Upload + Demo Presets */}
+          {/* Product Thumbnail + Upload */}
           <div className="flex items-center gap-3">
-            <div className="w-20 h-20 rounded-md overflow-hidden bg-[#0B0C0E] border border-[#2E3544] shrink-0">
-              {brief.productImageUrl && (
+            <div className="w-20 h-20 rounded-md overflow-hidden bg-[#0B0C0E] border border-dashed border-[#2E3544] shrink-0 flex items-center justify-center">
+              {brief.productImageUrl ? (
                 <img
                   src={brief.productImageUrl}
-                  alt={brief.productName}
+                  alt={brief.productName || 'Product'}
                   className="w-full h-full object-cover"
                 />
+              ) : (
+                <Package className="w-6 h-6 text-[#4A5364]" />
               )}
             </div>
             <div className="flex-1 space-y-1.5 min-w-0">
               <button
                 type="button"
                 onClick={() => productFileRef.current?.click()}
-                className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded text-[11px] font-medium bg-[#1D2330] hover:bg-[#262E3F] text-[#F0F2F5] border border-[#323C4F]"
+                className="w-full flex items-center justify-center gap-1.5 py-2 px-2.5 rounded text-[11px] font-medium bg-[#1D2330] hover:bg-[#262E3F] text-[#F0F2F5] border border-[#323C4F]"
               >
                 <Upload className="w-3.5 h-3.5 text-[#E5A93B]" />
                 <span>Upload Foto Produk Asli</span>
               </button>
+              <div className="text-[10px] text-[#7D8696]">
+                PNG / JPG produk asli agar tidak berubah bentuk di semua shot.
+              </div>
               <input
                 ref={productFileRef}
                 type="file"
@@ -304,22 +290,6 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
                   e.target.value = '';
                 }}
               />
-              <div className="flex flex-wrap gap-1">
-                {UGC_DEMO_PRODUCTS.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => handleSelectDemoProduct(p.id)}
-                    className={`px-1.5 py-0.5 rounded text-[9px] font-mono border ${
-                      brief.productName === p.productName
-                        ? 'bg-[#282113] border-[#E5A93B] text-[#F5CC75]'
-                        : 'bg-[#0E1117] border-[#252B37] text-[#8E96A6] hover:text-white'
-                    }`}
-                  >
-                    {p.brandName}
-                  </button>
-                ))}
-              </div>
             </div>
           </div>
 
@@ -561,7 +531,7 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
               9:16 VERTICAL
             </span>
             <span className="text-[12px] font-semibold text-[#ECEFF4] truncate">
-              {brief.productName}
+              {brief.productName.trim() || 'New UGC Campaign'}
             </span>
             <span className="hidden lg:inline font-mono text-[11px] text-[#848D9C] whitespace-nowrap shrink-0">
               ({beats.length} beats / {totalSec}s)
@@ -610,7 +580,23 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
 
         {/* Scrollable Workspace Content */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
-          {/* 3 A/B Hook Variants Picker */}
+          {beats.length === 0 ? (
+            <div className="h-full min-h-[380px] flex flex-col items-center justify-center text-center max-w-md mx-auto space-y-3">
+              <div className="w-12 h-12 rounded-xl bg-[#151820] border border-white/[0.08] flex items-center justify-center">
+                <ShoppingBag className="w-5 h-5 text-[#E5A93B]" />
+              </div>
+              <div className="text-[14px] font-semibold text-[#F2F4F8]">
+                {locale === 'id' ? 'Belum Ada Kampanye UGC' : 'No UGC Campaign Draft Yet'}
+              </div>
+              <p className="text-[11.5px] text-[#848D9C] leading-relaxed">
+                {locale === 'id'
+                  ? 'Upload foto produk asli di panel kiri, isi nama produk & 3 keunggulan utama, lalu klik "Generate 3 Hooks & 9:16 UGC Storyboard".'
+                  : 'Upload your real product photo on the left, enter the product name and selling points, then click "Generate 3 Hooks & 9:16 UGC Storyboard".'}
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* 3 A/B Hook Variants Picker */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#F0F2F5]">
@@ -747,6 +733,8 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
               ))}
             </div>
           </div>
+            </>
+          )}
         </div>
       </div>
     </div>

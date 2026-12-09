@@ -34,7 +34,7 @@ import { t } from '../lib/i18n';
 
 interface TimelineDockProps {
   shots: Shot[];
-  selectedShotId: string;
+  selectedShotId: string | null;
   overlays: OverlayItem[];
   overlaysVisible: boolean;
   selectedOverlayId: string | null;
@@ -355,8 +355,9 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
         <div className="flex items-center gap-1">
           <button
             onClick={onSplitAtPlayhead}
+            disabled={shots.length === 0}
             title="Split Clip at Playhead (S)"
-            className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-white/[0.05] hover:bg-white/[0.11] text-[#E8EBF1] border border-white/[0.08]"
+            className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-white/[0.05] hover:bg-white/[0.11] text-[#E8EBF1] border border-white/[0.08] disabled:opacity-35 disabled:pointer-events-none"
           >
             <Scissors className="w-3.5 h-3.5 text-[#E5A93B]" />
             <span className="hidden lg:inline">Split</span>
@@ -369,17 +370,18 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
             <Plus className="w-3.5 h-3.5" />
           </button>
           <button
-            onClick={() => onDuplicateShot(selectedShotId)}
+            onClick={() => selectedShotId && onDuplicateShot(selectedShotId)}
+            disabled={!selectedShotId}
             title="Duplicate Clip"
-            className="p-1.5 rounded-md text-[#8E96A4] hover:text-white hover:bg-white/[0.07]"
+            className="p-1.5 rounded-md text-[#8E96A4] hover:text-white hover:bg-white/[0.07] disabled:opacity-30 disabled:pointer-events-none"
           >
             <Copy className="w-3.5 h-3.5" />
           </button>
           <button
-            onClick={() => onDeleteShot(selectedShotId)}
-            disabled={shots.length <= 1}
+            onClick={() => selectedShotId && onDeleteShot(selectedShotId)}
+            disabled={!selectedShotId || shots.length === 0}
             title="Delete Clip"
-            className="p-1.5 rounded-md text-[#8E96A4] hover:text-[#E5484D] hover:bg-white/[0.07] disabled:opacity-30"
+            className="p-1.5 rounded-md text-[#8E96A4] hover:text-[#E5484D] hover:bg-white/[0.07] disabled:opacity-30 disabled:pointer-events-none"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -734,6 +736,11 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
 
               {/* V1 Filmstrip Video Track (with Direct Drag-and-Drop Reorder!) */}
               <div className="h-[54px] border-b border-white/[0.05] relative">
+                {shots.length === 0 && (
+                  <div className="h-full px-3 flex items-center text-[10px] font-mono text-[#5C6575] pointer-events-none">
+                    Empty V1 Video Track - Import media, add a shot (+), or generate from Script / UGC Affiliate
+                  </div>
+                )}
                 {shotOffsets.map(({ shot, start }, shotIdx) => {
                   const left = start * pxPerSec;
                   const width = Math.max(44, shot.duration * pxPerSec - 2);

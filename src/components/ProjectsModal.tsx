@@ -6,7 +6,6 @@ import {
   Film,
   FolderKanban,
   FolderOpen,
-  RotateCcw,
   Trash2,
   X,
 } from 'lucide-react';
@@ -21,7 +20,6 @@ interface ProjectsModalProps {
   onDuplicateProject: (id: string) => void;
   onDeleteProject: (id: string) => void;
   onNewProject: () => void;
-  onLoadDemo: () => void;
   onImportProjectFile: (file: File) => void;
 }
 
@@ -48,7 +46,6 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
   onDuplicateProject,
   onDeleteProject,
   onNewProject,
-  onLoadDemo,
   onImportProjectFile,
 }) => {
   const importRef = useRef<HTMLInputElement>(null);
@@ -81,18 +78,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
               className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#E5A93B] hover:bg-[#F0B84D] text-[#0B0C0E]"
             >
               <FilePlus2 className="w-3.5 h-3.5" />
-              <span>New Film</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onLoadDemo();
-                onClose();
-              }}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] bg-white/[0.06] hover:bg-white/[0.11] text-[#DCE1EA]"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>Demo</span>
+              <span>New Project</span>
             </button>
             <button
               type="button"
@@ -129,7 +115,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
 
           {projects.length === 0 ? (
             <div className="py-12 text-center text-[12px] text-[#7D8696]">
-              No saved projects yet. Click New Film or Load Demo to get started.
+              No saved projects yet. Click New Project or Import to get started.
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

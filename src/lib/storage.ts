@@ -100,17 +100,9 @@ async function dbDelete(key: string): Promise<void> {
 export async function listProjectLibrary(): Promise<ProjectSummary[]> {
   const list = await dbGet<ProjectSummary[]>(INDEX_KEY);
   if (Array.isArray(list) && list.length > 0) {
-    return [...list].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
-  }
-  const legacy = await dbGet<FilmProject>(LEGACY_ACTIVE_KEY);
-  if (legacy && legacy.id && legacy.shots?.length > 0) {
-    const summary = toSummary(legacy);
-    await dbPut([
-      [projectRecordKey(legacy.id), legacy],
-      [ACTIVE_ID_KEY, legacy.id],
-      [INDEX_KEY, [summary]],
-    ]);
-    return [summary];
+    return list
+      .filter((item) => !item.id.startsWith('proj-station-nine'))
+      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
   }
   return [];
 }
@@ -133,12 +125,12 @@ export async function saveProjectToDb(project: FilmProject): Promise<ProjectSumm
 
 export async function loadProjectFromDb(): Promise<FilmProject | null> {
   const activeId = await dbGet<string>(ACTIVE_ID_KEY);
-  if (activeId) {
+  if (activeId && !activeId.startsWith('proj-station-nine')) {
     const byId = await dbGet<FilmProject>(projectRecordKey(activeId));
-    if (byId && byId.shots?.length > 0) return byId;
+    if (byId && byId.bible) return byId;
   }
   const legacy = await dbGet<FilmProject>(LEGACY_ACTIVE_KEY);
-  if (legacy && legacy.shots?.length > 0) {
+  if (legacy && legacy.bible && !legacy.id?.startsWith('proj-station-nine')) {
     await saveProjectToDb(legacy);
     return legacy;
   }
@@ -147,7 +139,7 @@ export async function loadProjectFromDb(): Promise<FilmProject | null> {
 
 export async function loadProjectById(id: string): Promise<FilmProject | null> {
   const proj = await dbGet<FilmProject>(projectRecordKey(id));
-  if (proj && proj.shots?.length > 0) {
+  if (proj && proj.bible) {
     await dbPut([
       [ACTIVE_ID_KEY, proj.id],
       [LEGACY_ACTIVE_KEY, proj],

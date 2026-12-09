@@ -3,6 +3,7 @@ import {
   Check,
   Columns2,
   Eye,
+  FileText,
   Film,
   Grid3X3,
   Hand,
@@ -12,9 +13,11 @@ import {
   MousePointer2,
   Network,
   Plus,
+  ShoppingBag,
   Sparkles,
   SquareDashedMousePointer,
   Trash2,
+  Upload,
   Video,
   Wand2,
   X,
@@ -33,6 +36,7 @@ import type {
   OverlayItem,
   RegionAnnotation,
   Shot,
+  WorkspaceTab,
 } from '../types/studio';
 import {
   ASPECT_RATIO_DIMENSIONS,
@@ -47,10 +51,12 @@ type CanvasTool = 'select' | 'box' | 'pan';
 
 interface CanvasStageProps {
   shots: Shot[];
-  selectedShot: Shot;
+  selectedShot: Shot | null;
   previousShot?: Shot;
   bible: ContinuityBibleData;
   onChangeAspectRatio: (ratio: AspectRatio) => void;
+  onImportNewMedia: (file: File) => void;
+  onNavigateTab: (tab: WorkspaceTab) => void;
   graphComments: GraphCommentBox[];
   canvasMode: CanvasMode;
   zenMode: boolean;
@@ -161,6 +167,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   previousShot,
   bible,
   onChangeAspectRatio,
+  onImportNewMedia,
+  onNavigateTab,
   graphComments,
   canvasMode,
   zenMode,
@@ -236,6 +244,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   } | null>(null);
 
   const frameBoxRef = useRef<HTMLDivElement>(null);
+  const emptyUploadRef = useRef<HTMLInputElement>(null);
   const [frameDraftBox, setFrameDraftBox] = useState<NormalizedBox | null>(null);
   const [frameDragOrigin, setFrameDragOrigin] = useState<{ x: number; y: number } | null>(null);
   const [framePopover, setFramePopover] = useState<{
@@ -276,8 +285,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   }, []);
 
   useEffect(() => {
-    if (selectedShot.revisions.length < 2) setCompareMode(false);
-  }, [selectedShot.id, selectedShot.revisions.length]);
+    if (!selectedShot || selectedShot.revisions.length < 2) setCompareMode(false);
+  }, [selectedShot?.id, selectedShot?.revisions.length]);
 
   const screenToWorld = (clientX: number, clientY: number): CanvasPoint => {
     const rect = graphContainerRef.current?.getBoundingClientRect();
@@ -471,12 +480,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     } else {
       targetRect = { x: worldPt.x - 130, y: worldPt.y - 90, w: 260, h: 180 };
       targetShotIds = getIntersectingShotIds(targetRect);
-      if (targetShotIds.length === 0) targetShotIds = [selectedShot.id];
+      if (targetShotIds.length === 0 && selectedShot) targetShotIds = [selectedShot.id];
       setGraphDraftBox(targetRect);
     }
 
     if (!targetRect) return;
-    if (targetShotIds.length === 0) targetShotIds = [selectedShot.id];
+    if (targetShotIds.length === 0 && selectedShot) targetShotIds = [selectedShot.id];
+    if (targetShotIds.length === 0) return;
 
     const clampedX = Math.min(window.innerWidth - 360, Math.max(16, e.clientX + 8));
     const clampedY = Math.min(window.innerHeight - 340, Math.max(58, e.clientY + 8));
@@ -557,6 +567,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       setFrameDraftBox(box);
     }
 
+    if (!selectedShot) return;
     const thumb = await cropRegionThumbnail(selectedShot.mediaUrl, selectedShot.mediaType, box);
     const clampedX = Math.min(window.innerWidth - 368, Math.max(16, e.clientX + 10));
     const clampedY = Math.min(window.innerHeight - 440, Math.max(58, e.clientY - 40));
@@ -574,7 +585,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   };
 
   const submitFrameRevision = async (scopeOverride?: 'inpaint' | 'video' | 'note') => {
-    if (!framePopover || !commentText.trim()) return;
+    if (!framePopover || !commentText.trim() || !selectedShot) return;
     setSubmittingComment(true);
     try {
       await onSubmitRegionRevision(selectedShot.id, {
@@ -643,7 +654,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     shots.forEach((shot) => {
       const shotInX = shot.canvasPos.x;
       const shotInY = shot.canvasPos.y + SHOT_H * 0.45;
-      const isShotFocused = shot.id === selectedShot.id || shot.id === hoveredShotId;
+      const isShotFocused = shot.id === selectedShot?.id || shot.id === hoveredShotId;
 
       shot.characterIds.forEach((cid) => {
         const ch = bible.characters.find((c) => c.id === cid);
@@ -694,7 +705,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             id: `w-s-${parent.id}-${shot.id}`,
             path: bezierPath(x1, y1, shotInX, shotInY),
             kind: 'sequence',
-            highlighted: isShotFocused || parent.id === selectedShot.id,
+            highlighted: isShotFocused || parent.id === selectedShot?.id,
           });
         }
       }
@@ -718,18 +729,24 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     });
 
     return wires;
-  }, [shots, bible, selectedShot.id, hoveredShotId, hoveredEntityId]);
+  }, [shots, bible, selectedShot?.id, hoveredShotId, hoveredEntityId]);
 
   const aspectInfo =
     ASPECT_RATIO_DIMENSIONS[bible.look.aspectRatio] || ASPECT_RATIO_DIMENSIONS['16:9'];
-  const activeFilter = buildCssFilter(selectedShot.grade);
-  const lutTint = LUT_PRESET_INFO[selectedShot.grade.lut]?.tintOverlay || 'rgba(0,0,0,0)';
-  const motionStyle = getMotionStyle(selectedShot.cameraMotion, shotProgress, isPlaying);
-  const activeFraming = evaluateShotFraming(
-    selectedShot,
-    shotProgress,
-    isPlaying || Boolean(selectedShot.keyframes?.enabled)
-  );
+  const activeFilter = selectedShot ? buildCssFilter(selectedShot.grade) : 'none';
+  const lutTint = selectedShot
+    ? LUT_PRESET_INFO[selectedShot.grade.lut]?.tintOverlay || 'rgba(0,0,0,0)'
+    : 'rgba(0,0,0,0)';
+  const motionStyle = selectedShot
+    ? getMotionStyle(selectedShot.cameraMotion, shotProgress, isPlaying)
+    : {};
+  const activeFraming = selectedShot
+    ? evaluateShotFraming(
+        selectedShot,
+        shotProgress,
+        isPlaying || Boolean(selectedShot.keyframes?.enabled)
+      )
+    : { scale: 1, offsetX: 0, offsetY: 0, flipX: false };
   const activeOverlays = useMemo(
     () =>
       overlaysVisible
@@ -742,12 +759,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const isVerticalAspect = bible.look.aspectRatio === '9:16' || bible.look.aspectRatio === '1:1';
   const karaokeState = useMemo(
     () =>
-      captionStyle.karaokeHighlight
+      selectedShot && captionStyle.karaokeHighlight
         ? computeKaraokeState(selectedShot.subtitle, shotProgress, isVerticalAspect ? 4 : 7)
         : null,
-    [captionStyle.karaokeHighlight, selectedShot.subtitle, shotProgress, isVerticalAspect]
+    [captionStyle.karaokeHighlight, selectedShot?.subtitle, shotProgress, isVerticalAspect]
   );
-  const v1Revision = selectedShot.revisions[0];
+  const v1Revision = selectedShot?.revisions[0];
   const boxedShotIds = graphDraftBox ? getIntersectingShotIds(graphDraftBox) : [];
 
   const startDragOverlay = (e: React.MouseEvent, ov: OverlayItem) => {
@@ -821,7 +838,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       {canvasMode === 'frame' && (
         <div className="absolute top-3 right-3 z-20 studio-glass px-2.5 py-1 rounded-xl flex items-center gap-2">
           <span className="font-mono text-[11px] text-[#9BA3B0] flex items-center gap-1.5">
-            <strong className="text-[#F0F2F5]">{selectedShot.code}</strong>
+            <strong className="text-[#F0F2F5]">{selectedShot?.code || 'EMPTY'}</strong>
             <span>·</span>
             <select
               aria-label="Quick aspect ratio"
@@ -836,35 +853,39 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               <option value="4:3">4:3</option>
             </select>
             <span>· {bible.look.fps}fps</span>
-            {(selectedShot.playbackRate ?? 1) !== 1 && (
+            {selectedShot && (selectedShot.playbackRate ?? 1) !== 1 && (
               <span className="text-[#E5A93B]">{(selectedShot.playbackRate ?? 1).toFixed(2)}x</span>
             )}
-            {selectedShot.keyframes?.enabled && (
+            {selectedShot?.keyframes?.enabled && (
               <span className="px-1.5 py-0.5 rounded bg-[#18283A] text-[#7CC2F5] text-[9.5px]">
                 KF
               </span>
             )}
           </span>
-          <div className="h-3.5 w-[1px] bg-white/10" />
-          <div className="flex items-center gap-1">
-            {selectedShot.revisions.map((rev) => {
-              const active = rev.id === selectedShot.activeRevisionId;
-              return (
-                <button
-                  key={rev.id}
-                  onClick={() => onSelectRevision(selectedShot.id, rev.id)}
-                  title={`${rev.note} (${rev.providerUsed})`}
-                  className={`px-2 py-0.5 rounded-md font-mono text-[10px] border transition-colors ${
-                    active
-                      ? 'bg-[#E5A93B]/20 border-[#E5A93B] text-[#F5CB74] font-semibold'
-                      : 'bg-white/[0.04] border-white/[0.08] text-[#8A92A0] hover:text-white'
-                  }`}
-                >
-                  V{rev.version}
-                </button>
-              );
-            })}
-          </div>
+          {selectedShot && (
+            <>
+              <div className="h-3.5 w-[1px] bg-white/10" />
+              <div className="flex items-center gap-1">
+                {selectedShot.revisions.map((rev) => {
+                  const active = rev.id === selectedShot.activeRevisionId;
+                  return (
+                    <button
+                      key={rev.id}
+                      onClick={() => onSelectRevision(selectedShot.id, rev.id)}
+                      title={`${rev.note} (${rev.providerUsed})`}
+                      className={`px-2 py-0.5 rounded-md font-mono text-[10px] border transition-colors ${
+                        active
+                          ? 'bg-[#E5A93B]/20 border-[#E5A93B] text-[#F5CB74] font-semibold'
+                          : 'bg-white/[0.04] border-white/[0.08] text-[#8A92A0] hover:text-white'
+                      }`}
+                    >
+                      V{rev.version}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -1161,7 +1182,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
             {/* Layer 3: Shot Nodes & Horizontal Take Branches */}
             {shots.map((shot) => {
-              const isSelected = shot.id === selectedShot.id;
+              const isSelected = shot.id === selectedShot?.id;
               const isBoxed = boxedShotIds.includes(shot.id);
               const openNotes = shot.annotations.filter((a) => a.status === 'open').length;
               const shotFilter = buildCssFilter(shot.grade);
@@ -1415,7 +1436,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           </div>
 
           {/* Live Cinema Screening Preview PiP when playing */}
-          {isPlaying && (
+          {isPlaying && selectedShot && (
             <div className="absolute top-3 right-3 w-[348px] rounded-xl overflow-hidden studio-glass border-[#E5A93B]/60 z-20">
               <div className="px-3 py-1.5 bg-[#12151C]/90 border-b border-white/[0.08] flex items-center justify-between text-[11px]">
                 <div className="flex items-center gap-1.5 font-mono">
@@ -1506,7 +1527,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     top: `${Math.max(0, Math.min(82, (s.canvasPos.y / 900) * 100))}%`,
                   }}
                   className={`absolute w-3 h-2 rounded-[1px] ${
-                    s.id === selectedShot.id ? 'bg-[#F5F7FA]' : 'bg-white/25'
+                    s.id === selectedShot?.id ? 'bg-[#F5F7FA]' : 'bg-white/25'
                   }`}
                 />
               ))}
@@ -1522,7 +1543,72 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       {/* ====================================================================
           MODE 2: PIXEL-LEVEL FRAME EDITOR & CINEMA SCREENING MONITOR
          ==================================================================== */}
-      {canvasMode === 'frame' && (
+      {canvasMode === 'frame' && !selectedShot && (
+        <div className="flex-1 relative bg-[#090A0D] flex flex-col items-center justify-center p-8 overflow-hidden">
+          <input
+            ref={emptyUploadRef}
+            type="file"
+            accept="image/*,video/*"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) onImportNewMedia(f);
+              e.target.value = '';
+            }}
+          />
+          <div className="max-w-md w-full rounded-xl bg-[#11141B] border border-white/[0.08] p-6 text-center space-y-4 shadow-2xl">
+            <div className="w-11 h-11 rounded-xl bg-[#191E28] border border-white/[0.08] flex items-center justify-center mx-auto">
+              <Film className="w-5 h-5 text-[#E5A93B]" />
+            </div>
+            <div className="space-y-1">
+              <h2 className="text-[14px] font-semibold text-[#F2F4F8]">
+                {locale === 'id' ? 'Project Kosong - Siap Produksi' : 'Blank Project - Ready to Create'}
+              </h2>
+              <p className="text-[11.5px] text-[#838C9C] leading-relaxed">
+                {locale === 'id'
+                  ? 'Import foto/video lokal, tulis atau generate naskah AI, buat kampanye UGC Affiliate 9:16, atau mulai dari shot kosong.'
+                  : 'Import local media, write or AI-generate a screenplay, launch a 9:16 UGC Affiliate campaign, or add your first shot.'}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => emptyUploadRef.current?.click()}
+                className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#E5A93B] hover:bg-[#F0B84D] text-[#0B0C0E] text-[11.5px] font-semibold"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Import Media</span>
+              </button>
+              <button
+                type="button"
+                onClick={onAddShot}
+                className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-white/[0.07] hover:bg-white/[0.12] text-[#F0F2F5] text-[11.5px] font-medium border border-white/[0.08]"
+              >
+                <Plus className="w-3.5 h-3.5 text-[#E5A93B]" />
+                <span>Add Blank Shot</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('script')}
+                className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#151923] hover:bg-[#1D2332] text-[#CFD5E0] text-[11.5px] font-medium border border-white/[0.07]"
+              >
+                <FileText className="w-3.5 h-3.5 text-[#7CC2F5]" />
+                <span>Script Studio</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('ugc')}
+                className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#151923] hover:bg-[#1D2332] text-[#CFD5E0] text-[11.5px] font-medium border border-white/[0.07]"
+              >
+                <ShoppingBag className="w-3.5 h-3.5 text-[#34B37E]" />
+                <span>UGC Affiliate</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {canvasMode === 'frame' && selectedShot && (
         <div className="flex-1 relative bg-[#090A0D] flex flex-col items-center justify-center px-6 pt-14 pb-16 overflow-hidden">
           <div
             ref={frameBoxRef}
@@ -2044,7 +2130,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               <span className="hidden sm:inline">{t(locale, 'guides')}</span>
             </button>
 
-            {selectedShot.revisions.length > 1 && (
+            {selectedShot && selectedShot.revisions.length > 1 && (
               <button
                 onClick={() => setCompareMode((v) => !v)}
                 className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] whitespace-nowrap transition-colors ${
@@ -2076,7 +2162,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       {/* ====================================================================
           RIGHT-CLICK AI REGION REVISION POPOVER (FRAME EDITOR)
          ==================================================================== */}
-      {framePopover && (
+      {framePopover && selectedShot && (
         <div
           style={{ left: framePopover.screenX, top: framePopover.screenY }}
           onMouseDown={(e) => e.stopPropagation()}

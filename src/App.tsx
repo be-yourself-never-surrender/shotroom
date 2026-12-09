@@ -19,7 +19,7 @@ import type {
   VisualArtStyle,
   WorkspaceTab,
 } from './types/studio';
-import { createBlankProject, createDemoProject } from './lib/demoProject';
+import { createBlankProject } from './lib/demoProject';
 import {
   analyzeScriptWorldWithAI,
   applyRegionRevisionWithAI,
@@ -68,10 +68,10 @@ const ProvidersWorkspace = lazy(() =>
 );
 
 const DEFAULT_BGM: BgmTrackConfig = {
-  preset: 'noir-synth',
-  title: 'Midnight Analog Pad',
-  volume: 0.32,
-  muted: false,
+  preset: 'none',
+  title: 'No Background Music',
+  volume: 0.35,
+  muted: true,
   autoDucking: true,
   duckLevel: 0.32,
 };
@@ -87,7 +87,7 @@ const DEFAULT_CAPTION_STYLE: CaptionStyleConfig = {
 const PLAYBACK_SPEEDS = [0.5, 1, 1.5, 2] as const;
 
 export default function App() {
-  const [project, setProject] = useState<FilmProject>(() => createDemoProject());
+  const [project, setProject] = useState<FilmProject>(() => createBlankProject());
   const [history, setHistory] = useState<{ past: FilmProject[]; future: FilmProject[] }>({
     past: [],
     future: [],
@@ -96,7 +96,7 @@ export default function App() {
   const [locale, setLocale] = useState<Locale>('en');
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('studio');
   const [canvasMode, setCanvasMode] = useState<CanvasMode>('frame');
-  const [selectedShotId, setSelectedShotId] = useState<string>('shot-1');
+  const [selectedShotId, setSelectedShotId] = useState<string | null>(null);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
@@ -154,15 +154,16 @@ export default function App() {
   // Load persisted project + multi-project library from IndexedDB on initial mount
   useEffect(() => {
     void loadProjectFromDb().then(async (saved) => {
-      if (saved && saved.shots?.length > 0) {
+      if (saved && saved.bible) {
         setProject({
           ...saved,
+          shots: saved.shots || [],
           overlays: saved.overlays || [],
           graphComments: saved.graphComments || [],
           bgm: saved.bgm || DEFAULT_BGM,
           captionStyle: saved.captionStyle || DEFAULT_CAPTION_STYLE,
         });
-        setSelectedShotId(saved.shots[0].id);
+        setSelectedShotId(saved.shots?.[0]?.id ?? null);
       }
       const list = await listProjectLibrary();
       setProjectLibrary(list);
@@ -223,12 +224,15 @@ export default function App() {
   }, [project]);
 
   const totalDuration = useMemo(
-    () => Math.max(1, project.shots.reduce((sum, s) => sum + s.duration, 0)),
+    () => project.shots.reduce((sum, s) => sum + s.duration, 0),
     [project.shots]
   );
 
   // Locate shot & progress at any timeline timestamp
   const playheadShotInfo = useMemo(() => {
+    if (project.shots.length === 0) {
+      return { shot: null as Shot | null, start: 0, progress: 0 };
+    }
     let cursor = 0;
     for (const s of project.shots) {
       if (currentTime <= cursor + s.duration || s === project.shots[project.shots.length - 1]) {
@@ -241,12 +245,13 @@ export default function App() {
       }
       cursor += s.duration;
     }
-    return { shot: project.shots[0], start: 0, progress: 0 };
+    return { shot: project.shots[0] ?? null, start: 0, progress: 0 };
   }, [project.shots, currentTime]);
 
-  const selectedShot = useMemo(() => {
+  const selectedShot: Shot | null = useMemo(() => {
+    if (project.shots.length === 0) return null;
     if (isPlaying && playheadShotInfo.shot) return playheadShotInfo.shot;
-    return project.shots.find((s) => s.id === selectedShotId) || project.shots[0];
+    return project.shots.find((s) => s.id === selectedShotId) || project.shots[0] || null;
   }, [isPlaying, playheadShotInfo.shot, project.shots, selectedShotId]);
 
   const currentShotRateRef = useRef(1);
@@ -508,11 +513,11 @@ export default function App() {
         setShortcutsOpen((v) => !v);
       } else if (e.code === 'Space' && activeTab === 'studio') {
         e.preventDefault();
-        setIsPlaying((p) => !p);
-      } else if (e.key === 'ArrowLeft' && activeTab === 'studio') {
+        if (project.shots.length > 0) setIsPlaying((p) => !p);
+      } else if (e.key === 'ArrowLeft' && activeTab === 'studio' && selectedShot) {
         const idx = project.shots.findIndex((s) => s.id === selectedShot.id);
         if (idx > 0) seekToShot(project.shots[idx - 1].id);
-      } else if (e.key === 'ArrowRight' && activeTab === 'studio') {
+      } else if (e.key === 'ArrowRight' && activeTab === 'studio' && selectedShot) {
         const idx = project.shots.findIndex((s) => s.id === selectedShot.id);
         if (idx >= 0 && idx < project.shots.length - 1) seekToShot(project.shots[idx + 1].id);
       }
@@ -527,7 +532,7 @@ export default function App() {
     handleUndo,
     project.shots,
     seekToShot,
-    selectedShot.id,
+    selectedShot?.id,
     toggleZenMode,
   ]);
 
@@ -651,10 +656,15 @@ export default function App() {
   };
 
   const handleDeleteShot = (shotId: string) => {
-    if (project.shots.length <= 1) return;
-    const nextShots = project.shots.filter((s) => s.id !== shotId);
+    const nextShots = project.shots
+      .filter((s) => s.id !== shotId)
+      .map((s, i) => ({ ...s, code: `SH${String(i + 1).padStart(2, '0')}` }));
     commitProject((prev) => ({ ...prev, shots: nextShots }));
-    if (selectedShotId === shotId) setSelectedShotId(nextShots[0].id);
+    if (selectedShotId === shotId) setSelectedShotId(nextShots[0]?.id ?? null);
+    if (nextShots.length === 0) {
+      setIsPlaying(false);
+      setCurrentTime(0);
+    }
     notify('Removed shot from timeline and canvas.');
   };
 
@@ -1157,7 +1167,93 @@ export default function App() {
     }
   };
 
-  const handleUploadMedia = (shotId: string, file: File) => {
+  const handleImportNewMedia = (file: File) => {
+    const isVideo = file.type.startsWith('video/');
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = typeof reader.result === 'string' ? reader.result : '';
+      if (!url) return;
+      const idx = project.shots.length + 1;
+      const prevShot = project.shots[project.shots.length - 1];
+      const shotId = `shot-${Date.now()}`;
+      const revId = `rev-up-${Date.now()}`;
+      const cleanName = file.name.replace(/\.[^/.]+$/, '').slice(0, 40) || `Shot ${idx}`;
+      const newShot: Shot = {
+        id: shotId,
+        code: `SH${String(idx).padStart(2, '0')}`,
+        sceneNumber: prevShot ? prevShot.sceneNumber : 1,
+        title: cleanName,
+        shotType: isVideo ? 'Imported Video Clip' : 'Imported Still Frame',
+        duration: 5,
+        transition: 'cut',
+        actionPrompt: cleanName,
+        cameraMotion: isVideo ? 'static' : 'push-in',
+        characterIds: [],
+        propIds: [],
+        locationId: prevShot?.locationId || project.bible.locations[0]?.id,
+        parentShotId: prevShot?.id,
+        canvasPos: {
+          x: prevShot ? prevShot.canvasPos.x : 60,
+          y: prevShot ? prevShot.canvasPos.y + 200 : 270,
+        },
+        seed: Math.floor(100000 + Math.random() * 899999),
+        mediaType: isVideo ? 'video' : 'image',
+        mediaUrl: url,
+        activeRevisionId: revId,
+        revisions: [
+          {
+            id: revId,
+            version: 1,
+            mediaType: isVideo ? 'video' : 'image',
+            mediaUrl: url,
+            promptUsed: 'Direct media import',
+            providerUsed: file.name,
+            seed: 100000,
+            note: `Imported ${file.name}`,
+            createdAt: new Date().toISOString(),
+          },
+        ],
+        annotations: [],
+        grade: {
+          lut: project.bible.look.defaultLut,
+          exposure: 0,
+          contrast: 0,
+          saturation: 0,
+          temperature: 0,
+          vignette: 0,
+          grain: 0,
+          letterbox: false,
+        },
+        transform: { scale: 1, offsetX: 0, offsetY: 0, flipX: false },
+        voice: {
+          speakerName: 'Narrator',
+          text: '',
+          pitch: 1,
+          rate: 0.98,
+          volume: 0.9,
+          status: 'idle',
+        },
+        sfx: {
+          preset: 'none',
+          prompt: '',
+          volume: 0.5,
+          status: 'idle',
+        },
+        subtitle: '',
+      };
+      commitProject((prev) => ({ ...prev, shots: [...prev.shots, newShot] }));
+      setSelectedShotId(shotId);
+      setCanvasMode('frame');
+      notify(`Imported "${file.name}" as ${newShot.code}.`);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleUploadMedia = (shotId: string | null, file: File) => {
+    if (!shotId) {
+      handleImportNewMedia(file);
+      return;
+    }
     const isVideo = file.type.startsWith('video/');
     const reader = new FileReader();
     reader.onload = () => {
@@ -1364,13 +1460,14 @@ export default function App() {
     }
     setProject({
       ...loaded,
+      shots: loaded.shots || [],
       overlays: loaded.overlays || [],
       graphComments: loaded.graphComments || [],
       bgm: loaded.bgm || DEFAULT_BGM,
       captionStyle: loaded.captionStyle || DEFAULT_CAPTION_STYLE,
     });
     setHistory({ past: [], future: [] });
-    setSelectedShotId(loaded.shots[0].id);
+    setSelectedShotId(loaded.shots?.[0]?.id ?? null);
     setSelectedOverlayId(null);
     setCurrentTime(0);
     setActiveTab('studio');
@@ -1392,7 +1489,7 @@ export default function App() {
     setProjectLibrary(updatedList);
     setProject(cloned);
     setHistory({ past: [], future: [] });
-    setSelectedShotId(cloned.shots[0].id);
+    setSelectedShotId(cloned.shots?.[0]?.id ?? null);
     setSelectedOverlayId(null);
     setCurrentTime(0);
     notify(`Duplicated "${source.title}" in Project Library.`);
@@ -1422,7 +1519,7 @@ export default function App() {
       };
       setProject(normalized);
       setHistory({ past: [], future: [] });
-      setSelectedShotId(normalized.shots[0].id);
+      setSelectedShotId(normalized.shots?.[0]?.id ?? null);
       setSelectedOverlayId(null);
       setCurrentTime(0);
       notify(`Loaded project "${normalized.title}".`);
@@ -1458,24 +1555,10 @@ export default function App() {
             const blank = createBlankProject();
             setProject(blank);
             setHistory({ past: [], future: [] });
-            setSelectedShotId(blank.shots[0].id);
+            setSelectedShotId(null);
             setSelectedOverlayId(null);
             setCurrentTime(0);
-            notify('Created new film project (previous project saved in Library).');
-          });
-        }}
-        onLoadDemo={() => {
-          setIsPlaying(false);
-          void saveProjectToDb(project).then(() => {
-            const demo = { ...createDemoProject(), id: `proj-demo-${Date.now()}` };
-            setProject(demo);
-            setHistory({ past: [], future: [] });
-            setSelectedShotId(demo.shots[0].id);
-            setSelectedOverlayId(null);
-            setCurrentTime(0);
-            setActiveTab('studio');
-            setCanvasMode('frame');
-            notify('Loaded "RAIN AT STATION NINE" demo (previous project kept in Library).');
+            notify('Created new blank project.');
           });
         }}
         onImportProjectFile={(f) => void handleImportProjectFile(f)}
@@ -1518,6 +1601,7 @@ export default function App() {
               onImportMediaToShot={handleUploadMedia}
               onMoveShotOrder={handleMoveShotOrder}
               onToggleEntityOnShot={(kind, entityId) => {
+                if (!selectedShot) return;
                 updateShot(selectedShot.id, (prev) => {
                   if (kind === 'character') {
                     const exists = prev.characterIds.includes(entityId);
@@ -1560,6 +1644,7 @@ export default function App() {
                 cameraMotion?: CameraMotion;
                 sfxPreset?: SfxPreset;
               }) => {
+                if (!selectedShot) return;
                 updateShot(selectedShot.id, (prev) => ({
                   ...prev,
                   grade: patch.lut ? { ...prev.grade, lut: patch.lut } : prev.grade,
@@ -1583,7 +1668,7 @@ export default function App() {
             <CanvasStage
               shots={project.shots}
               selectedShot={selectedShot}
-              previousShot={getPreviousShot(selectedShot.id)}
+              previousShot={selectedShot ? getPreviousShot(selectedShot.id) : undefined}
               bible={project.bible}
               onChangeAspectRatio={(ratio: AspectRatio) => {
                 commitProject((p) => ({
@@ -1591,6 +1676,11 @@ export default function App() {
                   bible: { ...p.bible, look: { ...p.bible.look, aspectRatio: ratio } },
                 }));
                 notify(`Switched monitor aspect ratio to ${ratio}.`);
+              }}
+              onImportNewMedia={handleImportNewMedia}
+              onNavigateTab={(tab) => {
+                setIsPlaying(false);
+                setActiveTab(tab);
               }}
               graphComments={project.graphComments}
               canvasMode={canvasMode}
@@ -1727,7 +1817,7 @@ export default function App() {
 
             <ShotInspector
               shot={selectedShot}
-              previousShot={getPreviousShot(selectedShot.id)}
+              previousShot={selectedShot ? getPreviousShot(selectedShot.id) : undefined}
               bible={project.bible}
               width={rightWidth}
               collapsed={inspectorCollapsed}
@@ -1774,7 +1864,7 @@ export default function App() {
 
           <TimelineDock
             shots={project.shots}
-            selectedShotId={selectedShot.id}
+            selectedShotId={selectedShot?.id ?? null}
             overlays={activeOverlays}
             overlaysVisible={overlaysVisible}
             selectedOverlayId={selectedOverlayId}
@@ -1793,15 +1883,19 @@ export default function App() {
             playbackSpeed={playbackSpeed}
             onCyclePlaybackSpeed={handleCyclePlaybackSpeed}
             loop={loop}
-            onTogglePlay={() => setIsPlaying((p) => !p)}
+            onTogglePlay={() => {
+              if (project.shots.length > 0) setIsPlaying((p) => !p);
+            }}
             onSeek={(sec) => setCurrentTime(sec)}
             onStepFrame={handleStepFrame}
             onToggleLoop={() => setLoop((v) => !v)}
             onPrevShot={() => {
+              if (!selectedShot) return;
               const idx = project.shots.findIndex((s) => s.id === selectedShot.id);
               if (idx > 0) seekToShot(project.shots[idx - 1].id);
             }}
             onNextShot={() => {
+              if (!selectedShot) return;
               const idx = project.shots.findIndex((s) => s.id === selectedShot.id);
               if (idx >= 0 && idx < project.shots.length - 1) {
                 seekToShot(project.shots[idx + 1].id);
@@ -1981,24 +2075,10 @@ export default function App() {
             const blank = createBlankProject();
             setProject(blank);
             setHistory({ past: [], future: [] });
-            setSelectedShotId(blank.shots[0].id);
+            setSelectedShotId(null);
             setSelectedOverlayId(null);
             setCurrentTime(0);
-            notify('Created new film project (previous project saved in Library).');
-          });
-        }}
-        onLoadDemo={() => {
-          setIsPlaying(false);
-          void saveProjectToDb(project).then(() => {
-            const demo = { ...createDemoProject(), id: `proj-demo-${Date.now()}` };
-            setProject(demo);
-            setHistory({ past: [], future: [] });
-            setSelectedShotId(demo.shots[0].id);
-            setSelectedOverlayId(null);
-            setCurrentTime(0);
-            setActiveTab('studio');
-            setCanvasMode('frame');
-            notify('Loaded "RAIN AT STATION NINE" demo (previous project kept in Library).');
+            notify('Created new blank project.');
           });
         }}
         onImportProjectFile={(f) => void handleImportProjectFile(f)}

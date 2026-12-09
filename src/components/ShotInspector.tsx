@@ -43,7 +43,7 @@ import { t } from '../lib/i18n';
 type InspectorTab = 'generate' | 'grade' | 'audio' | 'notes';
 
 interface ShotInspectorProps {
-  shot: Shot;
+  shot: Shot | null;
   previousShot?: Shot;
   bible: ContinuityBibleData;
   width: number;
@@ -144,7 +144,11 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
           : '';
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       recordChunksRef.current = [];
-      const targetShotId = shot.id;
+      const targetShotId = shot?.id;
+      if (!targetShotId) {
+        stream.getTracks().forEach((tr) => tr.stop());
+        return;
+      }
 
       recorder.ondataavailable = (ev) => {
         if (ev.data.size > 0) recordChunksRef.current.push(ev.data);
@@ -184,29 +188,32 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
   };
 
   const handleUploadAudioFile = (kind: 'voice' | 'sfx', file: File) => {
+    if (!shot) return;
+    const targetId = shot.id;
+    const targetCode = shot.code;
     const reader = new FileReader();
     reader.onload = () => {
       const url = typeof reader.result === 'string' ? reader.result : '';
       if (!url) return;
       if (kind === 'voice') {
-        onUpdateShot(shot.id, (prev) => ({
+        onUpdateShot(targetId, (prev) => ({
           ...prev,
           voice: { ...prev.voice, audioUrl: url, status: 'ready' },
         }));
-        onNotify?.(`Attached Voice-Over "${file.name}" to ${shot.code}.`);
+        onNotify?.(`Attached Voice-Over "${file.name}" to ${targetCode}.`);
       } else {
-        onUpdateShot(shot.id, (prev) => ({
+        onUpdateShot(targetId, (prev) => ({
           ...prev,
           sfx: { ...prev.sfx, preset: 'custom', audioUrl: url, status: 'ready' },
         }));
-        onNotify?.(`Attached SFX "${file.name}" to ${shot.code}.`);
+        onNotify?.(`Attached SFX "${file.name}" to ${targetCode}.`);
       }
     };
     reader.readAsDataURL(file);
   };
 
   const compiled = useMemo(
-    () => compileShotPrompt(shot, bible, undefined, previousShot),
+    () => (shot ? compileShotPrompt(shot, bible, undefined, previousShot) : null),
     [shot, bible, previousShot]
   );
 
@@ -220,6 +227,35 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
         >
           <ChevronRight className="w-4 h-4 rotate-180" />
         </button>
+      </aside>
+    );
+  }
+
+  if (!shot || !compiled) {
+    return (
+      <aside
+        style={{ width }}
+        className="shrink-0 bg-[#101217] border-l border-white/[0.07] flex flex-col min-h-0"
+      >
+        <div className="h-10 shrink-0 px-3 border-b border-white/[0.06] flex items-center justify-between bg-[#13161D]">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9BA3B0]">
+            Inspector
+          </span>
+          <button
+            onClick={onToggleCollapse}
+            title="Collapse Inspector"
+            className="p-1 rounded-md text-[#7F8796] hover:text-white hover:bg-white/[0.07]"
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+        <div className="flex-1 flex flex-col items-center justify-center p-6 text-center gap-2">
+          <Sliders className="w-6 h-6 text-[#4A5364]" />
+          <div className="text-[12px] font-medium text-[#C8CFD9]">No Clip Selected</div>
+          <div className="text-[11px] text-[#788192] leading-relaxed">
+            Import a photo/video, add a shot, or build from Script to edit AI prompts, color grading, keyframes, and audio here.
+          </div>
+        </div>
       </aside>
     );
   }

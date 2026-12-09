@@ -46,7 +46,7 @@ type BinTab = 'media' | 'cast' | 'audio' | 'text' | 'overlay' | 'fx';
 
 interface ShotSidebarProps {
   shots: Shot[];
-  selectedShot: Shot;
+  selectedShot: Shot | null;
   bible: ContinuityBibleData;
   bgm: BgmTrackConfig;
   captionStyle: CaptionStyleConfig;
@@ -63,7 +63,7 @@ interface ShotSidebarProps {
   onSelectShot: (shotId: string) => void;
   onDoubleClickShot: (shotId: string) => void;
   onAddShot: () => void;
-  onImportMediaToShot: (shotId: string, file: File) => void;
+  onImportMediaToShot: (shotId: string | null, file: File) => void;
   onMoveShotOrder: (shotId: string, dir: -1 | 1) => void;
   onToggleEntityOnShot: (kind: 'character' | 'prop' | 'location', entityId: string) => void;
   onUpdateBgm: (next: BgmTrackConfig) => void;
@@ -91,7 +91,7 @@ const CAPTION_PRESETS: {
     id: 'cinema-clean',
     name: 'Cinema Subtitle',
     previewClass: 'bg-black/75 text-[#F4F6F9] font-medium px-2.5 py-0.5 rounded',
-    sample: 'They told me Station Nine closed.',
+    sample: 'Your cinema subtitle appears here.',
   },
   {
     id: 'capcut-yellow',
@@ -331,7 +331,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0];
-              if (f) onImportMediaToShot(selectedShot.id, f);
+              if (f) onImportMediaToShot(selectedShot?.id ?? null, f);
               e.target.value = '';
             }}
           />
@@ -342,8 +342,36 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
           {/* ===================== TAB 1: MEDIA POOL (SHOTS) ===================== */}
           {binTab === 'media' && (
             <div className="space-y-1.5">
+              {shots.length === 0 && (
+                <div className="p-3.5 rounded-lg bg-[#14171E] border border-dashed border-white/[0.1] text-center space-y-2.5 my-2">
+                  <div className="text-[11px] font-medium text-[#DCE1EA]">
+                    Media Pool Empty
+                  </div>
+                  <div className="text-[10px] text-[#7D8696] leading-relaxed">
+                    Import a local photo/video, add a shot, or start from Script / UGC Affiliate.
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => mediaUploadRef.current?.click()}
+                      className="w-full py-1.5 px-2.5 rounded-md bg-[#E5A93B] hover:bg-[#F0B84D] text-[#0B0C0E] text-[10.5px] font-semibold flex items-center justify-center gap-1.5"
+                    >
+                      <Upload className="w-3 h-3" />
+                      <span>Import Photo / Video</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onAddShot}
+                      className="w-full py-1.5 px-2.5 rounded-md bg-white/[0.06] hover:bg-white/[0.11] text-[#DCE1EA] text-[10.5px] font-medium flex items-center justify-center gap-1.5"
+                    >
+                      <Plus className="w-3 h-3 text-[#E5A93B]" />
+                      <span>Add Blank Shot</span>
+                    </button>
+                  </div>
+                </div>
+              )}
               {shots.map((shot, idx) => {
-                const active = shot.id === selectedShot.id;
+                const active = shot.id === selectedShot?.id;
                 const openFixes = shot.annotations.filter((a) => a.status === 'open').length;
 
                 return (
@@ -432,13 +460,16 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
             <div className="space-y-3">
               <div className="text-[10px] text-[#7D8696]">
                 Click any asset to attach or detach its Continuity Lock on{' '}
-                <strong className="text-[#E5A93B]">{selectedShot.code}</strong>:
+                <strong className="text-[#E5A93B]">{selectedShot?.code || 'No Clip'}</strong>:
               </div>
 
               <div className="space-y-1.5">
                 <div className="text-[9.5px] font-mono uppercase text-[#7C8594]">Characters</div>
+                {bible.characters.length === 0 && (
+                  <div className="text-[10px] text-[#666E7C]">No characters in Bible yet.</div>
+                )}
                 {bible.characters.map((ch) => {
-                  const linked = selectedShot.characterIds.includes(ch.id);
+                  const linked = Boolean(selectedShot?.characterIds.includes(ch.id));
                   return (
                     <button
                       key={ch.id}
@@ -475,7 +506,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                   <span>Rooms &amp; Buildings (Sets)</span>
                 </div>
                 {bible.locations.map((loc) => {
-                  const linked = selectedShot.locationId === loc.id;
+                  const linked = selectedShot?.locationId === loc.id;
                   return (
                     <button
                       key={loc.id}
@@ -513,7 +544,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                     <span>Props &amp; Products</span>
                   </div>
                   {bible.props.map((pr) => {
-                    const linked = selectedShot.propIds.includes(pr.id);
+                    const linked = Boolean(selectedShot?.propIds.includes(pr.id));
                     return (
                       <button
                         key={pr.id}
@@ -689,12 +720,12 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
 
               <div className="space-y-1.5 pt-2 border-t border-white/[0.06]">
                 <div className="text-[9.5px] font-mono uppercase text-[#E5B06B]">
-                  A2 Foley SFX for {selectedShot.code}
+                  A2 Foley SFX for {selectedShot?.code || 'Selected Clip'}
                 </div>
                 {(Object.keys(SFX_PRESET_LABELS) as SfxPreset[])
                   .filter((k) => k !== 'custom')
                   .map((key) => {
-                    const active = selectedShot.sfx.preset === key;
+                    const active = selectedShot?.sfx.preset === key;
                     return (
                       <div
                         key={key}
@@ -1139,11 +1170,11 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
             <div className="space-y-3">
               <div className="space-y-1.5">
                 <div className="text-[9.5px] font-mono uppercase text-[#E5A93B]">
-                  Color LUTs ({selectedShot.code})
+                  Color LUTs ({selectedShot?.code || 'No Clip'})
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {(Object.keys(LUT_PRESET_INFO) as LutPreset[]).map((k) => {
-                    const active = selectedShot.grade.lut === k;
+                    const active = selectedShot?.grade.lut === k;
                     return (
                       <button
                         key={k}
@@ -1179,7 +1210,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                       type="button"
                       onClick={() => onApplyShotQuickFx({ transition: id })}
                       className={`py-1.5 rounded-md text-[10px] border ${
-                        selectedShot.transition === id
+                        selectedShot?.transition === id
                           ? 'bg-[#142536] border-[#7CC2F5] text-[#A9D7FB]'
                           : 'bg-[#14171E] border-white/[0.07] text-[#9BA3B0]'
                       }`}
@@ -1211,7 +1242,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                       type="button"
                       onClick={() => onApplyShotQuickFx({ cameraMotion: id })}
                       className={`py-1.5 px-2 rounded-md text-[10px] text-left border ${
-                        selectedShot.cameraMotion === id
+                        selectedShot?.cameraMotion === id
                           ? 'bg-[#12261E] border-[#34B37E] text-[#6EE2AF]'
                           : 'bg-[#14171E] border-white/[0.07] text-[#9BA3B0]'
                       }`}
@@ -1256,27 +1287,30 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
             <div className="grid grid-cols-3 gap-1">
               <button
                 type="button"
+                disabled={shots.length === 0}
                 onClick={() => onStartBatch('image')}
                 title="Batch generate AI frames for all shots"
-                className="flex items-center justify-center gap-1 py-1 rounded bg-white/[0.05] hover:bg-white/[0.1] text-[10px] text-[#E6EAF0] border border-white/[0.06]"
+                className="flex items-center justify-center gap-1 py-1 rounded bg-white/[0.05] hover:bg-white/[0.1] text-[10px] text-[#E6EAF0] border border-white/[0.06] disabled:opacity-35 disabled:pointer-events-none"
               >
                 <ImageIcon className="w-2.5 h-2.5 text-[#E5A93B]" />
                 <span>Frames</span>
               </button>
               <button
                 type="button"
+                disabled={shots.length === 0}
                 onClick={() => onStartBatch('video')}
                 title="Batch animate Img2Vid across all shots"
-                className="flex items-center justify-center gap-1 py-1 rounded bg-white/[0.05] hover:bg-white/[0.1] text-[10px] text-[#95CAF5] border border-white/[0.06]"
+                className="flex items-center justify-center gap-1 py-1 rounded bg-white/[0.05] hover:bg-white/[0.1] text-[10px] text-[#95CAF5] border border-white/[0.06] disabled:opacity-35 disabled:pointer-events-none"
               >
                 <Video className="w-2.5 h-2.5" />
                 <span>Videos</span>
               </button>
               <button
                 type="button"
+                disabled={shots.length === 0}
                 onClick={() => onStartBatch('voice')}
                 title="Batch synthesize Voice-Over for all dialogue shots"
-                className="flex items-center justify-center gap-1 py-1 rounded bg-white/[0.05] hover:bg-white/[0.1] text-[10px] text-[#B69CF5] border border-white/[0.06]"
+                className="flex items-center justify-center gap-1 py-1 rounded bg-white/[0.05] hover:bg-white/[0.1] text-[10px] text-[#B69CF5] border border-white/[0.06] disabled:opacity-35 disabled:pointer-events-none"
               >
                 <Mic className="w-2.5 h-2.5" />
                 <span>Voices</span>

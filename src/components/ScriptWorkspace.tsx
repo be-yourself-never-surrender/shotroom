@@ -69,10 +69,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
   onApplyBreakdown,
   onNotify,
 }) => {
-  const [premise, setPremise] = useState(
-    logline ||
-      'A lonely sound archivist discovers a subway platform that only opens at 11:58 PM on rainy nights.'
-  );
+  const [premise, setPremise] = useState(logline || '');
 
   // Derive initial value + unit from saved targetDurationSeconds
   const initialSplit = useMemo(() => {
@@ -88,9 +85,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
   const [durationVal, setDurationVal] = useState<string>(String(initialSplit.val));
   const [durationUnit, setDurationUnit] = useState<DurationUnit>(initialSplit.unit);
   const [avgBeatSeconds, setAvgBeatSeconds] = useState<number>(6);
-  const [visualStyle, setVisualStyle] = useState(
-    'ARRI Alexa Mini LF, 40mm anamorphic, tungsten practicals against wet nocturnal shadows'
-  );
+  const [visualStyle, setVisualStyle] = useState('');
   const [generating, setGenerating] = useState(false);
   const [scanningCast, setScanningCast] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);

@@ -2,6 +2,8 @@
 @import "./styles/timeline.css";
 @import "./styles/node-graph.css";
 @import "./styles/workspaces.css";
+@import "./styles/scopes.css";
+@import "./styles/modals.css";
 
 @tailwind base;
 @tailwind components;

@@ -32,7 +32,11 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
-from .fountain_parser import export_cmx3600_edl, export_opentimelineio
+from .comfyui_compiler import compile_flux_still_workflow, compile_video_i2v_workflow
+from .continuity_auditor import audit_project_continuity
+from .fountain_parser import export_cmx3600_edl, export_fcpxml, export_opentimelineio
+from .subtitle_engine import export_ass_karaoke
+from dataclasses import asdict
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DIST_DIR = ROOT_DIR / "dist"
@@ -259,6 +263,58 @@ class ShotroomStudioHandler(BaseHTTPRequestHandler):
                 self._send_json(400, {"error": err or "Invalid project JSON."})
                 return
             self._send_json(200, export_opentimelineio(body))
+            return
+
+        if path == "/api/export/fcpxml":
+            body, err = self._read_json_body()
+            if err or body is None:
+                self._send_json(400, {"error": err or "Invalid project JSON."})
+                return
+            xml_bytes = export_fcpxml(body).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/xml; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="shotroom.fcpxml"')
+            self.send_header("Content-Length", str(len(xml_bytes)))
+            self.end_headers()
+            self.wfile.write(xml_bytes)
+            return
+
+        if path == "/api/export/ass":
+            body, err = self._read_json_body()
+            if err or body is None:
+                self._send_json(400, {"error": err or "Invalid project JSON."})
+                return
+            ass_bytes = export_ass_karaoke(body).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="shotroom_karaoke.ass"')
+            self.send_header("Content-Length", str(len(ass_bytes)))
+            self.end_headers()
+            self.wfile.write(ass_bytes)
+            return
+
+        if path == "/api/audit/continuity":
+            body, err = self._read_json_body()
+            if err or body is None:
+                self._send_json(400, {"error": err or "Invalid project JSON."})
+                return
+            self._send_json(200, asdict(audit_project_continuity(body)))
+            return
+
+        if path == "/api/comfyui/compile":
+            body, err = self._read_json_body()
+            if err or body is None:
+                self._send_json(400, {"error": err or "Invalid request payload."})
+                return
+            shot = body.get("shot") or {}
+            bible = body.get("bible") or {}
+            mode = str(body.get("mode") or "still")
+            graph = (
+                compile_video_i2v_workflow(shot, bible)
+                if mode == "i2v"
+                else compile_flux_still_workflow(shot, bible)
+            )
+            self._send_json(200, graph)
             return
 
         if path == "/api/comfyui/queue":

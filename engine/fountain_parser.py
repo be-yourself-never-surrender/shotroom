@@ -366,6 +366,62 @@ def export_opentimelineio(project: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def export_fcpxml(project: dict[str, Any]) -> str:
+    """Export a Shotroom project to Final Cut Pro / DaVinci Resolve FCPXML 1.10."""
+    look = project.get("bible", {}).get("look", {})
+    fps = int(look.get("fps") or 24)
+    ratio = str(look.get("aspectRatio") or "16:9")
+    width, height = (1080, 1920) if ratio == "9:16" else (1920, 1080)
+    title = str(project.get("title") or "SHOTROOM PROJECT").replace("&", "&amp;").replace('"', "&quot;")
+    shots = project.get("shots") or []
+
+    frame_dur = f"100/{fps * 100}s"
+    total_frames = sum(max(1, int(round(float(s.get("duration") or 4.0) * fps))) for s in shots)
+    seq_dur = f"{total_frames * 100}/{fps * 100}s"
+
+    asset_lines: list[str] = []
+    clip_lines: list[str] = []
+    offset_frames = 0
+
+    for idx, shot in enumerate(shots):
+        code = str(shot.get("code") or f"SH{idx + 1:02d}")
+        name = str(shot.get("title") or code).replace("&", "&amp;").replace('"', "&quot;")
+        frames = max(1, int(round(float(shot.get("duration") or 4.0) * fps)))
+        dur_str = f"{frames * 100}/{fps * 100}s"
+        off_str = f"{offset_frames * 100}/{fps * 100}s"
+        rid = f"r{idx + 2}"
+        asset_lines.append(
+            f'    <asset id="{rid}" name="{code}_{name}" start="0s" duration="{dur_str}" hasVideo="1" format="r1" />'
+        )
+        clip_lines.append(
+            f'            <asset-clip ref="{rid}" offset="{off_str}" name="{code} - {name}" start="0s" duration="{dur_str}" />'
+        )
+        offset_frames += frames
+
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        "<!DOCTYPE fcpxml>",
+        '<fcpxml version="1.10">',
+        "  <resources>",
+        f'    <format id="r1" name="FFVideoFormat{height}p{fps}" frameDuration="{frame_dur}" width="{width}" height="{height}" />',
+        *asset_lines,
+        "  </resources>",
+        "  <library>",
+        f'    <event name="{title}">',
+        f'      <project name="{title}">',
+        f'        <sequence format="r1" duration="{seq_dur}" tcStart="3600s" tcFormat="NDF">',
+        "          <spine>",
+        *clip_lines,
+        "          </spine>",
+        "        </sequence>",
+        "      </project>",
+        "    </event>",
+        "  </library>",
+        "</fcpxml>",
+    ]
+    return "\n".join(lines) + "\n"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Shotroom Fountain parser & DaVinci Resolve EDL/OTIO exporter."

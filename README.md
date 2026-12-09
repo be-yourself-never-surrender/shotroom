@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-E5A93B?style=flat-square" alt="MIT License" /></a>
-  <img src="https://img.shields.io/badge/Stack-TypeScript%20%7C%20CSS%20%7C%20GLSL%20%7C%20Python%20%7C%20PHP-181C24?style=flat-square" alt="Polyglot Stack" />
+  <img src="https://img.shields.io/badge/Stack-TypeScript%20%7C%20C%2B%2B17%20%7C%20Python%20%7C%20GLSL%20%7C%20CSS%20%7C%20PHP-181C24?style=flat-square" alt="Polyglot Stack" />
   <img src="https://img.shields.io/badge/Export-MP4%20H.264%2FAAC%20%2B%20ProRes-34B37E?style=flat-square" alt="Export Formats" />
   <img src="https://img.shields.io/badge/Deploy-Docker%20%7C%20Node%20%7C%20cPanel-58B8E8?style=flat-square" alt="Deployment Options" />
   <a href="./CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-Welcome-E5A93B?style=flat-square" alt="PRs Welcome" /></a>
@@ -66,13 +66,14 @@ flowchart LR
 
 | Layer | Language | Path | Purpose |
 | --- | --- | --- | --- |
-| **Studio Application** | TypeScript + React 18 | `src/` | Edit Monitor, WebGL2 Monitor Bridge, Rec.709 RGB Scope, Continuity Node Graph, 6-Track NLE, WebCodecs MP4 Muxer, CMX 3600 EDL |
-| **Cinema Hardware CSS System** | Modular CSS | `src/styles/` (`cinema-system.css`, `timeline.css`, `node-graph.css`, `workspaces.css`) | Calibrated dark-room luminance tokens, ARRI viewfinder reticles, recessed SMPTE timecode wells, 6-track NLE rails, tactile bevel controls |
-| **GPU Color & Scope Shaders** | GLSL 300 es | `src/shaders/` (`cinemaGrade.frag.glsl`, `chromaKey.frag.glsl`, `scopeWaveform.frag.glsl`) | Real-time WebGL2 LUTs (`Kodak 2383`, `Neo-Noir`, `Bleach Bypass`, `Golden Hour`, `Mono 35mm`), optical vignette, 35mm grain, YCbCr chroma-key despill & IRE waveform |
-| **Python 3 Cinema Studio Engine** | Python 3 (Zero-Dep Stdlib) | `engine/` (`shotroom_server.py`, `fountain_parser.py`, `mastering.py`) | Local studio HTTP server, disk project store, Fountain parser, CMX 3600 `.edl` & OpenTimelineIO `.otio` exporter, ComfyUI queue bridge, and FFmpeg ProRes / DNxHR / HEVC / `-14 LUFS` mastering |
+| **Studio Workbench UI** | TypeScript + React 18 | `src/` | Edit Monitor, WebGL2 Monitor Bridge, Rec.709 RGB Scope, Continuity Node Graph, 6-Track NLE, WebCodecs MP4 Muxer, CMX 3600 EDL |
+| **Native Media & DSP Core** | C++17 (Zero-Dep) | `native/` (`color_science`, `audio_dsp`, `timeline_math`, `compositor`) | Compiled CLI & static library (`shotroom-core`): Adobe `.cube` 3D LUT tetrahedral engine, ACEScg/Filmic color math, ITU-R BS.1770-4 / EBU R128 LUFS metering, lookahead sidechain WAV ducker, YCbCr chroma-key compositor & SMPTE 29.97 drop-frame solver |
+| **Python 3 Cinema Studio Engine** | Python 3 (Zero-Dep Stdlib) | `engine/` (`shotroom_server`, `comfyui_compiler`, `continuity_auditor`, `subtitle_engine`, `ai_router`, `ugc_campaign`, `fountain_parser`, `mastering`) | Local studio server, ComfyUI Flux/IP-Adapter/Inpaint/Wan2.1 graph compiler, quantitative Continuity QC auditor, CapCut/TikTok `.ass` karaoke subtitles, headless 9:16 UGC batch compiler, CMX 3600 `.edl` / OpenTimelineIO `.otio` / FCPXML 1.10 interchange, and FFmpeg ProRes / DNxHR / HEVC / `-14 LUFS` mastering |
+| **GPU Color & Optics Shaders** | GLSL 300 es | `src/shaders/` (7 fragment shaders) | Real-time LUT grading, 35mm Kodak Vision3 halation/bloom, anamorphic streak & lens optics, YCbCr chroma-key despill, GPU transitions, Rec.709 waveform & CbCr vectorscope |
+| **Cinema Hardware CSS System** | Modular CSS | `src/styles/` (6 stylesheets) | Calibrated dark-room luminance tokens, ARRI viewfinder reticles, recessed SMPTE timecode wells, 6-track NLE rails, scope bezels & dialog styling |
 | **Standalone Node Production Server** | JavaScript (Node ESM) | `server/index.mjs`, `server/server.test.mjs` | Zero-dependency static SPA host + SSRF-hardened `/api/ai-proxy` & `/api/health` with `node:test` integration suite |
 | **Shared-Hosting PHP API** | PHP 8.2 | `deploy/cpanel/api/` (`ai-proxy.php`, `health.php`) | Drop-in cPanel / Apache / LiteSpeed `/api/ai-proxy` & `/api/health` with cURL binary base64 & SSRF protection |
-| **Container, Deploy & CI** | Dockerfile, Bash, YAML | `Dockerfile`, `scripts/deploy-cpanel.sh`, `scripts/setup.sh`, `.github/workflows/ci.yml` | One-command Docker self-hosting, automated cPanel deploy & multi-language CI (Vitest, `node:test`, Python `unittest`, `php -l`) |
+| **Build, Container & CI** | CMake, Makefile, Bash, Dockerfile, YAML | `native/CMakeLists.txt`, `scripts/deploy-cpanel.sh`, `Dockerfile`, `.github/workflows/ci.yml` | Cross-platform C++17 build, one-command Docker self-hosting, cPanel deploy & 6-language CI verification |
 
 ---
 
@@ -155,15 +156,29 @@ python3 scripts/shotroom_ffmpeg.py ugc-ad.mp4 --profile tiktok-9x16
 python3 scripts/shotroom_ffmpeg.py my-film.mp4 --profile contact-sheet
 ```
 
-### Automated Verification & Test Suites
-
-Shotroom ships with multi-language automated test coverage across TypeScript, Node.js, Python, and PHP:
+### Option 6: Build & Run the Native C++17 Media Core (`shotroom-core`)
 
 ```bash
-yarn typecheck      # Strict TypeScript compilation check
-yarn test           # Vitest suite (NLE keyframes, karaoke, audio ducking, continuity prompt compiler, CMX 3600 EDL)
-yarn test:server    # Node.js built-in test runner (HTTP server routes + SSRF metadata/loopback security guard)
-yarn test:python    # Python unittest suite (Fountain parser, EDL/OTIO interchange, FFmpeg profiles, SSRF guard)
+# Build native CLI + run 23 C++17 DSP/Color/SMPTE unit tests (GCC / Clang / CMake)
+make -C native all
+make -C native test
+
+# Generate an Adobe .cube 3D film-stock LUT or inspect EBU R128 LUFS of a WAV master
+./native/build/shotroom-core lut-gen kodak-2383 33 > kodak_2383.cube
+./native/build/shotroom-core wav-lufs voiceover.wav
+./native/build/shotroom-core timecode 1800 29.97
+```
+
+### Automated Verification & Test Suites
+
+Shotroom ships with automated test coverage across TypeScript, C++17, Python, Node.js, GLSL, and PHP:
+
+```bash
+yarn typecheck          # Strict TypeScript compilation check
+yarn test               # Vitest suite (NLE keyframes, karaoke, audio ducking, continuity compiler, EDL, 7 GLSL shaders)
+make -C native test     # Native C++17 tests (3D .cube LUTs, ACEScg, BS.1770 LUFS, sidechain ducker, chroma-key, 29.97 DF)
+yarn test:server        # Node.js built-in test runner (HTTP server routes + SSRF metadata/loopback guard)
+yarn test:python        # Python unittest suite (ComfyUI compiler, Continuity QC, ASS karaoke, FCPXML/EDL/OTIO, UGC batch)
 ```
 
 ---

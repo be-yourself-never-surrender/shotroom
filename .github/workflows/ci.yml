@@ -8,7 +8,7 @@ on:
 
 jobs:
   verify:
-    name: Typecheck, Unit Tests, Build & Polyglot Verification
+    name: Multi-Language Build & Test (TypeScript, C++17, Python, Node, PHP, GLSL)
     runs-on: ubuntu-latest
 
     steps:
@@ -21,26 +21,32 @@ jobs:
           node-version: 22
           cache: yarn
 
-      - name: Install dependencies
+      - name: Install frontend dependencies
         run: yarn install --frozen-lockfile
 
       - name: TypeScript typecheck
         run: yarn typecheck
 
-      - name: Frontend NLE & Continuity unit tests (Vitest)
+      - name: Frontend NLE, Continuity, EDL & GLSL Shader unit tests (Vitest)
         run: yarn test
 
-      - name: Production build (Vite + GLSL shaders)
+      - name: Production Vite build (TypeScript + Modular CSS + GLSL 300 es)
         run: yarn build
+
+      - name: Build & execute Native C++17 Media Core & DSP tests (g++)
+        run: |
+          make -C native all
+          make -C native test
+          ./native/build/shotroom-core timecode 1800 29.97
 
       - name: Standalone Node.js server integration & SSRF security tests
         run: |
           node --check server/index.mjs
           node --test server/server.test.mjs
 
-      - name: Python 3 Studio Engine compile & unit tests (Fountain, EDL, OTIO, Mastering, SSRF)
+      - name: Python 3 Studio Engine compile & unit tests (ComfyUI, QC, ASS, EDL/OTIO/FCPXML, UGC)
         run: |
-          python3 -m py_compile engine/__init__.py engine/fountain_parser.py engine/mastering.py engine/shotroom_server.py server/proxy.py scripts/shotroom_ffmpeg.py
+          python3 -m py_compile engine/*.py server/proxy.py scripts/shotroom_ffmpeg.py
           python3 -m unittest discover -s engine/tests -v
 
       - name: Verify PHP 8.2 cPanel API endpoints

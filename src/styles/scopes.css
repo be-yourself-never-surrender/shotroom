@@ -1,0 +1,43 @@
+/* ==========================================================================
+   SHOTROOM BROADCAST COLOR SCOPES & TELEMETRY STYLESHEET
+   Dedicated calibrated scope bezels, IRE graticule labels, and GPU badges.
+   ========================================================================== */
+
+.sr-scope-panel {
+  background: linear-gradient(180deg, #10141c 0%, #0b0e14 100%);
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  border-radius: 8px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.045),
+    0 6px 18px rgba(0, 0, 0, 0.36);
+}
+
+.sr-scope-canvas-well {
+  position: relative;
+  background: #06080c;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  border-radius: 6px;
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.85);
+  overflow: hidden;
+}
+
+.sr-scope-metric {
+  background: rgba(6, 8, 12, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.055);
+  border-radius: 5px;
+  font-family: var(--sr-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-gpu-pill-live {
+  background: rgba(18, 38, 30, 0.92);
+  border: 1px solid rgba(52, 179, 126, 0.58);
+  color: #6ee2af;
+  box-shadow: inset 0 1px 0 rgba(110, 226, 175, 0.14);
+}
+
+.sr-gpu-pill-fallback {
+  background: rgba(32, 29, 20, 0.92);
+  border: 1px solid rgba(229, 169, 59, 0.48);
+  color: #f2c974;
+}

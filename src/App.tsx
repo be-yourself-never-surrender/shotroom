@@ -1531,7 +1531,7 @@ export default function App() {
       : `${providers.image.provider} + ${providers.video.provider}`;
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#0B0C0E] text-[#F0F2F5]">
+    <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#0A0A0B] text-[#F0F2F5]">
       <TopBar
         title={project.title}
         onTitleChange={(title) => commitProject((p) => ({ ...p, title }), false)}
@@ -1942,7 +1942,7 @@ export default function App() {
 
       <Suspense
         fallback={
-          <div className="flex-1 flex items-center justify-center bg-[#0E1014] text-[12px] font-mono text-[#8A93A3]">
+          <div className="flex-1 flex items-center justify-center bg-[#0D0D0F] text-[12px] font-mono text-[#8A93A3]">
             Loading workspace...
           </div>
         }

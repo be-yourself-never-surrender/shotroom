@@ -19,8 +19,8 @@ interface ScopeTelemetry {
 }
 
 /**
- * Live Rec.709 RGB Histogram / Luma / RGB Parade Color Scope for the Inspector Grade tab.
- * Samples the active shot frame through the current LUT & grading curve on an offscreen canvas.
+ * Calibrated Rec.709 RGB Histogram / Luma / RGB Parade Scope with dedicated left IRE axis
+ * (zero overlapping labels) inspired by DaVinci Resolve & Baselight grading scopes.
  */
 export const ColorScopeHistogram: React.FC<ColorScopeHistogramProps> = ({
   mediaUrl,
@@ -105,10 +105,10 @@ export const ColorScopeHistogram: React.FC<ColorScopeHistogramProps> = ({
         const H = scopeCanvas.height;
 
         ctx.clearRect(0, 0, W, H);
-        ctx.fillStyle = '#07090D';
+        ctx.fillStyle = '#0B0B0D';
         ctx.fillRect(0, 0, W, H);
 
-        // IRE graticule lines (25 / 50 / 75 IRE)
+        // Subtle calibrated 25 / 50 / 75 IRE horizontal & vertical graticules
         ctx.strokeStyle = 'rgba(255,255,255,0.06)';
         ctx.lineWidth = 1;
         for (let q = 1; q <= 3; q++) {
@@ -132,19 +132,18 @@ export const ColorScopeHistogram: React.FC<ColorScopeHistogramProps> = ({
           xOffset: number,
           width: number
         ) => {
-          // Ignore absolute 0/255 spikes slightly so midtone distribution remains readable
           let peak = 1;
-          for (let i = 2; i < 254; i++) {
+          for (let i = 3; i < 253; i++) {
             if (bins[i] > peak) peak = bins[i];
           }
-          peak = Math.max(peak, Math.round(count * 0.008));
+          peak = Math.max(peak, Math.round(count * 0.01));
 
           ctx.beginPath();
           ctx.moveTo(xOffset, H);
           for (let i = 0; i < 256; i++) {
             const x = xOffset + (i / 255) * width;
             const norm = Math.min(1, bins[i] / peak);
-            const y = H - norm * (H - 8) - 2;
+            const y = H - norm * (H - 6) - 1;
             ctx.lineTo(x, y);
           }
           ctx.lineTo(xOffset + width, H);
@@ -156,29 +155,29 @@ export const ColorScopeHistogram: React.FC<ColorScopeHistogramProps> = ({
           for (let i = 0; i < 256; i++) {
             const x = xOffset + (i / 255) * width;
             const norm = Math.min(1, bins[i] / peak);
-            const y = H - norm * (H - 8) - 2;
+            const y = H - norm * (H - 6) - 1;
             if (i === 0) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
           }
           ctx.strokeStyle = stroke;
-          ctx.lineWidth = 1.2;
+          ctx.lineWidth = 1.15;
           ctx.stroke();
         };
 
         if (mode === 'luma') {
-          drawCurve(binsY, 'rgba(232, 236, 244, 0.92)', 'rgba(229, 169, 59, 0.22)', 0, W);
+          drawCurve(binsY, 'rgba(232, 232, 236, 0.92)', 'rgba(232, 232, 236, 0.14)', 0, W);
         } else if (mode === 'parade') {
           const segW = W / 3;
-          drawCurve(binsR, 'rgba(248, 102, 102, 0.92)', 'rgba(248, 102, 102, 0.22)', 0, segW - 2);
-          drawCurve(binsG, 'rgba(72, 214, 146, 0.92)', 'rgba(72, 214, 146, 0.22)', segW + 1, segW - 2);
-          drawCurve(binsB, 'rgba(94, 168, 255, 0.92)', 'rgba(94, 168, 255, 0.22)', segW * 2 + 2, segW - 2);
+          drawCurve(binsR, 'rgba(224, 96, 96, 0.9)', 'rgba(224, 96, 96, 0.18)', 0, segW - 2);
+          drawCurve(binsG, 'rgba(84, 192, 134, 0.9)', 'rgba(84, 192, 134, 0.18)', segW + 1, segW - 2);
+          drawCurve(binsB, 'rgba(92, 154, 232, 0.9)', 'rgba(92, 154, 232, 0.18)', segW * 2 + 2, segW - 2);
         } else {
           ctx.globalCompositeOperation = 'screen';
-          drawCurve(binsR, 'rgba(248, 102, 102, 0.88)', 'rgba(248, 102, 102, 0.22)', 0, W);
-          drawCurve(binsG, 'rgba(72, 214, 146, 0.88)', 'rgba(72, 214, 146, 0.20)', 0, W);
-          drawCurve(binsB, 'rgba(94, 168, 255, 0.88)', 'rgba(94, 168, 255, 0.22)', 0, W);
+          drawCurve(binsR, 'rgba(224, 96, 96, 0.85)', 'rgba(224, 96, 96, 0.18)', 0, W);
+          drawCurve(binsG, 'rgba(84, 192, 134, 0.85)', 'rgba(84, 192, 134, 0.16)', 0, W);
+          drawCurve(binsB, 'rgba(92, 154, 232, 0.85)', 'rgba(92, 154, 232, 0.18)', 0, W);
           ctx.globalCompositeOperation = 'source-over';
-          drawCurve(binsY, 'rgba(255, 255, 255, 0.35)', 'rgba(255, 255, 255, 0.03)', 0, W);
+          drawCurve(binsY, 'rgba(255, 255, 255, 0.28)', 'rgba(255, 255, 255, 0.02)', 0, W);
         }
       } catch {
         setTelemetry((prev) => ({ ...prev, sampled: false }));
@@ -213,24 +212,17 @@ export const ColorScopeHistogram: React.FC<ColorScopeHistogramProps> = ({
   }, [mediaUrl, mediaType, grade, mode]);
 
   return (
-    <div className="p-2.5 rounded-md bg-[#0E1117] border border-white/[0.08] space-y-2">
+    <div className="space-y-2 pb-3 border-b border-[#232327]">
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#34B37E]" />
-          <span className="font-mono text-[10px] font-semibold tracking-wider uppercase text-[#DCE1EA]">
-            Rec.709 Scope
-          </span>
-        </div>
-        <div className="flex items-center gap-0.5 bg-black/50 p-0.5 rounded border border-white/[0.06]">
+        <span className="text-[11px] font-medium text-[#DFDFE4]">Rec.709 Histogram</span>
+        <div className="flex items-center gap-2">
           {(['rgb', 'luma', 'parade'] as ScopeMode[]).map((m) => (
             <button
               key={m}
               type="button"
               onClick={() => setMode(m)}
-              className={`px-1.5 py-0.5 rounded font-mono text-[9px] uppercase transition-colors ${
-                mode === m
-                  ? 'bg-[#E5A93B]/20 text-[#F5CB74]'
-                  : 'text-[#778090] hover:text-white'
+              className={`sr-tabular text-[9.5px] uppercase tracking-wider transition-colors ${
+                mode === m ? 'text-[#ECECEF] font-semibold' : 'text-[#63636C] hover:text-[#B4B4BC]'
               }`}
             >
               {m}
@@ -239,32 +231,34 @@ export const ColorScopeHistogram: React.FC<ColorScopeHistogramProps> = ({
         </div>
       </div>
 
-      <div className="relative rounded overflow-hidden border border-white/[0.07] bg-[#07090D]">
-        <canvas ref={canvasRef} width={276} height={84} className="w-full h-[84px] block" />
-        <div className="absolute top-1 left-1.5 font-mono text-[8.5px] text-white/35 pointer-events-none">
-          100 IRE
+      {/* Dedicated left IRE Y-axis column cleanly separated from waveform curves */}
+      <div className="flex items-stretch gap-1.5">
+        <div className="w-5 shrink-0 flex flex-col justify-between py-0.5 text-right sr-tabular text-[8.5px] text-[#5C5C65] select-none">
+          <span>100</span>
+          <span>50</span>
+          <span>0</span>
         </div>
-        <div className="absolute bottom-1 left-1.5 font-mono text-[8.5px] text-white/35 pointer-events-none">
-          0 IRE
+        <div className="flex-1 sr-scope-canvas-well">
+          <canvas ref={canvasRef} width={256} height={88} className="w-full h-[88px] block" />
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-1.5 font-mono text-[9.5px] text-center">
-        <div className="py-1 rounded bg-black/40 border border-white/[0.05]">
-          <div className="text-[#6F7888] text-[8.5px]">MEAN</div>
-          <div className="text-[#E4E8F0]">{telemetry.sampled ? `${telemetry.meanIre} IRE` : '--'}</div>
+      <div className="grid grid-cols-3 gap-1.5 sr-tabular text-[9.5px] pl-6">
+        <div className="flex items-center justify-between px-2 py-1 sr-scope-metric">
+          <span className="text-[#666670]">AVG</span>
+          <span className="text-[#D4D4DA]">{telemetry.sampled ? `${telemetry.meanIre}` : '--'}</span>
         </div>
-        <div className="py-1 rounded bg-black/40 border border-white/[0.05]">
-          <div className="text-[#6F7888] text-[8.5px]">PEAK</div>
-          <div className={telemetry.peakIre >= 98 ? 'text-[#FF8A8E]' : 'text-[#E5A93B]'}>
-            {telemetry.sampled ? `${telemetry.peakIre} IRE` : '--'}
-          </div>
+        <div className="flex items-center justify-between px-2 py-1 sr-scope-metric">
+          <span className="text-[#666670]">PK</span>
+          <span className={telemetry.peakIre >= 98 ? 'text-[#E06C6C]' : 'text-[#ECECEF]'}>
+            {telemetry.sampled ? `${telemetry.peakIre}` : '--'}
+          </span>
         </div>
-        <div className="py-1 rounded bg-black/40 border border-white/[0.05]">
-          <div className="text-[#6F7888] text-[8.5px]">CLIP</div>
-          <div className={telemetry.clipPct > 4 ? 'text-[#FF8A8E]' : 'text-[#6EE2AF]'}>
+        <div className="flex items-center justify-between px-2 py-1 sr-scope-metric">
+          <span className="text-[#666670]">CLIP</span>
+          <span className={telemetry.clipPct > 4 ? 'text-[#E06C6C]' : 'text-[#9A9AA2]'}>
             {telemetry.sampled ? `${telemetry.clipPct}%` : '--'}
-          </div>
+          </span>
         </div>
       </div>
     </div>

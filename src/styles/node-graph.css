@@ -1,61 +1,49 @@
 /* ==========================================================================
-   SHOTROOM NODE GRAPH & COMPOSITING CANVAS STYLESHEET
-   Infinite Fusion-style entity-to-shot continuity wiring surface.
+   SHOTROOM NODE GRAPH & CONTINUITY CANVAS STYLESHEET
+   Neutral carbon infinite dot-grid canvas with crisp precision node cards.
    ========================================================================== */
 
 .sr-graph-backdrop {
-  background-color: #090b0f;
-  background-image:
-    radial-gradient(rgba(255, 255, 255, 0.065) 1px, transparent 1px),
-    linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
-  background-size: 24px 24px, 120px 120px, 120px 120px;
+  background-color: #0b0b0c;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: 22px 22px;
 }
 
 .sr-node-card {
-  background: linear-gradient(180deg, #161a23 0%, #11141c 100%);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow:
-    0 12px 30px rgba(0, 0, 0, 0.52),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  background: #151518;
+  border: 1px solid #28282e;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.58);
+  transition: border-color 120ms ease;
 }
 
 .sr-node-card:hover {
-  border-color: rgba(255, 255, 255, 0.22);
+  border-color: #3f3f48;
 }
 
 .sr-node-card-selected {
-  border-color: var(--sr-tungsten);
-  box-shadow:
-    0 14px 36px rgba(0, 0, 0, 0.65),
-    0 0 0 1px rgba(229, 169, 59, 0.55),
-    inset 0 1px 0 rgba(255, 224, 150, 0.18);
+  border-color: #ececef;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(236, 236, 239, 0.25);
 }
 
 .sr-node-port {
-  width: 11px;
-  height: 11px;
+  width: 10px;
+  height: 10px;
   border-radius: 999px;
-  border: 2px solid #0b0d12;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.24);
-  transition: transform 110ms ease;
+  border: 2px solid #0b0b0c;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.26);
+  transition: transform 100ms ease;
 }
 
 .sr-node-port:hover {
-  transform: scale(1.28);
+  transform: scale(1.25);
 }
 
 @keyframes srCablePulse {
-  from {
-    stroke-dashoffset: 28;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
+  from { stroke-dashoffset: 28; }
+  to { stroke-dashoffset: 0; }
 }
 
 .sr-cable-active {
-  stroke-dasharray: 7 7;
+  stroke-dasharray: 6 6;
   animation: srCablePulse 0.85s linear infinite;
 }

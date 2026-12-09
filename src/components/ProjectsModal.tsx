@@ -61,7 +61,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-2xl rounded-xl studio-glass overflow-hidden flex flex-col max-h-[82vh]"
       >
-        <div className="px-4 py-3 bg-[#181C24] border-b border-[#252A34] flex items-center justify-between gap-2">
+        <div className="px-4 py-3 bg-[#1A1A1E] border-b border-[#26262C] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <FolderKanban className="w-4 h-4 text-[#E5A93B]" />
             <span className="font-semibold text-[13px] text-[#F2F4F8]">
@@ -75,7 +75,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                 onNewProject();
                 onClose();
               }}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#E5A93B] hover:bg-[#F0B84D] text-[#0B0C0E]"
+              className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#E5A93B] hover:bg-[#F0B84D] text-[#0A0A0B]"
             >
               <FilePlus2 className="w-3.5 h-3.5" />
               <span>New Project</span>
@@ -130,8 +130,8 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                     }}
                     className={`rounded-lg border overflow-hidden cursor-pointer transition-all group ${
                       isActive
-                        ? 'bg-[#1B202A] border-[#E5A93B] ring-1 ring-[#E5A93B]/35'
-                        : 'bg-[#12151C] border-white/[0.08] hover:border-white/[0.22]'
+                        ? 'bg-[#1E1E22] border-[#E5A93B] ring-1 ring-[#E5A93B]/35'
+                        : 'bg-[#141416] border-white/[0.08] hover:border-white/[0.22]'
                     }`}
                   >
                     <div className="relative h-28 bg-black overflow-hidden">
@@ -152,7 +152,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                           {proj.aspectRatio}
                         </span>
                         {isActive && (
-                          <span className="px-1.5 py-0.5 rounded bg-[#E5A93B] text-[#0B0C0E] font-mono text-[9.5px] font-semibold">
+                          <span className="px-1.5 py-0.5 rounded bg-[#E5A93B] text-[#0A0A0B] font-mono text-[9.5px] font-semibold">
                             ACTIVE
                           </span>
                         )}

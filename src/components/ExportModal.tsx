@@ -90,7 +90,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-lg rounded-xl studio-glass overflow-hidden"
       >
-        <div className="px-4 py-3 bg-[#181C24] border-b border-[#252A34] flex items-center justify-between">
+        <div className="px-4 py-3 bg-[#1A1A1E] border-b border-[#26262C] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Download className="w-4 h-4 text-[#E5A93B]" />
             <span className="font-semibold text-[13px] text-[#F2F4F8]">
@@ -104,7 +104,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
         <div className="p-4 space-y-3">
           {/* Primary Video Render */}
-          <div className="p-3.5 rounded-md bg-[#0E1014] border border-[#282E3B] space-y-3">
+          <div className="p-3.5 rounded-md bg-[#0D0D0F] border border-[#2A2A31] space-y-3">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-start gap-2.5">
                 <Film className="w-4 h-4 text-[#E5A93B] mt-0.5 shrink-0" />
@@ -128,7 +128,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 className={`p-2 rounded-lg border text-left transition-colors ${
                   format === 'mp4'
                     ? 'bg-[#241E14] border-[#E5A93B] text-[#F5CB74]'
-                    : 'bg-[#14171E] border-[#262C38] text-[#9BA3B0] hover:text-white'
+                    : 'bg-[#161619] border-[#28282E] text-[#9BA3B0] hover:text-white'
                 }`}
               >
                 <div className="text-[11px] font-semibold">MP4 (H.264 / AAC)</div>
@@ -141,7 +141,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 className={`p-2 rounded-lg border text-left transition-colors ${
                   format === 'webm'
                     ? 'bg-[#241E14] border-[#E5A93B] text-[#F5CB74]'
-                    : 'bg-[#14171E] border-[#262C38] text-[#9BA3B0] hover:text-white'
+                    : 'bg-[#161619] border-[#28282E] text-[#9BA3B0] hover:text-white'
                 }`}
               >
                 <div className="text-[11px] font-semibold">WebM (VP9 / Opus)</div>
@@ -173,7 +173,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     className={`py-1.5 px-2 rounded-md text-[10.5px] font-medium border transition-colors ${
                       quality === q
                         ? 'bg-[#241E14] border-[#E5A93B] text-[#F5CB74]'
-                        : 'bg-[#14171E] border-[#262C38] text-[#9BA3B0] hover:text-white'
+                        : 'bg-[#161619] border-[#28282E] text-[#9BA3B0] hover:text-white'
                     }`}
                   >
                     {label}
@@ -216,7 +216,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               type="button"
               disabled={rendering || project.shots.length === 0}
               onClick={() => void handleRenderVideo()}
-              className="w-full py-2 rounded text-[12px] font-semibold bg-[#E5A93B] hover:bg-[#EEB64D] text-[#0B0C0E] disabled:opacity-50"
+              className="sr-btn-primary w-full py-2 rounded-[4px] text-[12px] font-semibold disabled:opacity-40"
             >
               {project.shots.length === 0
                 ? 'Add at least 1 shot before rendering'
@@ -236,7 +236,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 exportCmx3600Edl(project);
                 onNotify('Exported CMX 3600 .edl timeline for DaVinci Resolve / Premiere Pro.');
               }}
-              className="flex items-center gap-2 p-2.5 rounded bg-[#181C24] hover:bg-[#202530] border border-[#262C38] text-left col-span-2"
+              className="flex items-center gap-2 p-2.5 rounded bg-[#1A1A1E] hover:bg-[#222227] border border-[#28282E] text-left col-span-2"
             >
               <Film className="w-4 h-4 text-[#E5A93B] shrink-0" />
               <div className="flex-1">
@@ -255,7 +255,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 exportFountainScript(project);
                 onNotify('Exported Fountain screenplay.');
               }}
-              className="flex items-center gap-2 p-2.5 rounded bg-[#181C24] hover:bg-[#202530] border border-[#262C38] text-left"
+              className="flex items-center gap-2 p-2.5 rounded bg-[#1A1A1E] hover:bg-[#222227] border border-[#28282E] text-left"
             >
               <FileText className="w-4 h-4 text-[#9BA3B0] shrink-0" />
               <div>
@@ -272,7 +272,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 exportSrtSubtitles(project);
                 onNotify('Exported SRT subtitles.');
               }}
-              className="flex items-center gap-2 p-2.5 rounded bg-[#181C24] hover:bg-[#202530] border border-[#262C38] text-left"
+              className="flex items-center gap-2 p-2.5 rounded bg-[#1A1A1E] hover:bg-[#222227] border border-[#28282E] text-left"
             >
               <Captions className="w-4 h-4 text-[#9BA3B0] shrink-0" />
               <div>
@@ -286,7 +286,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <button
               type="button"
               onClick={() => openPrintableStoryboard(project)}
-              className="flex items-center gap-2 p-2.5 rounded bg-[#181C24] hover:bg-[#202530] border border-[#262C38] text-left"
+              className="flex items-center gap-2 p-2.5 rounded bg-[#1A1A1E] hover:bg-[#222227] border border-[#28282E] text-left"
             >
               <Printer className="w-4 h-4 text-[#9BA3B0] shrink-0" />
               <div>
@@ -303,7 +303,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 exportProjectJson(project);
                 onNotify('Saved portable .shotroom.json project archive.');
               }}
-              className="flex items-center gap-2 p-2.5 rounded bg-[#181C24] hover:bg-[#202530] border border-[#262C38] text-left"
+              className="flex items-center gap-2 p-2.5 rounded bg-[#1A1A1E] hover:bg-[#222227] border border-[#28282E] text-left"
             >
               <FileCode2 className="w-4 h-4 text-[#9BA3B0] shrink-0" />
               <div>
@@ -351,7 +351,7 @@ export const ShortcutsModal: React.FC<{ open: boolean; onClose: () => void }> = 
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md rounded-xl studio-glass overflow-hidden"
       >
-        <div className="px-4 py-3 bg-[#181C24] border-b border-[#252A34] flex items-center justify-between">
+        <div className="px-4 py-3 bg-[#1A1A1E] border-b border-[#26262C] flex items-center justify-between">
           <span className="font-semibold text-[13px] text-[#F2F4F8]">
             Studio Keyboard Shortcuts
           </span>
@@ -363,7 +363,7 @@ export const ShortcutsModal: React.FC<{ open: boolean; onClose: () => void }> = 
           {keys.map(([k, desc]) => (
             <div key={k} className="py-2 flex items-center justify-between text-[12px]">
               <span className="text-[#AEB6C4]">{desc}</span>
-              <kbd className="px-2 py-0.5 rounded bg-[#0D0F12] border border-[#2A303D] font-mono text-[10px] text-[#E5A93B]">
+              <kbd className="px-2 py-0.5 rounded bg-[#0D0F12] border border-[#2C2C33] font-mono text-[10px] text-[#E5A93B]">
                 {k}
               </kbd>
             </div>

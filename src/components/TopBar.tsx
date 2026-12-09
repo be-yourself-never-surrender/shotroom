@@ -1,21 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  BookOpen,
   ChevronDown,
   Command,
-  Cpu,
-  Download,
   FilePlus2,
-  FileText,
-  Film,
   FolderKanban,
   FolderOpen,
   Globe,
   Keyboard,
   Redo2,
-  ShoppingBag,
   Undo2,
-  Users,
 } from 'lucide-react';
 import type { Locale, WorkspaceTab } from '../types/studio';
 import { t } from '../lib/i18n';
@@ -76,47 +69,43 @@ export const TopBar: React.FC<TopBarProps> = ({
     return () => document.removeEventListener('mousedown', onDocClick);
   }, [menuOpen]);
 
-  const navItems: {
-    id: WorkspaceTab;
-    label: string;
-    shortLabel?: string;
-    icon: React.ReactNode;
-  }[] = [
-    { id: 'script', label: t(locale, 'script'), icon: <FileText className="w-3.5 h-3.5" /> },
-    { id: 'casting', label: t(locale, 'casting'), shortLabel: 'Casting', icon: <Users className="w-3.5 h-3.5" /> },
-    { id: 'ugc', label: 'UGC Affiliate', shortLabel: 'UGC', icon: <ShoppingBag className="w-3.5 h-3.5" /> },
-    { id: 'studio', label: t(locale, 'studio'), icon: <Film className="w-3.5 h-3.5" /> },
-    { id: 'bible', label: 'Bible', icon: <BookOpen className="w-3.5 h-3.5" /> },
-    { id: 'providers', label: locale === 'id' ? 'AI' : 'Providers', icon: <Cpu className="w-3.5 h-3.5" /> },
+  const navItems: { id: WorkspaceTab; label: string; shortLabel?: string }[] = [
+    { id: 'script', label: t(locale, 'script') },
+    { id: 'casting', label: t(locale, 'casting'), shortLabel: 'Casting' },
+    { id: 'ugc', label: 'UGC Affiliate', shortLabel: 'UGC' },
+    { id: 'studio', label: t(locale, 'studio') },
+    { id: 'bible', label: 'Bible' },
+    { id: 'providers', label: locale === 'id' ? 'AI' : 'Providers' },
   ];
 
   return (
-    <header className="h-12 shrink-0 sr-anodized-deck border-b px-3 flex items-center justify-between gap-3 select-none z-30">
-      {/* Left: Brand + Consolidated Project Menu + Clean Editable Title */}
+    <header className="h-[42px] shrink-0 bg-[#121214] border-b border-[#232327] px-3 flex items-center justify-between gap-4 select-none z-30">
+      {/* Left: Minimalist Brand Aperture Mark + Project Menu + Clean Title */}
       <div className="flex items-center gap-2 min-w-0">
         <div ref={menuRef} className="relative">
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
-            className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-white/[0.05] transition-colors"
+            className="flex items-center gap-2 py-1 px-1.5 rounded hover:bg-white/[0.05] transition-colors"
             title="Project & Studio Menu"
           >
             <img
               src="/shotroom-mark.jpg"
               alt="Shotroom"
-              className="w-6 h-6 rounded-md object-cover border border-white/[0.14] shrink-0"
+              className="w-5 h-5 rounded-[4px] object-cover border border-white/[0.14] shrink-0"
               draggable={false}
             />
-            <span className="font-semibold tracking-tight text-[13px] text-[#F2F4F8]">
-              Shotroom
-            </span>
-            <ChevronDown className={`w-3.5 h-3.5 text-[#7C8594] transition-transform ${menuOpen ? 'rotate-180' : ''}`} />
+            <ChevronDown
+              className={`w-3 h-3 text-[#6E6E77] transition-transform ${
+                menuOpen ? 'rotate-180 text-[#ECECEF]' : ''
+              }`}
+            />
           </button>
 
           {menuOpen && (
-            <div className="absolute left-0 top-full mt-1.5 w-56 rounded-xl studio-glass py-1.5 z-50 text-[12px]">
-              <div className="px-3 py-1 text-[10px] font-mono uppercase tracking-wider text-[#6D7685]">
-                Project Workspace
+            <div className="absolute left-0 top-full mt-1.5 w-56 rounded-md studio-glass py-1.5 z-50 text-[12px]">
+              <div className="px-3 py-1 font-mono text-[9.5px] uppercase tracking-[0.12em] text-[#66666F]">
+                Shotroom Studio
               </div>
               <button
                 type="button"
@@ -124,13 +113,13 @@ export const TopBar: React.FC<TopBarProps> = ({
                   setMenuOpen(false);
                   onOpenProjects();
                 }}
-                className="w-full px-3 py-1.5 flex items-center justify-between text-[#F2F4F8] hover:bg-white/[0.06] text-left"
+                className="w-full px-3 py-1.5 flex items-center justify-between text-[#ECECEF] hover:bg-white/[0.06] text-left"
               >
                 <span className="flex items-center gap-2.5">
-                  <FolderKanban className="w-3.5 h-3.5 text-[#E5A93B]" />
+                  <FolderKanban className="w-3.5 h-3.5 text-[#A0A0A8]" />
                   <span>Project Library</span>
                 </span>
-                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-white/[0.07] text-[#E5A93B]">
+                <span className="sr-tabular text-[10px] px-1.5 py-0.5 rounded bg-white/[0.06] text-[#B4B4BC]">
                   {projectCount}
                 </span>
               </button>
@@ -140,9 +129,9 @@ export const TopBar: React.FC<TopBarProps> = ({
                   setMenuOpen(false);
                   onNewProject();
                 }}
-                className="w-full px-3 py-1.5 flex items-center gap-2.5 text-[#DCE1EA] hover:bg-white/[0.06] text-left"
+                className="w-full px-3 py-1.5 flex items-center gap-2.5 text-[#D2D2D8] hover:bg-white/[0.06] text-left"
               >
-                <FilePlus2 className="w-3.5 h-3.5 text-[#9BA3B0]" />
+                <FilePlus2 className="w-3.5 h-3.5 text-[#8E8E96]" />
                 <span>{t(locale, 'newProject')}</span>
               </button>
               <button
@@ -151,13 +140,13 @@ export const TopBar: React.FC<TopBarProps> = ({
                   setMenuOpen(false);
                   fileInputRef.current?.click();
                 }}
-                className="w-full px-3 py-1.5 flex items-center gap-2.5 text-[#DCE1EA] hover:bg-white/[0.06] text-left"
+                className="w-full px-3 py-1.5 flex items-center gap-2.5 text-[#D2D2D8] hover:bg-white/[0.06] text-left"
               >
-                <FolderOpen className="w-3.5 h-3.5 text-[#9BA3B0]" />
+                <FolderOpen className="w-3.5 h-3.5 text-[#8E8E96]" />
                 <span>{t(locale, 'importJson')} (.shotroom.json)</span>
               </button>
 
-              <div className="my-1.5 border-t border-white/[0.07]" />
+              <div className="my-1.5 border-t border-[#242429]" />
 
               <button
                 type="button"
@@ -165,13 +154,13 @@ export const TopBar: React.FC<TopBarProps> = ({
                   setMenuOpen(false);
                   onLocaleToggle();
                 }}
-                className="w-full px-3 py-1.5 flex items-center justify-between text-[#DCE1EA] hover:bg-white/[0.06]"
+                className="w-full px-3 py-1.5 flex items-center justify-between text-[#D2D2D8] hover:bg-white/[0.06]"
               >
                 <span className="flex items-center gap-2.5">
-                  <Globe className="w-3.5 h-3.5 text-[#9BA3B0]" />
+                  <Globe className="w-3.5 h-3.5 text-[#8E8E96]" />
                   <span>Language</span>
                 </span>
-                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-white/[0.07] text-[#E5A93B]">
+                <span className="sr-tabular text-[10px] text-[#9A9AA2]">
                   {locale.toUpperCase()}
                 </span>
               </button>
@@ -181,13 +170,13 @@ export const TopBar: React.FC<TopBarProps> = ({
                   setMenuOpen(false);
                   onOpenShortcuts();
                 }}
-                className="w-full px-3 py-1.5 flex items-center justify-between text-[#DCE1EA] hover:bg-white/[0.06]"
+                className="w-full px-3 py-1.5 flex items-center justify-between text-[#D2D2D8] hover:bg-white/[0.06]"
               >
                 <span className="flex items-center gap-2.5">
-                  <Keyboard className="w-3.5 h-3.5 text-[#9BA3B0]" />
+                  <Keyboard className="w-3.5 h-3.5 text-[#8E8E96]" />
                   <span>{t(locale, 'shortcuts')}</span>
                 </span>
-                <kbd className="font-mono text-[10px] text-[#7A8291]">?</kbd>
+                <kbd className="sr-tabular text-[10px] text-[#6E6E77]">?</kbd>
               </button>
               <button
                 type="button"
@@ -195,13 +184,13 @@ export const TopBar: React.FC<TopBarProps> = ({
                   setMenuOpen(false);
                   onOpenCommandPalette();
                 }}
-                className="w-full px-3 py-1.5 flex items-center justify-between text-[#DCE1EA] hover:bg-white/[0.06]"
+                className="w-full px-3 py-1.5 flex items-center justify-between text-[#D2D2D8] hover:bg-white/[0.06]"
               >
                 <span className="flex items-center gap-2.5">
-                  <Command className="w-3.5 h-3.5 text-[#9BA3B0]" />
+                  <Command className="w-3.5 h-3.5 text-[#8E8E96]" />
                   <span>Command Palette</span>
                 </span>
-                <kbd className="font-mono text-[10px] text-[#7A8291]">Ctrl+K</kbd>
+                <kbd className="sr-tabular text-[10px] text-[#6E6E77]">Ctrl+K</kbd>
               </button>
             </div>
           )}
@@ -219,33 +208,26 @@ export const TopBar: React.FC<TopBarProps> = ({
           }}
         />
 
-        <div className="h-4 w-[1px] bg-white/[0.08]" />
-
         <input
           value={title}
           onChange={(e) => onTitleChange(e.target.value)}
           aria-label="Film project title"
-          className="bg-transparent text-[12.5px] font-medium text-[#E8EBF1] hover:bg-white/[0.04] focus:bg-[#161922] focus:outline-none focus:ring-1 focus:ring-[#E5A93B]/60 rounded-md px-2 py-1 w-32 md:w-44 xl:w-52 truncate transition-colors"
+          className="bg-transparent text-[11.5px] font-medium tracking-[0.06em] uppercase text-[#DFDFE4] hover:bg-white/[0.04] focus:bg-[#19191D] focus:outline-none rounded px-2 py-1 w-36 md:w-44 xl:w-52 truncate transition-colors"
         />
       </div>
 
-      {/* Center: Sleek Unified Studio Pipeline Switcher */}
-      <nav className="flex items-center sr-segmented p-1 rounded-lg shrink-0 gap-0.5">
+      {/* Center: Swiss Flat Underline Workspace Navigation (DaVinci / Linear discipline) */}
+      <nav className="flex items-center h-full shrink-0 gap-1">
         {navItems.map((item) => {
           const active = activeTab === item.id;
           return (
             <button
               key={item.id}
               onClick={() => onTabChange(item.id)}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] font-medium whitespace-nowrap transition-all ${
-                active
-                  ? 'sr-segmented-active'
-                  : 'text-[#8790A0] hover:text-[#DCE1EA] hover:bg-white/[0.03]'
+              className={`h-full px-3 flex items-center text-[12px] font-medium whitespace-nowrap sr-nav-tab ${
+                active ? 'sr-nav-tab-active' : ''
               }`}
             >
-              <span className={active ? 'text-[#E5A93B]' : 'text-[#666F7E]'}>
-                {item.icon}
-              </span>
               <span className="hidden xl:inline">{item.label}</span>
               <span className="xl:hidden">{item.shortLabel || item.label}</span>
             </button>
@@ -253,32 +235,35 @@ export const TopBar: React.FC<TopBarProps> = ({
         })}
       </nav>
 
-      {/* Right: AI Pipeline Status + Command K + Undo/Redo + Export */}
-      <div className="flex items-center gap-1.5 shrink-0">
+      {/* Right: Quiet Engine Status + Subtle Utility Icons + Matte Off-White Export CTA */}
+      <div className="flex items-center gap-2 shrink-0">
         <button
           onClick={() => onTabChange('providers')}
           title="Configure AI Connections & 9router"
-          className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] sr-tabular sr-btn-console whitespace-nowrap"
+          className="hidden xl:flex items-center gap-1.5 px-2 py-1 rounded text-[10.5px] sr-tabular text-[#8E8E96] hover:text-[#ECECEF] hover:bg-white/[0.04] whitespace-nowrap transition-colors"
         >
-          <span className="w-1.5 h-1.5 rounded-full bg-[#34B37E] shadow-[0_0_6px_#34B37E] shrink-0" />
-          <span className="max-w-[155px] truncate">{activeProviderBadge}</span>
+          <span className="w-1.5 h-1.5 rounded-full bg-[#58B88A] shrink-0" />
+          <span className="max-w-[140px] truncate uppercase tracking-[0.04em]">
+            {activeProviderBadge}
+          </span>
         </button>
 
-        <button
-          onClick={onOpenCommandPalette}
-          title="Quick Command Palette (Ctrl+K)"
-          className="hidden md:flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-mono text-[#8A93A3] hover:text-[#ECEFF4] bg-[#151820] hover:bg-[#1D222D] border border-white/[0.07] transition-colors"
-        >
-          <Command className="w-3 h-3" />
-          <span>K</span>
-        </button>
+        <div className="hidden xl:block h-3.5 w-[1px] bg-[#242428]" />
 
-        <div className="flex items-center bg-[#14171E] rounded-md border border-white/[0.06] p-0.5">
+        <div className="flex items-center gap-0.5">
+          <button
+            onClick={onOpenCommandPalette}
+            title="Quick Command Palette (Ctrl+K)"
+            className="hidden md:flex items-center gap-0.5 px-1.5 py-1 rounded sr-btn-ghost sr-tabular text-[10.5px]"
+          >
+            <Command className="w-3 h-3" />
+            <span>K</span>
+          </button>
           <button
             onClick={onUndo}
             disabled={!canUndo}
             title={`${t(locale, 'undo')} (Ctrl+Z)`}
-            className="p-1 rounded text-[#9BA3B0] hover:text-[#F0F2F5] hover:bg-white/[0.06] disabled:opacity-30 disabled:pointer-events-none"
+            className="p-1.5 rounded sr-btn-ghost disabled:opacity-25 disabled:pointer-events-none"
           >
             <Undo2 className="w-3.5 h-3.5" />
           </button>
@@ -286,7 +271,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={onRedo}
             disabled={!canRedo}
             title={`${t(locale, 'redo')} (Ctrl+Shift+Z)`}
-            className="p-1 rounded text-[#9BA3B0] hover:text-[#F0F2F5] hover:bg-white/[0.06] disabled:opacity-30 disabled:pointer-events-none"
+            className="p-1.5 rounded sr-btn-ghost disabled:opacity-25 disabled:pointer-events-none"
           >
             <Redo2 className="w-3.5 h-3.5" />
           </button>
@@ -294,10 +279,9 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <button
           onClick={onOpenExport}
-          className="sr-btn-primary flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-semibold"
+          className="sr-btn-primary px-3.5 py-1 rounded-[4px] text-[11.5px] font-semibold tracking-tight"
         >
-          <Download className="w-3.5 h-3.5" />
-          <span>{t(locale, 'exportFilm')}</span>
+          {t(locale, 'exportFilm')}
         </button>
       </div>
     </header>

@@ -1,72 +1,61 @@
 /* ==========================================================================
-   SHOTROOM SECONDARY WORKSPACES STYLESHEET
-   Unifies Script, Casting & Sets, UGC Affiliate, Continuity Bible, and
-   AI Providers under the same anodized Cinema Hardware craft language.
+   SHOTROOM SECONDARY WORKSPACES STYLESHEET (ACHROMATIC CARBON)
+   Unifies Script, Casting & Sets, UGC Affiliate, Continuity Bible & Providers.
    ========================================================================== */
 
 .sr-workspace-shell {
-  background:
-    radial-gradient(circle at 20% 0%, rgba(229, 169, 59, 0.03) 0%, transparent 48%),
-    linear-gradient(180deg, #0b0d12 0%, #090b0f 100%);
+  background: #0d0d0f;
   color: var(--sr-text-primary);
 }
 
 .sr-workspace-header {
-  background: linear-gradient(180deg, #141821 0%, #10131a 100%);
-  border-bottom: 1px solid var(--sr-hairline);
-  box-shadow: inset 0 1px 0 var(--sr-bevel-top);
+  background: #131315;
+  border-bottom: 1px solid #232327;
 }
 
 .sr-panel-card {
-  background: linear-gradient(180deg, #141821 0%, #10131b 100%);
-  border: 1px solid var(--sr-hairline);
-  border-radius: 10px;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.045),
-    0 6px 20px rgba(0, 0, 0, 0.32);
+  background: #141416;
+  border: 1px solid #232328;
+  border-radius: 6px;
 }
 
 .sr-panel-card-elevated {
-  background: linear-gradient(180deg, #181d28 0%, #121620 100%);
-  border: 1px solid var(--sr-hairline-strong);
-  border-radius: 10px;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 10px 28px rgba(0, 0, 0, 0.45);
+  background: #18181b;
+  border: 1px solid #2c2c32;
+  border-radius: 6px;
 }
 
 .sr-section-kicker {
   font-family: var(--sr-font-mono);
   font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
+  font-weight: 500;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--sr-text-muted);
+  color: #6b6b74;
 }
 
 .sr-badge-amber {
-  background: rgba(229, 169, 59, 0.14);
-  border: 1px solid rgba(229, 169, 59, 0.42);
-  color: #f4c971;
+  background: #1d1a14;
+  border: 1px solid #423620;
+  color: #dfb464;
   font-family: var(--sr-font-mono);
 }
 
 .sr-badge-emerald {
-  background: rgba(52, 179, 126, 0.14);
-  border: 1px solid rgba(52, 179, 126, 0.42);
-  color: #6ee2af;
+  background: #121c17;
+  border: 1px solid #253d30;
+  color: #6dc49a;
   font-family: var(--sr-font-mono);
 }
 
 .sr-badge-cyan {
-  background: rgba(88, 184, 232, 0.14);
-  border: 1px solid rgba(88, 184, 232, 0.42);
-  color: #8ad3f5;
+  background: #141a20;
+  border: 1px solid #283847;
+  color: #88b5da;
   font-family: var(--sr-font-mono);
 }
 
 .sr-scope-frame {
-  background: #07090d;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.8);
+  background: #0b0b0d;
+  border: 1px solid #232327;
 }

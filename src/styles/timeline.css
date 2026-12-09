@@ -1,101 +1,88 @@
 /* ==========================================================================
-   SHOTROOM TIMELINE DOCK STYLESHEET
-   Dedicated 6-track magnetic NLE rail styling (V2, V1, T1, A1, A2, A3),
-   recessed SMPTE playhead track, waveform wells, and auto-duck envelopes.
+   SHOTROOM 6-TRACK NLE TIMELINE STYLESHEET (ACHROMATIC DARKROOM)
+   Inspired by DaVinci Resolve 19 & Premiere Pro neutral carbon timelines.
+   2.5px left track accent strips, clean dark clips, unobstructed waveforms.
    ========================================================================== */
 
 .sr-timeline-shell {
-  background: linear-gradient(180deg, #101319 0%, #0b0d12 100%);
-  border-top: 1px solid var(--sr-hairline-strong);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  background: #101012;
+  border-top: 1px solid #232327;
+}
+
+.sr-timeline-transport {
+  background: #141416;
+  border-bottom: 1px solid #232327;
 }
 
 .sr-timeline-ruler {
-  background: linear-gradient(180deg, #141821 0%, #0f1219 100%);
-  border-bottom: 1px solid var(--sr-hairline);
+  background: #121214;
+  border-bottom: 1px solid #232327;
   font-family: var(--sr-font-mono);
   font-variant-numeric: tabular-nums;
 }
 
 .sr-track-header {
-  background: #0e1117;
-  border-right: 1px solid var(--sr-hairline);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+  background: #121214;
+  border-right: 1px solid #232327;
+  border-bottom: 1px solid #1d1d20;
+  position: relative;
 }
+
+.sr-track-accent-v2 { box-shadow: inset 3px 0 0 #7b96b8; }
+.sr-track-accent-v1 { box-shadow: inset 3px 0 0 #d6b67c; }
+.sr-track-accent-t1 { box-shadow: inset 3px 0 0 #b89868; }
+.sr-track-accent-a1 { box-shadow: inset 3px 0 0 #6ca684; }
+.sr-track-accent-a2 { box-shadow: inset 3px 0 0 #9f9268; }
+.sr-track-accent-a3 { box-shadow: inset 3px 0 0 #8a7c9c; }
 
 .sr-track-lane {
-  background-color: #0b0d12;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.045);
-  background-image: linear-gradient(
-    to right,
-    rgba(255, 255, 255, 0.025) 1px,
-    transparent 1px
-  );
-  background-size: 58px 100%;
+  background-color: #0e0e10;
+  border-bottom: 1px solid #1c1c1f;
 }
 
-.sr-clip-v1 {
-  background: linear-gradient(180deg, #1d2432 0%, #141923 100%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  transition: border-color 110ms ease, box-shadow 110ms ease;
+/* Neutral studio timeline clips (eye stays on footage, not neon borders) */
+.sr-clip-block {
+  background: #1b1b1f;
+  border: 1px solid #2d2d33;
+  border-radius: 3px;
+  transition: border-color 110ms ease, background-color 110ms ease;
 }
 
-.sr-clip-v1:hover {
-  border-color: rgba(229, 169, 59, 0.55);
+.sr-clip-block:hover {
+  border-color: #4a4a54;
+  background: #202025;
 }
 
-.sr-clip-v1-active {
-  border-color: var(--sr-tungsten);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 232, 175, 0.25),
-    0 0 0 1px rgba(229, 169, 59, 0.45);
-}
-
-.sr-clip-v2 {
-  background: linear-gradient(180deg, rgba(155, 123, 247, 0.24) 0%, rgba(102, 74, 189, 0.18) 100%);
-  border: 1px solid rgba(155, 123, 247, 0.5);
-}
-
-.sr-clip-t1 {
-  background: linear-gradient(180deg, rgba(88, 184, 232, 0.2) 0%, rgba(45, 114, 152, 0.16) 100%);
-  border: 1px solid rgba(88, 184, 232, 0.45);
-}
-
-.sr-clip-a1 {
-  background: linear-gradient(180deg, rgba(52, 179, 126, 0.22) 0%, rgba(28, 108, 76, 0.16) 100%);
-  border: 1px solid rgba(52, 179, 126, 0.45);
-}
-
-.sr-clip-a2 {
-  background: linear-gradient(180deg, rgba(229, 169, 59, 0.18) 0%, rgba(140, 98, 28, 0.14) 100%);
-  border: 1px solid rgba(229, 169, 59, 0.42);
-}
-
-.sr-clip-a3 {
-  background: linear-gradient(180deg, rgba(236, 98, 134, 0.18) 0%, rgba(132, 46, 72, 0.15) 100%);
-  border: 1px solid rgba(236, 98, 134, 0.4);
+.sr-clip-block-active {
+  background: #232329;
+  border-color: #d69f3e;
+  box-shadow: inset 0 0 0 1px rgba(214, 159, 62, 0.3);
 }
 
 .sr-playhead-needle {
   width: 1.5px;
-  background: var(--sr-crimson);
-  box-shadow: 0 0 8px rgba(229, 72, 77, 0.6);
+  background: #dc3e3e;
+}
+
+.sr-playhead-cap {
+  width: 9px;
+  height: 10px;
+  background: #dc3e3e;
+  clip-path: polygon(0 0, 100% 0, 100% 65%, 50% 100%, 0 65%);
 }
 
 .sr-duck-envelope {
   background: repeating-linear-gradient(
     -45deg,
-    rgba(229, 169, 59, 0.14),
-    rgba(229, 169, 59, 0.14) 4px,
-    rgba(10, 12, 16, 0.1) 4px,
-    rgba(10, 12, 16, 0.1) 8px
+    rgba(214, 159, 62, 0.12),
+    rgba(214, 159, 62, 0.12) 4px,
+    transparent 4px,
+    transparent 8px
   );
-  border-top: 1px dashed rgba(229, 169, 59, 0.55);
+  border-top: 1px dashed rgba(214, 159, 62, 0.5);
 }
 
 .sr-vu-well {
-  background: #07090d;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.75);
+  background: #0a0a0b;
+  border: 1px solid #232327;
 }

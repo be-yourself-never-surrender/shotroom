@@ -223,7 +223,7 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
   return (
     <div className="flex-1 min-h-0 sr-workspace-shell flex overflow-hidden">
       {/* LEFT PANEL: Product Lock + Creator Persona + Conversion Framework */}
-      <div className="w-[392px] shrink-0 bg-[#0F1218] border-r border-white/[0.07] p-4 overflow-y-auto space-y-4">
+      <div className="w-[392px] shrink-0 bg-[#111113] border-r border-white/[0.07] p-4 overflow-y-auto space-y-4">
         {/* Header */}
         <div className="flex items-start gap-2.5">
           <div className="p-2 rounded bg-[#1E222B] text-[#E5A93B] shrink-0">
@@ -256,7 +256,7 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
 
           {/* Product Thumbnail + Upload */}
           <div className="flex items-center gap-3">
-            <div className="w-20 h-20 rounded-md overflow-hidden bg-[#0B0C0E] border border-dashed border-[#2E3544] shrink-0 flex items-center justify-center">
+            <div className="w-20 h-20 rounded-md overflow-hidden bg-[#0A0A0B] border border-dashed border-[#303038] shrink-0 flex items-center justify-center">
               {brief.productImageUrl ? (
                 <img
                   src={brief.productImageUrl}
@@ -271,7 +271,7 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => productFileRef.current?.click()}
-                className="w-full flex items-center justify-center gap-1.5 py-2 px-2.5 rounded text-[11px] font-medium bg-[#1D2330] hover:bg-[#262E3F] text-[#F0F2F5] border border-[#323C4F]"
+                className="w-full flex items-center justify-center gap-1.5 py-2 px-2.5 rounded text-[11px] font-medium bg-[#202025] hover:bg-[#262E3F] text-[#F0F2F5] border border-[#323C4F]"
               >
                 <Upload className="w-3.5 h-3.5 text-[#E5A93B]" />
                 <span>Upload Foto Produk Asli</span>
@@ -298,19 +298,19 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
               value={brief.productName}
               onChange={(e) => setBrief({ ...brief, productName: e.target.value })}
               placeholder="Product Name"
-              className="col-span-2 rounded bg-[#0C0E12] border border-[#272D38] focus:border-[#E5A93B] focus:outline-none px-2.5 py-1.5 text-[12px] text-[#F0F2F5]"
+              className="col-span-2 rounded bg-[#0B0B0D] border border-[#28282E] focus:border-[#E5A93B] focus:outline-none px-2.5 py-1.5 text-[12px] text-[#F0F2F5]"
             />
             <input
               value={brief.brandName}
               onChange={(e) => setBrief({ ...brief, brandName: e.target.value })}
               placeholder="Brand"
-              className="rounded bg-[#0C0E12] border border-[#272D38] px-2 py-1 text-[11px] text-[#DCE1EA]"
+              className="rounded bg-[#0B0B0D] border border-[#28282E] px-2 py-1 text-[11px] text-[#DCE1EA]"
             />
             <input
               value={brief.pricePromo}
               onChange={(e) => setBrief({ ...brief, pricePromo: e.target.value })}
               placeholder="Promo / Price Hook"
-              className="rounded bg-[#0C0E12] border border-[#272D38] px-2 py-1 text-[11px] text-[#E5A93B]"
+              className="rounded bg-[#0B0B0D] border border-[#28282E] px-2 py-1 text-[11px] text-[#E5A93B]"
             />
           </div>
 
@@ -321,7 +321,7 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
             <input
               value={brief.painPoint}
               onChange={(e) => setBrief({ ...brief, painPoint: e.target.value })}
-              className="w-full rounded bg-[#0C0E12] border border-[#272D38] px-2.5 py-1.5 text-[11px] text-[#DCE1EA]"
+              className="w-full rounded bg-[#0B0B0D] border border-[#28282E] px-2.5 py-1.5 text-[11px] text-[#DCE1EA]"
             />
           </div>
 
@@ -339,14 +339,14 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
                   setBrief({ ...brief, sellingPoints: next });
                 }}
                 placeholder={`Keunggulan #${idx + 1}`}
-                className="w-full rounded bg-[#0C0E12] border border-[#272D38] px-2 py-1 text-[11px] text-[#DCE1EA]"
+                className="w-full rounded bg-[#0B0B0D] border border-[#28282E] px-2 py-1 text-[11px] text-[#DCE1EA]"
               />
             ))}
           </div>
         </div>
 
         {/* STEP 2: CREATOR PERSONA */}
-        <div className="p-3 rounded-md bg-[#151820] border border-[#252B37] space-y-2.5">
+        <div className="p-3 rounded-md bg-[#161619] border border-[#26262C] space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold text-[#ECEFF4] flex items-center gap-1.5">
               <User className="w-3.5 h-3.5 text-[#E5A93B]" />
@@ -394,7 +394,7 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
                   className={`px-2 py-1.5 rounded text-left border transition-colors ${
                     active
                       ? 'bg-[#262013] border-[#E5A93B] text-[#F6CC76]'
-                      : 'bg-[#0E1117] border-[#252B37] text-[#AEB6C4] hover:text-white'
+                      : 'bg-[#0E1117] border-[#26262C] text-[#AEB6C4] hover:text-white'
                   }`}
                 >
                   <div className="text-[11px] font-medium truncate">{c.name}</div>
@@ -408,12 +408,12 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
             value={brief.creatorSetting}
             onChange={(e) => setBrief({ ...brief, creatorSetting: e.target.value })}
             placeholder="Background Setting (Bedroom, Desk, Kitchen, Cafe...)"
-            className="w-full rounded bg-[#0C0E12] border border-[#272D38] px-2.5 py-1.5 text-[11px] text-[#DCE1EA]"
+            className="w-full rounded bg-[#0B0B0D] border border-[#28282E] px-2.5 py-1.5 text-[11px] text-[#DCE1EA]"
           />
         </div>
 
         {/* STEP 3: PLATFORM, FRAMEWORK & CTA */}
-        <div className="p-3 rounded-md bg-[#151820] border border-[#252B37] space-y-2.5">
+        <div className="p-3 rounded-md bg-[#161619] border border-[#26262C] space-y-2.5">
           <div className="text-[11px] font-semibold text-[#ECEFF4] flex items-center gap-1.5">
             <Smartphone className="w-3.5 h-3.5 text-[#7CC2F5]" />
             <span>3. Platform, Formula Jualan &amp; CTA</span>
@@ -431,7 +431,7 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
                   ctaText: brief.language === 'id' ? meta.ctaDefaultId : meta.ctaDefaultEn,
                 });
               }}
-              className="rounded bg-[#0C0E12] border border-[#272D38] px-2 py-1.5 text-[11px] text-[#DCE1EA]"
+              className="rounded bg-[#0B0B0D] border border-[#28282E] px-2 py-1.5 text-[11px] text-[#DCE1EA]"
             >
               {UGC_PLATFORMS.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -451,7 +451,7 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
                   ctaText: lang === 'id' ? meta.ctaDefaultId : meta.ctaDefaultEn,
                 });
               }}
-              className="rounded bg-[#0C0E12] border border-[#272D38] px-2 py-1.5 text-[11px] text-[#DCE1EA]"
+              className="rounded bg-[#0B0B0D] border border-[#28282E] px-2 py-1.5 text-[11px] text-[#DCE1EA]"
             >
               <option value="id">Bahasa Indonesia (Santai)</option>
               <option value="en">English (Conversational)</option>
@@ -461,7 +461,7 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
           <select
             value={brief.framework}
             onChange={(e) => setBrief({ ...brief, framework: e.target.value as UgcFramework })}
-            className="w-full rounded bg-[#0C0E12] border border-[#272D38] px-2.5 py-1.5 text-[11px] text-[#ECEFF4]"
+            className="w-full rounded bg-[#0B0B0D] border border-[#28282E] px-2.5 py-1.5 text-[11px] text-[#ECEFF4]"
           >
             {UGC_FRAMEWORKS.map((f) => (
               <option key={f.id} value={f.id}>
@@ -481,7 +481,7 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
                   className={`px-2 py-0.5 rounded font-mono text-[10px] border ${
                     brief.durationSeconds === sec
                       ? 'bg-[#282113] border-[#E5A93B] text-[#F5CC75]'
-                      : 'bg-[#0E1117] border-[#252B37] text-[#8E96A6]'
+                      : 'bg-[#0E1117] border-[#26262C] text-[#8E96A6]'
                   }`}
                 >
                   {sec}s
@@ -494,7 +494,7 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
                 onChange={(e) =>
                   setBrief({ ...brief, durationSeconds: Math.max(10, Number(e.target.value) || 30) })
                 }
-                className="w-14 rounded bg-[#0C0E12] border border-[#272D38] px-1.5 py-0.5 font-mono text-[10px] text-[#F0F2F5] text-center"
+                className="w-14 rounded bg-[#0B0B0D] border border-[#28282E] px-1.5 py-0.5 font-mono text-[10px] text-[#F0F2F5] text-center"
               />
             </div>
           </div>
@@ -503,14 +503,14 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
             value={brief.ctaText}
             onChange={(e) => setBrief({ ...brief, ctaText: e.target.value })}
             placeholder="Call to Action (Keranjang Kuning / Link in Bio)"
-            className="w-full rounded bg-[#0C0E12] border border-[#272D38] px-2.5 py-1.5 text-[11px] text-[#DCE1EA]"
+            className="w-full rounded bg-[#0B0B0D] border border-[#28282E] px-2.5 py-1.5 text-[11px] text-[#DCE1EA]"
           />
 
           <button
             type="button"
             disabled={building}
             onClick={() => void rebuildCampaign(brief, '', true)}
-            className="w-full flex items-center justify-center gap-2 py-2.5 rounded font-semibold text-[12px] bg-[#E5A93B] hover:bg-[#EEB64D] text-[#0B0C0E] transition-colors disabled:opacity-50"
+            className="w-full flex items-center justify-center gap-2 py-2.5 rounded font-semibold text-[12px] bg-[#E5A93B] hover:bg-[#EEB64D] text-[#0A0A0B] transition-colors disabled:opacity-50"
           >
             <Wand2 className="w-4 h-4" />
             <span>
@@ -525,7 +525,7 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
       {/* RIGHT PANEL: 3 A/B Hooks + Live 9:16 Vertical Affiliate Storyboard */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Top Action Bar */}
-        <div className="h-12 shrink-0 px-5 bg-[#13161C] border-b border-[#222630] flex items-center justify-between gap-3">
+        <div className="h-12 shrink-0 px-5 bg-[#141416] border-b border-[#242429] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <span className="px-2 py-0.5 rounded bg-[#18283A] border border-[#28486B] font-mono text-[10px] text-[#7CC2F5] shrink-0">
               9:16 VERTICAL
@@ -582,7 +582,7 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {beats.length === 0 ? (
             <div className="h-full min-h-[380px] flex flex-col items-center justify-center text-center max-w-md mx-auto space-y-3">
-              <div className="w-12 h-12 rounded-xl bg-[#151820] border border-white/[0.08] flex items-center justify-center">
+              <div className="w-12 h-12 rounded-xl bg-[#161619] border border-white/[0.08] flex items-center justify-center">
                 <ShoppingBag className="w-5 h-5 text-[#E5A93B]" />
               </div>
               <div className="text-[14px] font-semibold text-[#F2F4F8]">
@@ -619,7 +619,7 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
                     className={`p-3 rounded-lg border text-left transition-colors flex flex-col justify-between gap-2 ${
                       active
                         ? 'bg-[#221D13] border-[#E5A93B] ring-1 ring-[#E5A93B]/35'
-                        : 'bg-[#14171D] border-[#242934] hover:border-[#3A4252]'
+                        : 'bg-[#161619] border-[#26262C] hover:border-[#3A4252]'
                     }`}
                   >
                     <div className="flex items-center justify-between">
@@ -653,7 +653,7 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
               {beats.map((beat, idx) => (
                 <div
                   key={beat.id}
-                  className="rounded-lg bg-[#14171D] border border-[#252A34] overflow-hidden flex flex-col"
+                  className="rounded-lg bg-[#161619] border border-[#26262C] overflow-hidden flex flex-col"
                 >
                   {/* 9:16 Phone Preview with optional TikTok/Shopee UI Safe-Zone Overlay */}
                   <div className="relative aspect-[9/16] bg-black overflow-hidden border-b border-white/[0.07]">
@@ -711,7 +711,7 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
                         onChange={(e) =>
                           void handleUpdateBeat(beat.id, { voiceOver: e.target.value })
                         }
-                        className="w-full rounded bg-[#0C0E12] border border-[#252A34] p-1.5 text-[10px] text-[#E6EAF0] resize-none leading-snug"
+                        className="w-full rounded bg-[#0B0B0D] border border-[#26262C] p-1.5 text-[10px] text-[#E6EAF0] resize-none leading-snug"
                       />
                     </div>
 
@@ -725,7 +725,7 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
                           void handleUpdateBeat(beat.id, { onScreenCaption: e.target.value })
                         }
                         onBlur={() => void handleUpdateBeat(beat.id, {}, true)}
-                        className="w-full rounded bg-[#0C0E12] border border-[#252A34] px-1.5 py-1 text-[10px] text-[#DCE1EA]"
+                        className="w-full rounded bg-[#0B0B0D] border border-[#26262C] px-1.5 py-1 text-[10px] text-[#DCE1EA]"
                       />
                     </div>
                   </div>

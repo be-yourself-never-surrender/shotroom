@@ -129,7 +129,7 @@ function drawCharacterSilhouette(
   ctx.ellipse(0, -82, 26, 33, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = '#151820';
+  ctx.fillStyle = '#161619';
   ctx.beginPath();
   ctx.arc(0, -88, 29, Math.PI * 0.92, Math.PI * 2.08);
   ctx.lineTo(29, -62);
@@ -207,9 +207,9 @@ export function renderCinematicFrame(
 
   // Anodized dark-room studio backdrop tinted subtly by the linked set/character palette
   const bg = ctx.createRadialGradient(w * 0.48, h * 0.42, 40, w * 0.5, h * 0.5, w * 0.74);
-  bg.addColorStop(0, '#1B212D');
-  bg.addColorStop(0.55, '#10141C');
-  bg.addColorStop(1, '#07090C');
+  bg.addColorStop(0, '#18181B');
+  bg.addColorStop(0.55, '#111113');
+  bg.addColorStop(1, '#09090A');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
@@ -579,7 +579,7 @@ export function renderStyledCharacterPortrait(
   else if (/green|hijau|olive/.test(revisionNote.toLowerCase())) coatColor = '#2E4F3E';
   else if (/gold|amber|ochre|kuning/.test(revisionNote.toLowerCase())) coatColor = '#C47B2B';
 
-  let hairColor = '#151820';
+  let hairColor = '#161619';
   if (/blonde|pirang|gold hair/.test(note)) hairColor = '#C8A565';
   else if (/silver|white hair|putih|uban/.test(note)) hairColor = '#B9C0CC';
   else if (/red hair|ginger|auburn/.test(note)) hairColor = '#7F3223';

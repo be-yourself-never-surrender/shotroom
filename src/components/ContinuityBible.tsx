@@ -189,10 +189,10 @@ export const ContinuityBible: React.FC<ContinuityBibleProps> = ({
               {bible.characters.map((ch) => (
                 <div
                   key={ch.id}
-                  className="rounded-lg bg-[#14171D] border border-[#242934] overflow-hidden flex flex-col"
+                  className="rounded-lg bg-[#161619] border border-[#26262C] overflow-hidden flex flex-col"
                 >
                   {/* Reference Turnaround Sheet */}
-                  <div className="relative h-44 bg-[#0B0C0E] border-b border-[#232730]">
+                  <div className="relative h-44 bg-[#0A0A0B] border-b border-[#242429]">
                     {ch.referenceImageUrl && (
                       <img
                         src={ch.referenceImageUrl}
@@ -245,7 +245,7 @@ export const ContinuityBible: React.FC<ContinuityBibleProps> = ({
                         <input
                           value={ch.handle}
                           onChange={(e) => updateCharacter(ch.id, { handle: e.target.value })}
-                          className="font-mono text-[11px] bg-[#0E1014] border border-[#262B36] rounded px-2 py-0.5 text-[#E5A93B] w-28"
+                          className="font-mono text-[11px] bg-[#0D0D0F] border border-[#262B36] rounded px-2 py-0.5 text-[#E5A93B] w-28"
                         />
                       </div>
                       <div className="flex items-center gap-1.5">
@@ -276,7 +276,7 @@ export const ContinuityBible: React.FC<ContinuityBibleProps> = ({
                           rows={3}
                           value={ch.visualDna}
                           onChange={(e) => updateCharacter(ch.id, { visualDna: e.target.value })}
-                          className="w-full rounded bg-[#0D0F12] border border-[#252A34] p-2 text-[11px] text-[#DCE1EA] resize-none"
+                          className="w-full rounded bg-[#0D0F12] border border-[#26262C] p-2 text-[11px] text-[#DCE1EA] resize-none"
                         />
                       </div>
                       <div className="space-y-1">
@@ -287,13 +287,13 @@ export const ContinuityBible: React.FC<ContinuityBibleProps> = ({
                           rows={3}
                           value={ch.wardrobe}
                           onChange={(e) => updateCharacter(ch.id, { wardrobe: e.target.value })}
-                          className="w-full rounded bg-[#0D0F12] border border-[#252A34] p-2 text-[11px] text-[#DCE1EA] resize-none"
+                          className="w-full rounded bg-[#0D0F12] border border-[#26262C] p-2 text-[11px] text-[#DCE1EA] resize-none"
                         />
                       </div>
                     </div>
 
                     {/* Locked Voice Profile */}
-                    <div className="p-2.5 rounded bg-[#0F1218] border border-[#222733] space-y-2">
+                    <div className="p-2.5 rounded bg-[#111113] border border-[#222733] space-y-2">
                       <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase text-[#7CC2F5]">
                         <Mic className="w-3 h-3" />
                         <span>Locked Voice Profile (Consistent Across All Shots)</span>
@@ -310,7 +310,7 @@ export const ContinuityBible: React.FC<ContinuityBibleProps> = ({
                             })
                           }
                           placeholder="ElevenLabs / TTS Voice ID"
-                          className="col-span-2 rounded bg-[#14171D] border border-[#272D38] px-2 py-1 font-mono text-[10px] text-[#CFD5E0]"
+                          className="col-span-2 rounded bg-[#161619] border border-[#28282E] px-2 py-1 font-mono text-[10px] text-[#CFD5E0]"
                         />
                         <input
                           type="number"
@@ -327,7 +327,7 @@ export const ContinuityBible: React.FC<ContinuityBibleProps> = ({
                             })
                           }
                           title="Locked Pitch"
-                          className="rounded bg-[#14171D] border border-[#272D38] px-2 py-1 font-mono text-[10px] text-[#CFD5E0]"
+                          className="rounded bg-[#161619] border border-[#28282E] px-2 py-1 font-mono text-[10px] text-[#CFD5E0]"
                         />
                       </div>
                     </div>
@@ -343,9 +343,9 @@ export const ContinuityBible: React.FC<ContinuityBibleProps> = ({
               {bible.props.map((pr) => (
                 <div
                   key={pr.id}
-                  className="rounded-lg bg-[#14171D] border border-[#242934] overflow-hidden"
+                  className="rounded-lg bg-[#161619] border border-[#26262C] overflow-hidden"
                 >
-                  <div className="relative h-36 bg-[#0B0C0E] border-b border-[#232730]">
+                  <div className="relative h-36 bg-[#0A0A0B] border-b border-[#242429]">
                     {pr.referenceImageUrl && (
                       <img
                         src={pr.referenceImageUrl}
@@ -416,7 +416,7 @@ export const ContinuityBible: React.FC<ContinuityBibleProps> = ({
                           ),
                         })
                       }
-                      className="w-full rounded bg-[#0D0F12] border border-[#252A34] p-2 text-[11px] text-[#DCE1EA] resize-none"
+                      className="w-full rounded bg-[#0D0F12] border border-[#26262C] p-2 text-[11px] text-[#DCE1EA] resize-none"
                     />
                     <input
                       value={pr.material}
@@ -429,7 +429,7 @@ export const ContinuityBible: React.FC<ContinuityBibleProps> = ({
                         })
                       }
                       placeholder="Material & finish specs"
-                      className="w-full rounded bg-[#0D0F12] border border-[#252A34] px-2.5 py-1.5 text-[11px] text-[#CFD5E0]"
+                      className="w-full rounded bg-[#0D0F12] border border-[#26262C] px-2.5 py-1.5 text-[11px] text-[#CFD5E0]"
                     />
                   </div>
                 </div>
@@ -443,9 +443,9 @@ export const ContinuityBible: React.FC<ContinuityBibleProps> = ({
               {bible.locations.map((loc) => (
                 <div
                   key={loc.id}
-                  className="rounded-lg bg-[#14171D] border border-[#242934] overflow-hidden"
+                  className="rounded-lg bg-[#161619] border border-[#26262C] overflow-hidden"
                 >
-                  <div className="relative h-36 bg-[#0B0C0E] border-b border-[#232730]">
+                  <div className="relative h-36 bg-[#0A0A0B] border-b border-[#242429]">
                     {loc.referenceImageUrl && (
                       <img
                         src={loc.referenceImageUrl}
@@ -513,7 +513,7 @@ export const ContinuityBible: React.FC<ContinuityBibleProps> = ({
                           ),
                         })
                       }
-                      className="w-full rounded bg-[#0D0F12] border border-[#252A34] p-2 text-[11px] text-[#DCE1EA] resize-none"
+                      className="w-full rounded bg-[#0D0F12] border border-[#26262C] p-2 text-[11px] text-[#DCE1EA] resize-none"
                     />
                     <input
                       value={loc.lighting}
@@ -526,7 +526,7 @@ export const ContinuityBible: React.FC<ContinuityBibleProps> = ({
                         })
                       }
                       placeholder="Lighting setup"
-                      className="w-full rounded bg-[#0D0F12] border border-[#252A34] px-2.5 py-1.5 text-[11px] text-[#CFD5E0]"
+                      className="w-full rounded bg-[#0D0F12] border border-[#26262C] px-2.5 py-1.5 text-[11px] text-[#CFD5E0]"
                     />
                   </div>
                 </div>
@@ -536,7 +536,7 @@ export const ContinuityBible: React.FC<ContinuityBibleProps> = ({
 
           {/* GLOBAL LOOK & CAMERA LOCK */}
           {subTab === 'look' && (
-            <div className="max-w-3xl rounded-lg bg-[#14171D] border border-[#242934] p-5 space-y-4">
+            <div className="max-w-3xl rounded-lg bg-[#161619] border border-[#26262C] p-5 space-y-4">
               <div>
                 <h2 className="text-[14px] font-semibold text-[#F2F4F8]">
                   Global Cinematography &amp; Style Guardrails

@@ -220,11 +220,11 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
 
   if (collapsed) {
     return (
-      <aside className="w-9 shrink-0 bg-[#101217] border-l border-white/[0.07] flex flex-col items-center py-2.5">
+      <aside className="w-9 shrink-0 bg-[#121214] border-l border-[#232327] flex flex-col items-center py-2.5">
         <button
           onClick={onToggleCollapse}
           title="Expand Inspector"
-          className="p-1.5 rounded-md text-[#8B93A1] hover:text-[#F0F2F5] hover:bg-white/[0.07]"
+          className="p-1.5 rounded text-[#7A7A84] hover:text-[#ECECEF] hover:bg-white/[0.05]"
         >
           <ChevronRight className="w-4 h-4 rotate-180" />
         </button>
@@ -236,9 +236,9 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
     return (
       <aside
         style={{ width }}
-        className="shrink-0 bg-[#101217] border-l border-white/[0.07] flex flex-col min-h-0"
+        className="shrink-0 bg-[#121214] border-l border-white/[0.07] flex flex-col min-h-0"
       >
-        <div className="h-10 shrink-0 px-3 border-b border-white/[0.06] flex items-center justify-between bg-[#13161D]">
+        <div className="h-10 shrink-0 px-3 border-b border-white/[0.06] flex items-center justify-between bg-[#141416]">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9BA3B0]">
             Inspector
           </span>
@@ -335,27 +335,24 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
   return (
     <aside
       style={{ width }}
-      className="shrink-0 bg-[#101217] border-l border-white/[0.07] flex flex-col min-h-0"
+      className="shrink-0 bg-[#121214] border-l border-[#232327] flex flex-col min-h-0"
     >
-      {/* Top Tabs */}
-      <div className="h-10 shrink-0 px-2 border-b border-white/[0.06] flex items-center justify-between gap-1 bg-[#13161D]">
-        <div className="flex items-center gap-0.5 flex-1">
+      {/* Flush 34px Inspector Tab Strip (Swiss underline discipline) */}
+      <div className="h-[34px] shrink-0 px-2 border-b border-[#232327] flex items-center justify-between gap-1 bg-[#141416]">
+        <div className="flex items-center h-full flex-1">
           {tabs.map((item) => {
             const active = tab === item.id;
             return (
               <button
                 key={item.id}
                 onClick={() => setTab(item.id)}
-                className={`flex-1 flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-md text-[11px] font-medium transition-colors relative ${
-                  active
-                    ? 'bg-white/[0.09] text-[#F5F7FA]'
-                    : 'text-[#848C9B] hover:text-[#DCE1EA]'
+                className={`flex-1 h-full flex items-center justify-center gap-1 px-1 text-[11px] font-medium sr-nav-tab ${
+                  active ? 'sr-nav-tab-active' : ''
                 }`}
               >
-                <span className={active ? 'text-[#E5A93B]' : ''}>{item.icon}</span>
                 <span>{item.label}</span>
                 {item.badge && (
-                  <span className="px-1 rounded-full bg-[#E5484D] text-white font-mono text-[9px]">
+                  <span className="px-1 rounded-full bg-[#DC3E3E] text-white sr-tabular text-[9px]">
                     {item.badge}
                   </span>
                 )}
@@ -366,7 +363,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
         <button
           onClick={onToggleCollapse}
           title="Collapse Inspector"
-          className="p-1 rounded-md text-[#7F8796] hover:text-white hover:bg-white/[0.07]"
+          className="p-1 rounded text-[#6A6A73] hover:text-[#ECECEF] hover:bg-white/[0.05]"
         >
           <ChevronRight className="w-3.5 h-3.5" />
         </button>
@@ -449,7 +446,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
             </div>
 
             {/* Continuity Lock Tagging */}
-            <div className="space-y-2 p-2.5 rounded-md bg-[#15181F] border border-[#242934]">
+            <div className="space-y-2 p-2.5 rounded-md bg-[#161619] border border-[#26262C]">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#DCE1EA]">
                   <ShieldCheck className="w-3.5 h-3.5 text-[#34B37E]" />
@@ -477,7 +474,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
                         className={`px-2 py-0.5 rounded text-[11px] font-mono border flex items-center gap-1 transition-colors ${
                           active
                             ? 'bg-[#2A2215] border-[#E5A93B] text-[#F5CC75]'
-                            : 'bg-[#0F1116] border-[#262B36] text-[#808896] hover:text-[#D5DAE3]'
+                            : 'bg-[#101012] border-[#262B36] text-[#808896] hover:text-[#D5DAE3]'
                         }`}
                       >
                         <Lock className="w-2.5 h-2.5" />
@@ -503,7 +500,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
                           className={`px-2 py-0.5 rounded text-[11px] font-mono border flex items-center gap-1 transition-colors ${
                             active
                               ? 'bg-[#13261E] border-[#34B37E] text-[#6EE2AF]'
-                              : 'bg-[#0F1116] border-[#262B36] text-[#808896] hover:text-[#D5DAE3]'
+                              : 'bg-[#101012] border-[#262B36] text-[#808896] hover:text-[#D5DAE3]'
                           }`}
                         >
                           <Lock className="w-2.5 h-2.5" />
@@ -526,7 +523,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
                       locationId: e.target.value || undefined,
                     }))
                   }
-                  className="w-full rounded bg-[#0F1116] border border-[#262B36] px-2 py-1 text-[11px] text-[#D8DDE6]"
+                  className="w-full rounded bg-[#101012] border border-[#262B36] px-2 py-1 text-[11px] text-[#D8DDE6]"
                 >
                   <option value="">No Location Lock</option>
                   {bible.locations.map((loc) => (
@@ -568,7 +565,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
                       </div>
                     ))}
                   </div>
-                  <pre className="p-2 rounded bg-[#0B0C0E] border border-[#232730] text-[10px] font-mono text-[#9BA3B0] whitespace-pre-wrap max-h-36 overflow-y-auto">
+                  <pre className="p-2 rounded bg-[#0A0A0B] border border-[#242429] text-[10px] font-mono text-[#9BA3B0] whitespace-pre-wrap max-h-36 overflow-y-auto">
                     {compiled.fullPrompt}
                   </pre>
                 </div>
@@ -581,7 +578,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
                 type="button"
                 disabled={isBusy}
                 onClick={() => void onGenerateImage(shot.id)}
-                className="w-full flex items-center justify-center gap-2 py-2 rounded font-semibold text-[12px] bg-[#E5A93B] hover:bg-[#EEB64D] text-[#0B0C0E] transition-colors disabled:opacity-50"
+                className="w-full flex items-center justify-center gap-2 py-2 rounded font-semibold text-[12px] bg-[#E5A93B] hover:bg-[#EEB64D] text-[#0A0A0B] transition-colors disabled:opacity-50"
               >
                 <ImageIcon className="w-3.5 h-3.5" />
                 <span>{t(locale, 'generateImage')}</span>
@@ -601,7 +598,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
                   type="button"
                   disabled={isBusy}
                   onClick={() => void onGenerateVideo(shot.id, 'direct')}
-                  className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded text-[11px] font-medium bg-[#1C2029] hover:bg-[#252B37] text-[#DCE1EA] border border-[#2C3342] disabled:opacity-50"
+                  className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded text-[11px] font-medium bg-[#1C2029] hover:bg-[#26262C] text-[#DCE1EA] border border-[#2C3342] disabled:opacity-50"
                 >
                   <Film className="w-3.5 h-3.5" />
                   <span>{t(locale, 'directVideo')}</span>
@@ -611,7 +608,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
               <button
                 type="button"
                 onClick={() => uploadInputRef.current?.click()}
-                className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded text-[11px] text-[#9BA3B0] hover:text-[#F0F2F5] bg-[#15181F] hover:bg-[#1E222B] border border-[#252A34]"
+                className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded text-[11px] text-[#9BA3B0] hover:text-[#F0F2F5] bg-[#161619] hover:bg-[#1E222B] border border-[#26262C]"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>{t(locale, 'uploadMedia')} (PNG/JPG/MP4/WebM)</span>
@@ -640,11 +637,10 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
               grade={shot.grade}
             />
 
-            <div className="space-y-2">
+            {/* Film LUT 3x2 Visual Swatch Grid (DaVinci Resolve / Baselight look) */}
+            <div className="space-y-2 pb-3 border-b border-[#232327]">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-[#DCE1EA]">
-                  Film LUT / Look Profile
-                </span>
+                <span className="text-[11px] font-medium text-[#DFDFE4]">Film LUT</span>
                 <button
                   type="button"
                   onClick={() =>
@@ -659,75 +655,106 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
                       letterbox: false,
                     })
                   }
-                  className="text-[10px] text-[#8B93A1] hover:text-[#E5A93B] flex items-center gap-1"
+                  className="text-[10px] text-[#76767F] hover:text-[#ECECEF] flex items-center gap-1 transition-colors"
                 >
-                  <RotateCcw className="w-3 h-3" />
+                  <RotateCcw className="w-2.5 h-2.5" />
                   Reset
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {(Object.keys(LUT_PRESET_INFO) as LutPreset[]).map((lutKey) => {
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    ['neutral', 'Rec.709', 'linear-gradient(90deg, #1c1c1e 0%, #6a6a72 52%, #e4e4e8 100%)'],
+                    ['kodak-2383', 'Kodak 2383', 'linear-gradient(90deg, #1b3446 0%, #4d5f5b 48%, #d99f4c 100%)'],
+                    ['neo-noir', 'Neo-Noir', 'linear-gradient(90deg, #0f2936 0%, #2b5466 55%, #c98a42 100%)'],
+                    ['bleach-bypass', 'Bleach', 'linear-gradient(90deg, #141618 0%, #5e666e 50%, #cfd6de 100%)'],
+                    ['golden-hour', 'Tungsten', 'linear-gradient(90deg, #2b1d14 0%, #996534 52%, #e8bc6e 100%)'],
+                    ['mono-35mm', 'Tri-X 400', 'linear-gradient(90deg, #0d0d0e 0%, #626266 50%, #f0f0f2 100%)'],
+                  ] as [LutPreset, string, string][]
+                ).map(([lutKey, shortName, swatchGrad]) => {
                   const active = shot.grade.lut === lutKey;
                   return (
                     <button
                       key={lutKey}
                       type="button"
                       onClick={() => updateGrade({ lut: lutKey })}
-                      className={`px-2 py-1.5 rounded text-left text-[11px] border transition-colors ${
-                        active
-                          ? 'bg-[#241E14] border-[#E5A93B] text-[#F5CB74]'
-                          : 'bg-[#15181F] border-[#252A34] text-[#9BA3B0] hover:text-white'
+                      title={LUT_PRESET_INFO[lutKey].name}
+                      className={`sr-lut-tile p-1 flex flex-col gap-1 text-center ${
+                        active ? 'sr-lut-tile-active' : ''
                       }`}
                     >
-                      {LUT_PRESET_INFO[lutKey].name}
+                      <div className="w-full h-7 rounded-[3px] bg-[#0B0B0D] flex flex-col justify-end overflow-hidden border border-white/[0.04]">
+                        <div style={{ background: swatchGrad }} className="w-full h-2" />
+                      </div>
+                      <span
+                        className={`text-[9.5px] truncate w-full ${
+                          active ? 'text-[#F2F2F4] font-medium' : 'text-[#8A8A93]'
+                        }`}
+                      >
+                        {shortName}
+                      </span>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            <div className="space-y-3 p-2.5 rounded-md bg-[#15181F] border border-[#242934]">
+            {/* Precision Center-Zero Grading Faders (Double-click label/value to reset) */}
+            <div className="space-y-3 pb-3 border-b border-[#232327]">
+              <span className="text-[11px] font-medium text-[#DFDFE4] block">Grading</span>
               {(
                 [
-                  ['Exposure', 'exposure', -40, 40],
-                  ['Contrast', 'contrast', -40, 40],
-                  ['Saturation', 'saturation', -100, 60],
-                  ['Temperature', 'temperature', -40, 40],
-                  ['Vignette', 'vignette', 0, 100],
-                  ['Film Grain', 'grain', 0, 100],
+                  ['Exposure', 'exposure', -40, 40, true],
+                  ['Contrast', 'contrast', -40, 40, true],
+                  ['Saturation', 'saturation', -100, 60, true],
+                  ['Temp', 'temperature', -40, 40, true],
+                  ['Vignette', 'vignette', 0, 100, false],
+                  ['Film Grain', 'grain', 0, 100, false],
                 ] as const
-              ).map(([label, key, min, max]) => (
-                <div key={key} className="space-y-1">
-                  <div className="flex justify-between text-[11px]">
-                    <span className="text-[#AEB6C4]">{label}</span>
-                    <span className="font-mono text-[10px] text-[#E5A93B]">
-                      {shot.grade[key]}
-                    </span>
+              ).map(([label, key, min, max, isBipolar]) => {
+                const val = shot.grade[key];
+                const formatted = isBipolar && val > 0 ? `+${val}` : String(val);
+                return (
+                  <div key={key} className="space-y-1">
+                    <div className="flex justify-between items-center text-[11px]">
+                      <button
+                        type="button"
+                        title="Click to reset to 0"
+                        onDoubleClick={() => updateGrade({ [key]: 0 })}
+                        className="text-[#9E9EA7] hover:text-[#ECECEF] transition-colors"
+                      >
+                        {label}
+                      </button>
+                      <span className="sr-tabular text-[10.5px] text-[#DFDFE4]">{formatted}</span>
+                    </div>
+                    <div className={`sr-fader-wrap ${isBipolar ? 'sr-bipolar' : ''}`}>
+                      <input
+                        type="range"
+                        min={min}
+                        max={max}
+                        value={val}
+                        onDoubleClick={() => updateGrade({ [key]: 0 })}
+                        onChange={(e) => updateGrade({ [key]: Number(e.target.value) })}
+                        className="sr-fader w-full relative z-10"
+                      />
+                    </div>
                   </div>
-                  <input
-                    type="range"
-                    min={min}
-                    max={max}
-                    value={shot.grade[key]}
-                    onChange={(e) => updateGrade({ [key]: Number(e.target.value) })}
-                    className="studio-slider w-full"
-                  />
-                </div>
-              ))}
+                );
+              })}
 
-              <label className="flex items-center justify-between pt-1.5 border-t border-[#232833] text-[11px] text-[#CFD5E0] cursor-pointer">
-                <span>Anamorphic Letterbox (2.39:1 Matte)</span>
+              <label className="flex items-center justify-between pt-2 text-[11px] text-[#A8A8B2] cursor-pointer">
+                <span>Anamorphic Letterbox (2.39:1)</span>
                 <input
                   type="checkbox"
                   checked={shot.grade.letterbox}
                   onChange={(e) => updateGrade({ letterbox: e.target.checked })}
-                  className="accent-[#E5A93B]"
+                  className="accent-[#ECECEF]"
                 />
               </label>
             </div>
 
             {/* Reframing & Transform */}
-            <div className="space-y-2.5 p-2.5 rounded-md bg-[#15181F] border border-[#242934]">
+            <div className="space-y-2.5 pb-3 border-b border-[#232327]">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold text-[#DCE1EA]">
                   Manual Framing &amp; Crop
@@ -800,7 +827,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
               </label>
 
               {/* Clip Speed (NLE Rate Control) */}
-              <div className="space-y-1 pt-2 border-t border-[#232833]">
+              <div className="space-y-1 pt-2 border-t border-[#242429]">
                 <div className="flex justify-between text-[11px]">
                   <span className="text-[#AEB6C4]">Clip Speed</span>
                   <span className="font-mono text-[10px] text-[#E5A93B]">
@@ -832,7 +859,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
                       className={`flex-1 py-0.5 rounded font-mono text-[9.5px] border transition-colors ${
                         Math.abs((shot.playbackRate ?? 1) - spd) < 0.05
                           ? 'bg-[#241E14] border-[#E5A93B] text-[#F5CB74]'
-                          : 'bg-[#0F1116] border-[#252A34] text-[#848C9B] hover:text-white'
+                          : 'bg-[#101012] border-[#26262C] text-[#848C9B] hover:text-white'
                       }`}
                     >
                       {spd}x
@@ -843,7 +870,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
             </div>
 
             {/* Keyframe Animation (Start -> End Framing) */}
-            <div className="space-y-2.5 p-2.5 rounded-md bg-[#15181F] border border-[#242934]">
+            <div className="space-y-2.5 p-2.5 rounded-md bg-[#161619] border border-[#26262C]">
               <label className="flex items-center justify-between text-[11px] font-semibold text-[#DCE1EA] cursor-pointer">
                 <span>Keyframe Motion (Start -&gt; End)</span>
                 <input
@@ -862,7 +889,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
                         key={kp.id}
                         type="button"
                         onClick={() => updateKeyframes(kp.config)}
-                        className="px-2 py-1 rounded bg-[#0F1116] hover:bg-[#1B202C] border border-[#252A34] text-[10px] text-[#C8CFD9] text-left truncate"
+                        className="px-2 py-1 rounded bg-[#101012] hover:bg-[#1E1E22] border border-[#26262C] text-[10px] text-[#C8CFD9] text-left truncate"
                       >
                         {kp.label}
                       </button>
@@ -884,7 +911,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
                         className={`py-1 rounded text-[10px] border ${
                           activeKeyframes.easing === id
                             ? 'bg-[#241E14] border-[#E5A93B] text-[#F5CB74]'
-                            : 'bg-[#0F1116] border-[#252A34] text-[#848C9B]'
+                            : 'bg-[#101012] border-[#26262C] text-[#848C9B]'
                         }`}
                       >
                         {label}
@@ -893,7 +920,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
                   </div>
 
                   {/* Start Keyframe (0%) */}
-                  <div className="p-2 rounded bg-[#0F1116] border border-[#232833] space-y-1.5">
+                  <div className="p-2 rounded bg-[#101012] border border-[#242429] space-y-1.5">
                     <div className="flex items-center justify-between text-[10px] font-mono text-[#7CC2F5]">
                       <span>KEYFRAME A (START 0%)</span>
                       <span>{activeKeyframes.startScale.toFixed(2)}x</span>
@@ -936,7 +963,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
                   </div>
 
                   {/* End Keyframe (100%) */}
-                  <div className="p-2 rounded bg-[#0F1116] border border-[#232833] space-y-1.5">
+                  <div className="p-2 rounded bg-[#101012] border border-[#242429] space-y-1.5">
                     <div className="flex items-center justify-between text-[10px] font-mono text-[#E5A93B]">
                       <span>KEYFRAME B (END 100%)</span>
                       <span>{activeKeyframes.endScale.toFixed(2)}x</span>
@@ -991,7 +1018,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
         {tab === 'audio' && (
           <>
             {/* Voice Over / Dialogue */}
-            <div className="space-y-2 p-2.5 rounded-md bg-[#15181F] border border-[#242934]">
+            <div className="space-y-2 p-2.5 rounded-md bg-[#161619] border border-[#26262C]">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#87C4F5]">
                   <Mic className="w-3.5 h-3.5" />
@@ -1164,7 +1191,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
             </div>
 
             {/* SFX & Cinema Foley */}
-            <div className="space-y-2 p-2.5 rounded-md bg-[#15181F] border border-[#242934]">
+            <div className="space-y-2 p-2.5 rounded-md bg-[#161619] border border-[#26262C]">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#E5B06B]">
                   <Volume2 className="w-3.5 h-3.5" />
@@ -1266,7 +1293,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
               </div>
 
               {shot.annotations.length === 0 ? (
-                <div className="p-3 rounded bg-[#15181F] border border-[#242934] text-[11px] text-[#838B99] leading-relaxed">
+                <div className="p-3 rounded bg-[#161619] border border-[#26262C] text-[11px] text-[#838B99] leading-relaxed">
                   {locale === 'id'
                     ? 'Belum ada komentar area pada shot ini. Buka Frame Editor lalu tarik kotak di atas area yang ingin diperbaiki dan klik kanan.'
                     : 'No region fixes on this shot yet. Open Frame Editor, drag a box over any detail, and right-click to instruct AI.'}
@@ -1276,7 +1303,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
                   {shot.annotations.map((ann) => (
                     <div
                       key={ann.id}
-                      className="p-2.5 rounded bg-[#15181F] border border-[#262B36] space-y-1.5"
+                      className="p-2.5 rounded bg-[#161619] border border-[#262B36] space-y-1.5"
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-1.5">
@@ -1339,7 +1366,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
             </div>
 
             {/* Revision Take History */}
-            <div className="space-y-2 pt-2 border-t border-[#222630]">
+            <div className="space-y-2 pt-2 border-t border-[#242429]">
               <span className="text-[11px] font-semibold text-[#DCE1EA]">
                 {t(locale, 'revisions')} ({shot.revisions.length})
               </span>
@@ -1354,7 +1381,7 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
                       className={`w-full flex items-center gap-2 p-1.5 rounded border text-left transition-colors ${
                         active
                           ? 'bg-[#1A2029] border-[#34B37E]'
-                          : 'bg-[#15181F] border-[#252A34] hover:border-[#3A4252]'
+                          : 'bg-[#161619] border-[#26262C] hover:border-[#3A4252]'
                       }`}
                     >
                       <img

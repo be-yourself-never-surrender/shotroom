@@ -146,7 +146,7 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
         {/* Privacy & BYOK Header Banner */}
         <div className="sr-panel-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="p-2 rounded-lg bg-[#1B202A] border border-white/[0.08] text-[#E5A93B] shrink-0">
+            <div className="p-2 rounded-lg bg-[#1E1E22] border border-white/[0.08] text-[#E5A93B] shrink-0">
               <Cpu className="w-5 h-5" />
             </div>
             <div>
@@ -203,7 +203,7 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                 value={gatewayBaseUrl}
                 onChange={(e) => setGatewayBaseUrl(e.target.value)}
                 placeholder="https://api.9router.com/v1"
-                className="w-full rounded bg-[#0C0E12] border border-[#2B3240] focus:border-[#E5A93B] focus:outline-none px-2.5 py-1.5 font-mono text-[11px] text-[#ECEFF4]"
+                className="w-full rounded bg-[#0B0B0D] border border-[#2D2D34] focus:border-[#E5A93B] focus:outline-none px-2.5 py-1.5 font-mono text-[11px] text-[#ECEFF4]"
               />
             </div>
             <div className="space-y-1">
@@ -216,7 +216,7 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                 value={gatewayApiKey}
                 onChange={(e) => setGatewayApiKey(e.target.value)}
                 placeholder="Paste your 9router or custom gateway API key..."
-                className="w-full rounded bg-[#0C0E12] border border-[#2B3240] focus:border-[#E5A93B] focus:outline-none px-2.5 py-1.5 font-mono text-[11px] text-[#ECEFF4]"
+                className="w-full rounded bg-[#0B0B0D] border border-[#2D2D34] focus:border-[#E5A93B] focus:outline-none px-2.5 py-1.5 font-mono text-[11px] text-[#ECEFF4]"
               />
             </div>
           </div>
@@ -234,7 +234,7 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
             return (
               <div
                 key={key}
-                className="rounded-lg bg-[#14171D] border border-[#242934] p-4 space-y-3"
+                className="rounded-lg bg-[#161619] border border-[#26262C] p-4 space-y-3"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
@@ -249,7 +249,7 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleTest(key)}
-                    className="px-3 py-1 rounded text-[11px] font-medium bg-[#1C212B] hover:bg-[#252B37] text-[#DCE1EA] border border-[#2C3342] self-start sm:self-auto"
+                    className="px-3 py-1 rounded text-[11px] font-medium bg-[#1C212B] hover:bg-[#26262C] text-[#DCE1EA] border border-[#2C3342] self-start sm:self-auto"
                   >
                     {t(locale, 'testConnection')}
                   </button>

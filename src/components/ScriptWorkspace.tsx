@@ -159,7 +159,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
   return (
     <div className="flex-1 min-h-0 flex sr-workspace-shell overflow-hidden">
       {/* Left: AI Screenplay Generator Panel with Unlimited Video Duration */}
-      <div className="w-[376px] shrink-0 bg-[#0F1218] border-r border-white/[0.07] p-5 overflow-y-auto space-y-4">
+      <div className="w-[376px] shrink-0 bg-[#111113] border-r border-white/[0.07] p-5 overflow-y-auto space-y-4">
         <div>
           <div className="flex items-center gap-2 text-[13px] font-semibold text-[#F2F4F8]">
             <Sparkles className="w-4 h-4 text-[#E5A93B]" />
@@ -206,12 +206,12 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
                 value={durationVal}
                 onChange={(e) => syncDuration(e.target.value, durationUnit)}
                 aria-label="Target duration amount"
-                className="col-span-3 rounded bg-[#0B0C0E] border border-[#2B3240] focus:border-[#E5A93B] focus:outline-none px-2.5 py-1.5 font-mono text-[13px] text-[#F2F4F8]"
+                className="col-span-3 rounded bg-[#0A0A0B] border border-[#2D2D34] focus:border-[#E5A93B] focus:outline-none px-2.5 py-1.5 font-mono text-[13px] text-[#F2F4F8]"
               />
               <select
                 value={durationUnit}
                 onChange={(e) => syncDuration(durationVal, e.target.value as DurationUnit)}
-                className="col-span-2 rounded bg-[#0B0C0E] border border-[#2B3240] px-2 py-1.5 text-[12px] text-[#DCE1EA]"
+                className="col-span-2 rounded bg-[#0A0A0B] border border-[#2D2D34] px-2 py-1.5 text-[12px] text-[#DCE1EA]"
               >
                 <option value="seconds">{locale === 'id' ? 'Detik' : 'Seconds'}</option>
                 <option value="minutes">{locale === 'id' ? 'Menit' : 'Minutes'}</option>
@@ -232,7 +232,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
                     className={`px-2 py-0.5 rounded font-mono text-[10px] border transition-colors ${
                       active
                         ? 'bg-[#292213] border-[#E5A93B] text-[#F5CC75]'
-                        : 'bg-[#0E1117] border-[#252B37] text-[#9BA3B0] hover:text-white'
+                        : 'bg-[#0E1117] border-[#26262C] text-[#9BA3B0] hover:text-white'
                     }`}
                   >
                     {p.label}
@@ -268,7 +268,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
             <select
               value={genre}
               onChange={(e) => onMetaChange({ genre: e.target.value })}
-              className="w-full rounded bg-[#0B0C0E] border border-[#272D38] px-2.5 py-1.5 text-[12px] text-[#DCE1EA]"
+              className="w-full rounded bg-[#0A0A0B] border border-[#28282E] px-2.5 py-1.5 text-[12px] text-[#DCE1EA]"
             >
               {GENRES.map((g) => (
                 <option key={g} value={g}>
@@ -285,7 +285,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
             <input
               value={visualStyle}
               onChange={(e) => setVisualStyle(e.target.value)}
-              className="w-full rounded bg-[#0B0C0E] border border-[#272D38] focus:border-[#E5A93B] focus:outline-none px-2.5 py-1.5 text-[12px] text-[#DCE1EA]"
+              className="w-full rounded bg-[#0A0A0B] border border-[#28282E] focus:border-[#E5A93B] focus:outline-none px-2.5 py-1.5 text-[12px] text-[#DCE1EA]"
             />
           </div>
 
@@ -293,7 +293,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
             type="button"
             disabled={generating || !premise.trim()}
             onClick={() => void handleGenerate()}
-            className="w-full flex items-center justify-center gap-2 py-2.5 rounded font-semibold text-[12px] bg-[#E5A93B] hover:bg-[#EEB64D] text-[#0B0C0E] transition-colors disabled:opacity-50"
+            className="w-full flex items-center justify-center gap-2 py-2.5 rounded font-semibold text-[12px] bg-[#E5A93B] hover:bg-[#EEB64D] text-[#0A0A0B] transition-colors disabled:opacity-50"
           >
             <Wand2 className="w-4 h-4" />
             <span>
@@ -303,7 +303,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
             </span>
           </button>
 
-          <div className="text-[10px] font-mono text-[#767F8E] bg-[#151820] border border-[#232833] rounded p-2.5">
+          <div className="text-[10px] font-mono text-[#767F8E] bg-[#161619] border border-[#242429] rounded p-2.5">
             Active Script AI:{' '}
             <span className="text-[#DCE1EA]">
               {providers.script.provider === 'demo'
@@ -316,7 +316,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
 
       {/* Right: Manual / Imported Fountain Screenplay Editor + Casting Pipeline CTA */}
       <div className="flex-1 flex flex-col min-w-0">
-        <div className="h-12 shrink-0 px-5 border-b border-[#222630] bg-[#13161C] flex items-center justify-between gap-2">
+        <div className="h-12 shrink-0 px-5 border-b border-[#242429] bg-[#141416] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <FileText className="w-4 h-4 text-[#E5A93B] shrink-0" />
             <span className="text-[12px] font-semibold text-[#ECEFF4] truncate">
@@ -377,7 +377,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
             value={scriptText}
             onChange={(e) => onScriptChange(e.target.value)}
             spellCheck={false}
-            className="flex-1 w-full max-w-4xl mx-auto rounded-xl bg-[#12151C] border border-white/[0.08] focus:border-[#E5A93B]/70 focus:outline-none p-6 font-mono text-[13px] leading-[1.75] text-[#E6EAF0] resize-none shadow-inner"
+            className="flex-1 w-full max-w-4xl mx-auto rounded-xl bg-[#141416] border border-white/[0.08] focus:border-[#E5A93B]/70 focus:outline-none p-6 font-mono text-[13px] leading-[1.75] text-[#E6EAF0] resize-none shadow-inner"
             placeholder="Write, paste, or generate your screenplay here. Then click 'Read & Cast Characters' to extract every character and generate their visual portraits..."
           />
           <div className="w-full max-w-4xl mx-auto px-1 flex items-center justify-between text-[10.5px] font-mono text-[#6F7889]">

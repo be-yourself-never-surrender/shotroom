@@ -553,7 +553,7 @@ export const CastingWorkspace: React.FC<CastingWorkspaceProps> = ({
       <div className="flex-1 overflow-y-auto p-5 space-y-4">
         {/* Detected Props Summary Strip */}
         {bible.props.length > 0 && (
-          <div className="max-w-7xl mx-auto rounded-xl bg-[#13161D] border border-white/[0.07] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="max-w-7xl mx-auto rounded-xl bg-[#141416] border border-white/[0.07] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[10px] font-mono uppercase tracking-wider text-[#7D8696]">
                 HERO PROPS IN SCRIPT:
@@ -592,13 +592,13 @@ export const CastingWorkspace: React.FC<CastingWorkspaceProps> = ({
               return (
                 <div
                   key={ch.id}
-                  className={`rounded-xl bg-[#14171E] border overflow-hidden flex flex-col transition-colors ${
+                  className={`rounded-xl bg-[#161619] border overflow-hidden flex flex-col transition-colors ${
                     ch.castingApproved
                       ? 'border-[#34B37E]/70 ring-1 ring-[#34B37E]/25'
                       : 'border-white/[0.08]'
                   }`}
                 >
-                  <div className="relative h-64 bg-[#0B0C0E] border-b border-white/[0.07] overflow-hidden">
+                  <div className="relative h-64 bg-[#0A0A0B] border-b border-white/[0.07] overflow-hidden">
                     {ch.referenceImageUrl && (
                       <img
                         src={ch.referenceImageUrl}
@@ -650,7 +650,7 @@ export const CastingWorkspace: React.FC<CastingWorkspaceProps> = ({
                               }
                               className={`px-2 py-0.5 rounded font-mono text-[10px] border ${
                                 isCurrent
-                                  ? 'bg-[#E5A93B] border-[#E5A93B] text-[#0B0C0E] font-semibold'
+                                  ? 'bg-[#E5A93B] border-[#E5A93B] text-[#0A0A0B] font-semibold'
                                   : 'bg-black/80 border-white/20 text-[#CFD5E0]'
                               }`}
                             >
@@ -809,14 +809,14 @@ export const CastingWorkspace: React.FC<CastingWorkspaceProps> = ({
               return (
                 <div
                   key={loc.id}
-                  className={`rounded-xl bg-[#14171E] border overflow-hidden flex flex-col transition-colors ${
+                  className={`rounded-xl bg-[#161619] border overflow-hidden flex flex-col transition-colors ${
                     loc.setApproved
                       ? 'border-[#4EC4DB]/70 ring-1 ring-[#4EC4DB]/25'
                       : 'border-white/[0.08]'
                   }`}
                 >
                   {/* 16:9 Master Set Clean Plate */}
-                  <div className="relative h-60 bg-[#0B0C0E] border-b border-white/[0.07] overflow-hidden">
+                  <div className="relative h-60 bg-[#0A0A0B] border-b border-white/[0.07] overflow-hidden">
                     {loc.referenceImageUrl && (
                       <img
                         src={loc.referenceImageUrl}

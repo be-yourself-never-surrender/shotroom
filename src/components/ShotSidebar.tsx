@@ -103,7 +103,7 @@ const CAPTION_PRESETS: {
   {
     id: 'tiktok-pill',
     name: 'TikTok Highlight Box',
-    previewClass: 'bg-[#E5A93B] text-[#0B0C0E] font-bold px-2.5 py-0.5 rounded-md shadow',
+    previewClass: 'bg-[#E5A93B] text-[#0A0A0B] font-bold px-2.5 py-0.5 rounded-md shadow',
     sample: 'STOP SCROLLING!',
   },
   {
@@ -164,7 +164,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
 
   if (collapsed) {
     return (
-      <aside className="w-10 shrink-0 bg-[#0F1116] border-r border-white/[0.07] flex flex-col items-center py-2.5 gap-2.5">
+      <aside className="w-10 shrink-0 bg-[#101012] border-r border-white/[0.07] flex flex-col items-center py-2.5 gap-2.5">
         <button
           onClick={onToggleCollapse}
           title="Expand Media & Effects Bin"
@@ -256,25 +256,25 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
   return (
     <aside
       style={{ width }}
-      className="shrink-0 bg-[#101218] border-r border-white/[0.07] flex min-h-0 select-none"
+      className="shrink-0 bg-[#121214] border-r border-[#232327] flex min-h-0 select-none"
     >
-      {/* Far-Left CapCut / DaVinci Icon Rail */}
-      <div className="w-12 shrink-0 bg-[#0B0D11] border-r border-white/[0.06] py-2 flex flex-col items-center gap-1">
+      {/* Far-Left Monochrome 42px Cinema Tool Rail */}
+      <div className="w-[42px] shrink-0 bg-[#0F0F11] border-r border-[#232327] py-2 flex flex-col items-center gap-1">
         {railTabs.map((item) => {
           const active = binTab === item.id;
           return (
             <button
               key={item.id}
               type="button"
+              title={item.label}
               onClick={() => setBinTab(item.id)}
-              className={`w-10 py-2 rounded-lg flex flex-col items-center justify-center gap-1 transition-all ${
+              className={`w-8 h-8 rounded-[4px] flex items-center justify-center transition-colors ${
                 active
-                  ? 'bg-[#1B202A] text-[#E5A93B] shadow-[inset_2px_0_0_#E5A93B]'
-                  : 'text-[#737C8C] hover:text-[#DCE1EA] hover:bg-white/[0.04]'
+                  ? 'bg-[#1F1F24] text-[#F2F2F4]'
+                  : 'text-[#6A6A73] hover:text-[#D4D4DA] hover:bg-white/[0.04]'
               }`}
             >
               {item.icon}
-              <span className="text-[9px] font-medium leading-none">{item.label}</span>
             </button>
           );
         })}
@@ -282,35 +282,35 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
 
       {/* Bin Content Column */}
       <div className="flex-1 min-w-0 flex flex-col min-h-0">
-        {/* Bin Header */}
-        <div className="h-9 shrink-0 px-2.5 border-b border-white/[0.06] bg-[#13161D] flex items-center justify-between gap-1">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#D5DAE4] truncate">
+        {/* Flush 34px Bin Header */}
+        <div className="h-[34px] shrink-0 px-3 border-b border-[#232327] bg-[#141416] flex items-center justify-between gap-1">
+          <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#B8B8C0] truncate">
             {binTab === 'media'
-              ? `Media Pool (${shots.length} · ${totalSec.toFixed(0)}s)`
+              ? `MEDIA POOL${shots.length > 0 ? ` (${shots.length})` : ''}`
               : binTab === 'cast'
-                ? 'Cast, Sets & Props'
+                ? 'CAST & SETS'
                 : binTab === 'audio'
-                  ? 'Music & Foley SFX'
+                  ? 'AUDIO & SFX'
                   : binTab === 'text'
-                    ? 'Caption Styles'
+                    ? 'CAPTIONS'
                     : binTab === 'overlay'
-                      ? `V2 Overlays (${overlays.length})`
-                      : 'LUTs, FX & Motion'}
+                      ? `V2 OVERLAYS (${overlays.length})`
+                      : 'LOOK & FX'}
           </span>
           <div className="flex items-center gap-0.5 shrink-0">
             {binTab === 'media' && (
               <>
                 <button
                   onClick={() => mediaUploadRef.current?.click()}
-                  title="Import Photo/Video into Active Shot"
-                  className="p-1 rounded text-[#9BA3B0] hover:text-white hover:bg-white/[0.08]"
+                  title="Import Photo/Video"
+                  className="p-1 rounded text-[#7A7A84] hover:text-[#ECECEF] hover:bg-white/[0.05]"
                 >
                   <Upload className="w-3.5 h-3.5" />
                 </button>
                 <button
                   onClick={onAddShot}
                   title="Add New Shot"
-                  className="p-1 rounded text-[#E5A93B] hover:bg-white/[0.08]"
+                  className="p-1 rounded text-[#A8A8B2] hover:text-[#FFFFFF] hover:bg-white/[0.05]"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
@@ -319,7 +319,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
             <button
               onClick={onToggleCollapse}
               title="Collapse Bin"
-              className="p-1 rounded text-[#7F8796] hover:text-white hover:bg-white/[0.08]"
+              className="p-1 rounded text-[#6A6A73] hover:text-[#ECECEF] hover:bg-white/[0.05]"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
@@ -343,7 +343,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
           {binTab === 'media' && (
             <div className="space-y-1.5">
               {shots.length === 0 && (
-                <div className="p-3.5 rounded-lg bg-[#0D1016] border border-dashed border-white/[0.08] text-center space-y-2 my-2">
+                <div className="p-3.5 rounded-lg bg-[#0E0E10] border border-dashed border-white/[0.08] text-center space-y-2 my-2">
                   <div className="font-mono text-[10px] uppercase tracking-wider text-[#8A93A4]">
                     No Clips in Reel
                   </div>
@@ -379,33 +379,24 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                     key={shot.id}
                     onClick={() => onSelectShot(shot.id)}
                     onDoubleClick={() => onDoubleClickShot(shot.id)}
-                    className={`rounded-lg p-1.5 border cursor-pointer group transition-all ${
+                    className={`rounded-[4px] p-1.5 cursor-pointer group transition-colors ${
                       active
-                        ? 'bg-[#191E28] border-[#E5A93B]/80 shadow-[inset_2px_0_0_#E5A93B]'
-                        : 'bg-[#14171E] border-white/[0.06] hover:border-white/[0.18]'
+                        ? 'bg-[#1D1D21] ring-1 ring-[#ECECEF]/60'
+                        : 'bg-transparent hover:bg-[#18181B]'
                     }`}
                   >
-                    <div className="relative aspect-video rounded overflow-hidden bg-black mb-1">
+                    <div className="relative aspect-video rounded-[3px] overflow-hidden bg-black mb-1.5 border border-[#242429]">
                       <img
                         src={shot.mediaUrl}
                         alt={shot.code}
                         className="w-full h-full object-cover"
                         draggable={false}
                       />
-                      <div className="absolute top-1 left-1 flex items-center gap-1">
-                        <span className="px-1 py-0.5 rounded bg-black/80 font-mono text-[9px] font-semibold text-[#F4F6F9]">
-                          {shot.code}
+                      {shot.revisions.length > 1 && (
+                        <span className="absolute top-1 left-1 px-1 py-0.5 rounded bg-black/80 sr-tabular text-[8.5px] text-[#C8C8D0]">
+                          V{shot.revisions.length}
                         </span>
-                        {shot.revisions.length > 1 && (
-                          <span className="px-1 py-0.5 rounded bg-[#34B37E]/25 border border-[#34B37E]/45 font-mono text-[8.5px] text-[#6EE2AF]">
-                            V{shot.revisions.length}
-                          </span>
-                        )}
-                      </div>
-                      <span className="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-black/80 font-mono text-[9px] text-[#DCE1EA]">
-                        {shot.duration.toFixed(1)}s
-                      </span>
-
+                      )}
                       <div className="absolute top-1 right-1 flex flex-col gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                         <button
                           type="button"
@@ -414,7 +405,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                             e.stopPropagation();
                             onMoveShotOrder(shot.id, -1);
                           }}
-                          className="p-0.5 rounded bg-black/80 text-[#CFD5E0] hover:text-[#E5A93B] disabled:opacity-30"
+                          className="p-0.5 rounded bg-black/80 text-[#C8C8D0] hover:text-white disabled:opacity-30"
                         >
                           <ArrowUp className="w-2.5 h-2.5" />
                         </button>
@@ -425,28 +416,25 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                             e.stopPropagation();
                             onMoveShotOrder(shot.id, 1);
                           }}
-                          className="p-0.5 rounded bg-black/80 text-[#CFD5E0] hover:text-[#E5A93B] disabled:opacity-30"
+                          className="p-0.5 rounded bg-black/80 text-[#C8C8D0] hover:text-white disabled:opacity-30"
                         >
                           <ArrowDown className="w-2.5 h-2.5" />
                         </button>
                       </div>
                     </div>
 
-                    <div className="text-[11px] font-medium text-[#E8EBF1] truncate">
-                      {shot.title}
+                    <div className="flex items-center justify-between gap-1 sr-tabular text-[10.5px]">
+                      <span className={active ? 'text-[#F2F2F4] font-medium' : 'text-[#B8B8C0]'}>
+                        {shot.code}
+                      </span>
+                      <span className="text-[#6E6E77]">{shot.duration.toFixed(1)}s</span>
                     </div>
-                    <div className="mt-0.5 flex items-center justify-between text-[9.5px] text-[#7D8696]">
-                      <span className="truncate max-w-[100px]">{shot.shotType.split(',')[0]}</span>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {shot.characterIds.length > 0 && (
-                          <span className="flex items-center gap-0.5 text-[#34B37E] font-mono">
-                            <Lock className="w-2.5 h-2.5" />
-                            {shot.characterIds.length}
-                          </span>
-                        )}
-                        {shot.voice.text.trim() && <Mic className="w-2.5 h-2.5 text-[#7CC2F5]" />}
-                        {shot.sfx.preset !== 'none' && <Waves className="w-2.5 h-2.5 text-[#E5B06B]" />}
-                        {openFixes > 0 && <span className="w-1.5 h-1.5 rounded-full bg-[#E5484D]" />}
+                    <div className="flex items-center justify-between gap-1 mt-0.5">
+                      <span className="text-[10.5px] text-[#787882] truncate">{shot.title}</span>
+                      <div className="flex items-center gap-1 shrink-0 text-[#6E6E77]">
+                        {shot.characterIds.length > 0 && <Lock className="w-2.5 h-2.5" />}
+                        {shot.voice.text.trim() && <Mic className="w-2.5 h-2.5" />}
+                        {openFixes > 0 && <span className="w-1.5 h-1.5 rounded-full bg-[#DC3E3E]" />}
                       </div>
                     </div>
                   </div>
@@ -478,7 +466,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                       className={`w-full p-1.5 rounded-lg border flex items-center gap-2 text-left transition-colors ${
                         linked
                           ? 'bg-[#241E13] border-[#E5A93B]/75'
-                          : 'bg-[#14171E] border-white/[0.06] hover:border-white/20'
+                          : 'bg-[#161619] border-white/[0.06] hover:border-white/20'
                       }`}
                     >
                       {ch.referenceImageUrl && (
@@ -515,7 +503,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                       className={`w-full p-1.5 rounded-lg border flex items-center gap-2 text-left transition-colors ${
                         linked
                           ? 'bg-[#12242E] border-[#4EC4DB]/75'
-                          : 'bg-[#14171E] border-white/[0.06] hover:border-white/20'
+                          : 'bg-[#161619] border-white/[0.06] hover:border-white/20'
                       }`}
                     >
                       {loc.referenceImageUrl && (
@@ -553,7 +541,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                         className={`w-full p-1.5 rounded-lg border flex items-center gap-2 text-left transition-colors ${
                           linked
                             ? 'bg-[#12251D] border-[#34B37E]/75'
-                            : 'bg-[#14171E] border-white/[0.06] hover:border-white/20'
+                            : 'bg-[#161619] border-white/[0.06] hover:border-white/20'
                         }`}
                       >
                         {pr.referenceImageUrl && (
@@ -626,7 +614,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                         className={`p-2 rounded-lg border cursor-pointer flex items-center justify-between gap-2 transition-colors ${
                           active
                             ? 'bg-[#12261E] border-[#34B37E] text-[#F0F2F5]'
-                            : 'bg-[#14171E] border-white/[0.06] text-[#B8C0CE] hover:border-white/20'
+                            : 'bg-[#161619] border-white/[0.06] text-[#B8C0CE] hover:border-white/20'
                         }`}
                       >
                         <div className="min-w-0">
@@ -660,7 +648,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                   })}
 
                 {bgm.preset !== 'none' && (
-                  <div className="pt-1.5 space-y-2 p-2 rounded-lg bg-[#14171E] border border-white/[0.06]">
+                  <div className="pt-1.5 space-y-2 p-2 rounded-lg bg-[#161619] border border-white/[0.06]">
                     <div className="space-y-1">
                       <div className="flex justify-between text-[10px] text-[#8A93A3]">
                         <span>BGM Base Volume</span>
@@ -733,7 +721,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                         className={`px-2 py-1.5 rounded-md border cursor-pointer flex items-center justify-between text-[10.5px] ${
                           active
                             ? 'bg-[#261E13] border-[#E5A93B]/70 text-[#F5CC75]'
-                            : 'bg-[#14171E] border-white/[0.06] text-[#B8C0CE] hover:border-white/20'
+                            : 'bg-[#161619] border-white/[0.06] text-[#B8C0CE] hover:border-white/20'
                         }`}
                       >
                         <span className="truncate">{SFX_PRESET_LABELS[key]}</span>
@@ -776,14 +764,14 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                       className={`w-full p-2.5 rounded-lg border text-left space-y-1.5 transition-colors ${
                         active
                           ? 'bg-[#1C212C] border-[#E5A93B]'
-                          : 'bg-[#14171E] border-white/[0.07] hover:border-white/20'
+                          : 'bg-[#161619] border-white/[0.07] hover:border-white/20'
                       }`}
                     >
                       <div className="flex items-center justify-between text-[10px] font-mono text-[#9BA3B0]">
                         <span>{cp.name}</span>
                         {active && <Check className="w-3 h-3 text-[#E5A93B]" />}
                       </div>
-                      <div className="h-9 rounded bg-[#0A0B0E] flex items-center justify-center px-2 overflow-hidden">
+                      <div className="h-9 rounded bg-[#0A0A0B] flex items-center justify-center px-2 overflow-hidden">
                         <span className={`text-[11px] truncate ${cp.previewClass}`}>
                           {cp.sample}
                         </span>
@@ -793,7 +781,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                 })}
               </div>
 
-              <div className="p-2.5 rounded-lg bg-[#14171E] border border-white/[0.07] space-y-2">
+              <div className="p-2.5 rounded-lg bg-[#161619] border border-white/[0.07] space-y-2">
                 <div className="space-y-1">
                   <div className="text-[10px] font-mono text-[#8A93A3]">POSITION</div>
                   <div className="grid grid-cols-3 gap-1">
@@ -936,7 +924,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                               opacity: 1,
                             });
                           }}
-                          className="w-full p-1.5 rounded-lg bg-[#14171E] hover:bg-[#1B202B] border border-white/[0.07] flex items-center gap-2 text-left"
+                          className="w-full p-1.5 rounded-lg bg-[#161619] hover:bg-[#1B202B] border border-white/[0.07] flex items-center gap-2 text-left"
                         >
                           <img
                             src={pr.referenceImageUrl}
@@ -979,7 +967,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                           opacity: 1,
                         });
                       }}
-                      className="p-2 rounded-lg bg-[#14171E] hover:bg-[#1B1F29] border border-white/[0.07] flex items-center justify-between text-left"
+                      className="p-2 rounded-lg bg-[#161619] hover:bg-[#1B1F29] border border-white/[0.07] flex items-center justify-between text-left"
                     >
                       <div className="min-w-0">
                         <div className="text-[10.5px] font-medium text-[#EEF0F4] truncate">
@@ -1014,7 +1002,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                           className={`px-2 py-1.5 rounded-md border cursor-pointer flex items-center justify-between gap-1.5 ${
                             active
                               ? 'bg-[#1D1830] border-[#9B7BF7] text-[#F2F4F8]'
-                              : 'bg-[#14171E] border-white/[0.06] text-[#B8C0CE] hover:border-white/20'
+                              : 'bg-[#161619] border-white/[0.06] text-[#B8C0CE] hover:border-white/20'
                           }`}
                         >
                           <div className="min-w-0">
@@ -1040,7 +1028,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                   </div>
 
                   {selectedOverlay && (
-                    <div className="p-2.5 rounded-lg bg-[#14171E] border border-[#9B7BF7]/45 space-y-2">
+                    <div className="p-2.5 rounded-lg bg-[#161619] border border-[#9B7BF7]/45 space-y-2">
                       <div className="text-[9.5px] font-mono text-[#C8B2FA] uppercase">
                         Edit: {selectedOverlay.label}
                       </div>
@@ -1183,7 +1171,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                         className={`p-2 rounded-lg border text-left text-[10.5px] transition-colors ${
                           active
                             ? 'bg-[#262013] border-[#E5A93B] text-[#F6CC76]'
-                            : 'bg-[#14171E] border-white/[0.07] text-[#B8C0CE] hover:border-white/20'
+                            : 'bg-[#161619] border-white/[0.07] text-[#B8C0CE] hover:border-white/20'
                         }`}
                       >
                         {LUT_PRESET_INFO[k].name}
@@ -1212,7 +1200,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                       className={`py-1.5 rounded-md text-[10px] border ${
                         selectedShot?.transition === id
                           ? 'bg-[#142536] border-[#7CC2F5] text-[#A9D7FB]'
-                          : 'bg-[#14171E] border-white/[0.07] text-[#9BA3B0]'
+                          : 'bg-[#161619] border-white/[0.07] text-[#9BA3B0]'
                       }`}
                     >
                       {label}
@@ -1244,7 +1232,7 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                       className={`py-1.5 px-2 rounded-md text-[10px] text-left border ${
                         selectedShot?.cameraMotion === id
                           ? 'bg-[#12261E] border-[#34B37E] text-[#6EE2AF]'
-                          : 'bg-[#14171E] border-white/[0.07] text-[#9BA3B0]'
+                          : 'bg-[#161619] border-white/[0.07] text-[#9BA3B0]'
                       }`}
                     >
                       {label}
@@ -1256,64 +1244,63 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
           )}
         </div>
 
-        {/* Batch AI Production Queue Footer */}
-        <div className="p-2 border-t border-white/[0.06] bg-[#12151C] space-y-1.5">
+        {/* Quiet Monochrome Batch AI Production Footer */}
+        <div className="px-2 py-1.5 border-t border-[#232327] bg-[#141416]">
           {batchState?.running ? (
-            <div className="p-2 rounded-lg bg-[#1A1F2B] border border-[#E5A93B]/50 space-y-1.5">
-              <div className="flex items-center justify-between text-[10px] font-mono">
-                <span className="text-[#F5CC75] truncate">{batchState.label}</span>
+            <div className="p-1.5 rounded bg-[#1A1A1E] border border-[#2F2F36] space-y-1.5">
+              <div className="flex items-center justify-between text-[10px] sr-tabular">
+                <span className="text-[#ECECEF] truncate">{batchState.label}</span>
                 <button
                   type="button"
                   onClick={onCancelBatch}
-                  className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#E5484D] text-white text-[9px]"
+                  className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#DC3E3E] text-white text-[9px]"
                 >
                   <Square className="w-2 h-2 fill-current" />
                   Stop
                 </button>
               </div>
-              <div className="h-1 rounded-full bg-black/50 overflow-hidden">
+              <div className="h-1 rounded-full bg-black/60 overflow-hidden">
                 <div
                   style={{
                     width: `${Math.round((batchState.current / Math.max(1, batchState.total)) * 100)}%`,
                   }}
-                  className="h-full bg-[#E5A93B] transition-all"
+                  className="h-full bg-[#ECECEF] transition-all"
                 />
               </div>
-              <div className="text-[9px] font-mono text-[#8A93A3] text-right">
+              <div className="text-[9px] sr-tabular text-[#7A7A84] text-right">
                 {batchState.current} / {batchState.total}
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-3 gap-1">
+            <div className="flex items-center justify-between gap-1 text-[10px] text-[#8E8E96]">
               <button
                 type="button"
                 disabled={shots.length === 0}
                 onClick={() => onStartBatch('image')}
                 title="Batch generate AI frames for all shots"
-                className="flex items-center justify-center gap-1 py-1 rounded bg-white/[0.05] hover:bg-white/[0.1] text-[10px] text-[#E6EAF0] border border-white/[0.06] disabled:opacity-35 disabled:pointer-events-none"
+                className="flex-1 py-1 rounded hover:bg-white/[0.06] hover:text-[#ECECEF] transition-colors disabled:opacity-30 disabled:pointer-events-none"
               >
-                <ImageIcon className="w-2.5 h-2.5 text-[#E5A93B]" />
-                <span>Frames</span>
+                Frames
               </button>
+              <span className="text-[#2B2B32]">·</span>
               <button
                 type="button"
                 disabled={shots.length === 0}
                 onClick={() => onStartBatch('video')}
                 title="Batch animate Img2Vid across all shots"
-                className="flex items-center justify-center gap-1 py-1 rounded bg-white/[0.05] hover:bg-white/[0.1] text-[10px] text-[#95CAF5] border border-white/[0.06] disabled:opacity-35 disabled:pointer-events-none"
+                className="flex-1 py-1 rounded hover:bg-white/[0.06] hover:text-[#ECECEF] transition-colors disabled:opacity-30 disabled:pointer-events-none"
               >
-                <Video className="w-2.5 h-2.5" />
-                <span>Videos</span>
+                Videos
               </button>
+              <span className="text-[#2B2B32]">·</span>
               <button
                 type="button"
                 disabled={shots.length === 0}
                 onClick={() => onStartBatch('voice')}
                 title="Batch synthesize Voice-Over for all dialogue shots"
-                className="flex items-center justify-center gap-1 py-1 rounded bg-white/[0.05] hover:bg-white/[0.1] text-[10px] text-[#B69CF5] border border-white/[0.06] disabled:opacity-35 disabled:pointer-events-none"
+                className="flex-1 py-1 rounded hover:bg-white/[0.06] hover:text-[#ECECEF] transition-colors disabled:opacity-30 disabled:pointer-events-none"
               >
-                <Mic className="w-2.5 h-2.5" />
-                <span>Voices</span>
+                Voices
               </button>
             </div>
           )}

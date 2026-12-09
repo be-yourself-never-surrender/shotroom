@@ -1,202 +1,243 @@
 /* ==========================================================================
-   SHOTROOM CINEMA HARDWARE DESIGN SYSTEM
-   Calibrated dark-room luminance ramp & tactile grading-console surfaces
-   inspired by DaVinci Resolve, ARRI Alexa OSD, and industrial studio gear.
+   SHOTROOM ACHROMATIC DARKROOM DESIGN SYSTEM (D65 NEUTRAL CARBON)
+   Strictly neutral Rec.709 grading-suite luminance ramp inspired by
+   DaVinci Resolve 19, Baselight, Linear, and Swiss industrial studio gear.
+   Zero bluish SaaS slate, zero neon glow, razor-sharp 1px hairlines.
    ========================================================================== */
 
 :root {
-  --sr-void: #07080a;
-  --sr-stage: #0a0c10;
-  --sr-rail: #0d0f14;
-  --sr-panel: #11141b;
-  --sr-elevated: #171b24;
-  --sr-hover: #1e232f;
+  --sr-void: #09090a;
+  --sr-stage: #0b0b0c;
+  --sr-rail: #0f0f11;
+  --sr-panel: #121214;
+  --sr-header: #161618;
+  --sr-elevated: #1b1b1e;
+  --sr-hover: #222226;
 
-  --sr-hairline: rgba(255, 255, 255, 0.072);
-  --sr-hairline-strong: rgba(255, 255, 255, 0.135);
-  --sr-bevel-top: rgba(255, 255, 255, 0.055);
-  --sr-shadow-deep: rgba(0, 0, 0, 0.62);
+  --sr-hairline: #232327;
+  --sr-hairline-strong: #2f2f35;
+  --sr-bevel-top: rgba(255, 255, 255, 0.04);
+  --sr-shadow-deep: rgba(0, 0, 0, 0.7);
 
-  --sr-text-primary: #f1f3f7;
-  --sr-text-secondary: #a4adbc;
-  --sr-text-muted: #6c7587;
+  --sr-text-primary: #ececef;
+  --sr-text-secondary: #8e8e96;
+  --sr-text-muted: #5a5a63;
 
-  --sr-tungsten: #e5a93b;
-  --sr-tungsten-bright: #f2be5c;
-  --sr-crimson: #e5484d;
-  --sr-emerald: #34b37e;
-  --sr-cyan: #58b8e8;
-  --sr-violet: #9b7bf7;
+  --sr-ivory: #ededef;
+  --sr-tungsten: #d69f3e;
+  --sr-crimson: #dc3e3e;
+  --sr-sage: #58b88a;
+  --sr-slate-accent: #7da2c7;
+  --sr-violet: #9580d6;
 
   --sr-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --sr-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-/* Tabular numeric precision for timecodes, frame counters, seeds & ratios */
+/* Tabular numeric precision for timecodes, frame counters, IRE, seeds & ratios */
 .sr-tabular {
   font-family: var(--sr-font-mono);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.01em;
 }
 
-/* Matte anodized deck bar (TopBar & Timeline transport) */
+/* Flush matte darkroom bar (TopBar, Viewer Header & Timeline Transport) */
 .sr-anodized-deck {
-  background: linear-gradient(180deg, #141821 0%, #10131a 100%);
+  background: var(--sr-panel);
   border-color: var(--sr-hairline);
-  box-shadow: inset 0 1px 0 var(--sr-bevel-top);
 }
 
-/* Recessed SMPTE hardware timecode readout */
+.sr-flush-bar {
+  background: var(--sr-header);
+  border-color: var(--sr-hairline);
+}
+
+/* Clean flush SMPTE timecode readout */
 .sr-timecode-well {
-  background: #080a0e;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow:
-    inset 0 2px 5px rgba(0, 0, 0, 0.72),
-    0 1px 0 rgba(255, 255, 255, 0.04);
+  background: transparent;
   font-family: var(--sr-font-mono);
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
 }
 
-/* Tactile machined primary button (Tungsten Amber - zero neon glow slop) */
+/* High-craft matte off-white primary CTA (Linear / Resolve / Final Cut aesthetic) */
 .sr-btn-primary {
-  background: linear-gradient(180deg, #ebb349 0%, #d89b2c 100%);
-  color: #090a0d;
-  border: 1px solid rgba(255, 224, 150, 0.35);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.32),
-    0 1px 2px rgba(0, 0, 0, 0.55);
-  transition: filter 120ms ease, transform 80ms ease;
+  background: #ececef;
+  color: #09090a;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  transition: background-color 120ms ease, opacity 120ms ease, transform 80ms ease;
 }
 
 .sr-btn-primary:hover:not(:disabled) {
-  filter: brightness(1.06);
+  background: #ffffff;
 }
 
 .sr-btn-primary:active:not(:disabled) {
   transform: translateY(0.5px);
-  filter: brightness(0.97);
 }
 
-/* Tactile dark console button */
+/* Restrained matte charcoal secondary button */
 .sr-btn-console {
-  background: linear-gradient(180deg, #1b202b 0%, #151922 100%);
-  color: var(--sr-text-primary);
-  border: 1px solid var(--sr-hairline-strong);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 1px 2px rgba(0, 0, 0, 0.45);
-  transition: background-color 120ms ease, border-color 120ms ease, transform 80ms ease;
+  background: #1a1a1d;
+  color: #d6d6dc;
+  border: 1px solid #2b2b30;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
 .sr-btn-console:hover:not(:disabled) {
-  background: linear-gradient(180deg, #222836 0%, #1a1f2b 100%);
-  border-color: rgba(255, 255, 255, 0.22);
+  background: #232328;
+  border-color: #3a3a42;
+  color: #ffffff;
 }
 
-.sr-btn-console:active:not(:disabled) {
-  transform: translateY(0.5px);
+/* Subtle ghost icon / toolbar control */
+.sr-btn-ghost {
+  background: transparent;
+  color: #8e8e96;
+  border: 1px solid transparent;
+  transition: background-color 110ms ease, color 110ms ease;
 }
 
-/* Calibrated ARRI / RED optical cinema viewfinder (empty state) */
-.sr-viewfinder {
+.sr-btn-ghost:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.055);
+  color: #ececef;
+}
+
+/* Flat Swiss top-level tab with razor bottom active hairline */
+.sr-nav-tab {
   position: relative;
-  background:
-    radial-gradient(circle at 50% 42%, rgba(229, 169, 59, 0.045) 0%, rgba(10, 12, 16, 0.96) 64%),
-    linear-gradient(180deg, #0b0d12 0%, #08090c 100%);
-  border: 1px solid rgba(255, 255, 255, 0.085);
-  box-shadow:
-    0 28px 72px rgba(0, 0, 0, 0.72),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  color: #7c7c85;
+  transition: color 120ms ease;
 }
 
-.sr-viewfinder::before,
-.sr-viewfinder::after {
+.sr-nav-tab:hover {
+  color: #d8d8de;
+}
+
+.sr-nav-tab-active {
+  color: #f4f4f6;
+}
+
+.sr-nav-tab-active::after {
   content: "";
   position: absolute;
-  pointer-events: none;
+  left: 6px;
+  right: 6px;
+  bottom: -1px;
+  height: 1.5px;
+  background: #f4f4f6;
 }
 
-/* Subtle calibrated registration grid lines inside viewfinder */
+/* Calibrated darkroom viewfinder (0-shot clean reel state) */
+.sr-viewfinder {
+  position: relative;
+  background: #0c0c0e;
+  border: 1px solid #222226;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+}
+
 .sr-viewfinder-grid {
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+    linear-gradient(to right, rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
   background-size: 33.333% 33.333%;
 }
 
-/* Corner optical L-brackets */
+/* Machined neutral corner optical L-brackets */
 .sr-corner-tl,
 .sr-corner-tr,
 .sr-corner-bl,
 .sr-corner-br {
   position: absolute;
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   pointer-events: none;
-  border-color: rgba(229, 169, 59, 0.45);
+  border-color: rgba(255, 255, 255, 0.28);
 }
 
-.sr-corner-tl {
-  top: 12px;
-  left: 12px;
-  border-top: 1.5px solid;
-  border-left: 1.5px solid;
-}
+.sr-corner-tl { top: 14px; left: 14px; border-top: 1px solid; border-left: 1px solid; }
+.sr-corner-tr { top: 14px; right: 14px; border-top: 1px solid; border-right: 1px solid; }
+.sr-corner-bl { bottom: 14px; left: 14px; border-bottom: 1px solid; border-left: 1px solid; }
+.sr-corner-br { bottom: 14px; right: 14px; border-bottom: 1px solid; border-right: 1px solid; }
 
-.sr-corner-tr {
-  top: 12px;
-  right: 12px;
-  border-top: 1.5px solid;
-  border-right: 1.5px solid;
-}
-
-.sr-corner-bl {
-  bottom: 12px;
-  left: 12px;
-  border-bottom: 1.5px solid;
-  border-left: 1.5px solid;
-}
-
-.sr-corner-br {
-  bottom: 12px;
-  right: 12px;
-  border-bottom: 1.5px solid;
-  border-right: 1.5px solid;
-}
-
-/* Subtle calibrated broadcast VU bar gradient */
+/* Broadcast VU bar gradient (calibrated green -> tungsten -> peak red) */
 .sr-vu-fill {
-  background: linear-gradient(90deg, #34b37e 0%, #34b37e 62%, #e5a93b 84%, #e5484d 100%);
+  background: linear-gradient(90deg, #52b082 0%, #52b082 65%, #d69f3e 85%, #dc3e3e 100%);
 }
 
-/* Calibrated dark-room monitor matte backdrop */
+/* Pure calibration matte behind active frame */
 .sr-monitor-matte {
   background-color: var(--sr-void);
-  background-image: radial-gradient(rgba(255, 255, 255, 0.032) 1px, transparent 1px);
-  background-size: 20px 20px;
 }
 
-/* Fine segmented workspace switch pill */
+/* Flat minimal segmented control (secondary workspaces) */
 .sr-segmented {
-  background: #090b0f;
-  border: 1px solid rgba(255, 255, 255, 0.075);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.65);
+  background: #0d0d0f;
+  border: 1px solid var(--sr-hairline);
 }
 
 .sr-segmented-active {
-  background: linear-gradient(180deg, #202532 0%, #191d28 100%);
-  color: #f6f8fb;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.09),
-    0 1px 3px rgba(0, 0, 0, 0.55);
+  background: #202024;
+  color: #f4f4f6;
 }
 
-/* Smooth panel splitter highlight */
+/* Razor 1px panel splitter */
 .sr-splitter {
   position: relative;
+  background: var(--sr-hairline);
   transition: background-color 140ms ease;
 }
 
 .sr-splitter:hover {
-  background-color: rgba(229, 169, 59, 0.55);
+  background: #52525b;
+}
+
+/* Precision cinema vertical-bar fader slider (DaVinci / Baselight style) */
+input[type="range"].studio-slider,
+input[type="range"].sr-fader {
+  -webkit-appearance: none;
+  appearance: none;
+  background: #28282d;
+  height: 2px;
+  border-radius: 1px;
+  outline: none;
+}
+
+input[type="range"].studio-slider::-webkit-slider-thumb,
+input[type="range"].sr-fader::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 4px;
+  height: 13px;
+  border-radius: 1px;
+  background: #ececef;
+  border: none;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  cursor: ew-resize;
+  transition: background-color 100ms ease, transform 100ms ease;
+}
+
+input[type="range"].studio-slider::-webkit-slider-thumb:hover,
+input[type="range"].sr-fader::-webkit-slider-thumb:hover {
+  background: #ffffff;
+  transform: scaleY(1.12);
+}
+
+/* Center-zero notch helper for bipolar grading faders */
+.sr-fader-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 16px;
+}
+
+.sr-fader-wrap.sr-bipolar::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  bottom: 4px;
+  width: 1px;
+  background: #46464f;
+  pointer-events: none;
 }

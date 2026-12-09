@@ -798,127 +798,129 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   };
 
   return (
-    <div className="flex-1 min-w-0 min-h-0 relative bg-[#0E1014] flex flex-col overflow-hidden select-none">
+    <div className="flex-1 min-w-0 min-h-0 relative bg-[#09090A] flex flex-col overflow-hidden select-none">
       {/* ====================================================================
-          FLOATING TOP-LEFT MODE PILL (RESOLVE EDIT MONITOR vs FUSION NODE GRAPH)
+          FLUSH INTEGRATED 34PX VIEWER HEADER BAR (ZERO FLOATING GLASS SLOP)
          ==================================================================== */}
-      <div className="absolute top-3 left-3 z-20 flex items-center gap-2">
-        <div className="studio-glass p-1 rounded-xl flex items-center gap-0.5">
+      <div className="h-[34px] shrink-0 bg-[#141416] border-b border-[#232327] px-3 flex items-center justify-between gap-3 z-20">
+        {/* Left: Edit Monitor | Node Graph flat text switcher */}
+        <div className="flex items-center gap-2.5 text-[11.5px] font-medium">
           <button
             onClick={() => onCanvasModeChange('frame')}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-all ${
-              canvasMode === 'frame'
-                ? 'bg-white/[0.11] text-[#F5F7FA]'
-                : 'text-[#8790A0] hover:text-[#E2E6EE]'
+            className={`transition-colors ${
+              canvasMode === 'frame' ? 'text-[#F2F2F4]' : 'text-[#6D6D76] hover:text-[#C8C8D0]'
             }`}
           >
-            <Film className={`w-3.5 h-3.5 ${canvasMode === 'frame' ? 'text-[#E5A93B]' : ''}`} />
-            <span>Edit Monitor</span>
+            Edit Monitor
           </button>
+          <span className="text-[#2E2E34]">|</span>
           <button
             onClick={() => onCanvasModeChange('graph')}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-all ${
-              canvasMode === 'graph'
-                ? 'bg-white/[0.11] text-[#F5F7FA]'
-                : 'text-[#8790A0] hover:text-[#E2E6EE]'
+            className={`transition-colors ${
+              canvasMode === 'graph' ? 'text-[#F2F2F4]' : 'text-[#6D6D76] hover:text-[#C8C8D0]'
             }`}
           >
-            <Network className={`w-3.5 h-3.5 ${canvasMode === 'graph' ? 'text-[#E5A93B]' : ''}`} />
-            <span>Node Graph</span>
+            Node Graph
           </button>
-        </div>
-
-        {/* Subtle Contextual Box Mode Pill */}
-        {canvasMode === 'graph' && tool === 'box' && (
-          <div className="studio-glass px-2.5 py-1.5 rounded-xl border-[#E5484D]/45 text-[11px] text-[#FFB2B5] flex items-center gap-1.5">
-            <SquareDashedMousePointer className="w-3.5 h-3.5 text-[#E5484D]" />
-            <span>{locale === 'id' ? 'Tarik kotak lalu klik kanan untuk komentar AI' : 'Drag box then right-click for AI comment'}</span>
-          </div>
-        )}
-      </div>
-
-      {/* FLOATING TOP-RIGHT MONITOR HUD IN EDIT MONITOR */}
-      {canvasMode === 'frame' && (
-        <div className="absolute top-3 right-3 z-20 studio-glass px-2.5 py-1 rounded-xl flex items-center gap-2">
-          <span className="font-mono text-[11px] text-[#9BA3B0] flex items-center gap-1.5">
-            <strong className="text-[#F0F2F5]">{selectedShot?.code || 'EMPTY'}</strong>
-            <span>·</span>
-            <select
-              aria-label="Quick aspect ratio"
-              value={bible.look.aspectRatio}
-              onChange={(e) => onChangeAspectRatio(e.target.value as AspectRatio)}
-              className="bg-[#151822] border border-white/[0.12] hover:border-[#E5A93B]/60 rounded px-1.5 py-0.5 text-[10.5px] font-mono text-[#E8ECF2] focus:outline-none cursor-pointer"
-            >
-              <option value="16:9">16:9</option>
-              <option value="9:16">9:16</option>
-              <option value="1:1">1:1</option>
-              <option value="2.39:1">2.39:1</option>
-              <option value="4:3">4:3</option>
-            </select>
-            <span>· {bible.look.fps}fps</span>
-            {selectedShot && (selectedShot.playbackRate ?? 1) !== 1 && (
-              <span className="text-[#E5A93B]">{(selectedShot.playbackRate ?? 1).toFixed(2)}x</span>
-            )}
-            {selectedShot?.keyframes?.enabled && (
-              <span className="px-1.5 py-0.5 rounded bg-[#18283A] text-[#7CC2F5] text-[9.5px]">
-                KF
-              </span>
-            )}
-            {selectedShot && (
-              <>
-                <div className="h-3.5 w-[1px] bg-white/10" />
-                <button
-                  type="button"
-                  onClick={() => setGpuMonitorEnabled((v) => !v)}
-                  title="Toggle real-time WebGL2 GLSL 300 es cinema grading shader (cinemaGrade.frag.glsl)"
-                  className={`flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[9.5px] border transition-colors ${
-                    gpuMonitorEnabled && gpuMonitorActive
-                      ? 'bg-[#12261E] border-[#34B37E]/60 text-[#6EE2AF]'
-                      : gpuMonitorEnabled
-                        ? 'bg-[#201D14] border-[#E5A93B]/50 text-[#F2C974]'
-                        : 'bg-white/[0.04] border-white/[0.1] text-[#8B93A1] hover:text-white'
-                  }`}
-                >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      gpuMonitorEnabled && gpuMonitorActive
-                        ? 'bg-[#34B37E]'
-                        : gpuMonitorEnabled
-                          ? 'bg-[#E5A93B]'
-                          : 'bg-[#6F7888]'
-                    }`}
-                  />
-                  <span>{gpuMonitorEnabled && gpuMonitorActive ? 'GPU GLSL' : 'CSS 2D'}</span>
-                </button>
-              </>
-            )}
-          </span>
-          {selectedShot && (
-            <>
-              <div className="h-3.5 w-[1px] bg-white/10" />
-              <div className="flex items-center gap-1">
-                {selectedShot.revisions.map((rev) => {
-                  const active = rev.id === selectedShot.activeRevisionId;
-                  return (
-                    <button
-                      key={rev.id}
-                      onClick={() => onSelectRevision(selectedShot.id, rev.id)}
-                      title={`${rev.note} (${rev.providerUsed})`}
-                      className={`px-2 py-0.5 rounded-md font-mono text-[10px] border transition-colors ${
-                        active
-                          ? 'bg-[#E5A93B]/20 border-[#E5A93B] text-[#F5CB74] font-semibold'
-                          : 'bg-white/[0.04] border-white/[0.08] text-[#8A92A0] hover:text-white'
-                      }`}
-                    >
-                      V{rev.version}
-                    </button>
-                  );
-                })}
-              </div>
-            </>
+          {canvasMode === 'graph' && tool === 'box' && (
+            <span className="hidden lg:inline-flex items-center gap-1 ml-2 text-[10.5px] text-[#E06C6C]">
+              <SquareDashedMousePointer className="w-3 h-3" />
+              <span>{locale === 'id' ? 'Tarik kotak lalu klik kanan AI Fix' : 'Drag box then right-click AI Fix'}</span>
+            </span>
           )}
         </div>
-      )}
+
+        {/* Center: Clean Tabular Clip & Format Telemetry */}
+        <div className="flex items-center gap-2.5 sr-tabular text-[11px] text-[#8E8E96]">
+          <span className="text-[#ECECEF] font-medium">{selectedShot?.code || 'REEL EMPTY'}</span>
+          <select
+            aria-label="Quick aspect ratio"
+            value={bible.look.aspectRatio}
+            onChange={(e) => onChangeAspectRatio(e.target.value as AspectRatio)}
+            className="bg-transparent hover:bg-white/[0.05] border border-transparent hover:border-[#2E2E35] rounded px-1 py-0.5 text-[11px] sr-tabular text-[#B8B8C0] focus:outline-none cursor-pointer"
+          >
+            <option value="16:9" className="bg-[#141416]">16:9</option>
+            <option value="9:16" className="bg-[#141416]">9:16</option>
+            <option value="1:1" className="bg-[#141416]">1:1</option>
+            <option value="2.39:1" className="bg-[#141416]">2.39:1</option>
+            <option value="4:3" className="bg-[#141416]">4:3</option>
+          </select>
+          <span>{bible.look.fps} FPS</span>
+          {selectedShot && (selectedShot.playbackRate ?? 1) !== 1 && (
+            <span className="text-[#DFDFE4]">{(selectedShot.playbackRate ?? 1).toFixed(2)}x</span>
+          )}
+          {selectedShot?.keyframes?.enabled && (
+            <span className="text-[#D69F3E] text-[10px]">KF</span>
+          )}
+        </div>
+
+        {/* Right: Quiet Hardware Indicators (GPU GLSL, Guides, Takes, Focus) */}
+        <div className="flex items-center gap-2.5 text-[11px]">
+          {canvasMode === 'frame' && selectedShot && (
+            <>
+              <button
+                type="button"
+                onClick={() => setGpuMonitorEnabled((v) => !v)}
+                title="Toggle real-time WebGL2 GLSL 300 es cinema grading shader"
+                className="flex items-center gap-1.5 sr-tabular text-[10.5px] text-[#A2A2AA] hover:text-[#F2F2F4] transition-colors"
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    gpuMonitorEnabled && gpuMonitorActive
+                      ? 'bg-[#58B88A]'
+                      : gpuMonitorEnabled
+                        ? 'bg-[#D69F3E]'
+                        : 'bg-[#52525A]'
+                  }`}
+                />
+                <span>{gpuMonitorEnabled && gpuMonitorActive ? 'GPU GLSL' : 'CSS 2D'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowGuides((v) => !v)}
+                className={`text-[11px] transition-colors ${
+                  showGuides ? 'text-[#ECECEF]' : 'text-[#76767F] hover:text-[#D2D2D8]'
+                }`}
+              >
+                {t(locale, 'guides')}
+              </button>
+
+              {selectedShot.revisions.length > 1 && (
+                <div className="flex items-center gap-1 border-l border-[#242428] pl-2">
+                  {selectedShot.revisions.map((rev) => {
+                    const active = rev.id === selectedShot.activeRevisionId;
+                    return (
+                      <button
+                        key={rev.id}
+                        onClick={() => onSelectRevision(selectedShot.id, rev.id)}
+                        title={`${rev.note} (${rev.providerUsed})`}
+                        className={`px-1.5 py-0.5 rounded sr-tabular text-[10px] transition-colors ${
+                          active
+                            ? 'bg-[#26262C] text-[#F2F2F4]'
+                            : 'text-[#6E6E77] hover:text-[#D2D2D8]'
+                        }`}
+                      >
+                        V{rev.version}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
+
+          <button
+            onClick={onToggleZenMode}
+            title={zenMode ? 'Exit Focus Monitor (F)' : 'Focus Monitor (F)'}
+            className={`p-1 rounded transition-colors ${
+              zenMode ? 'text-[#ECECEF] bg-white/[0.08]' : 'text-[#76767F] hover:text-[#ECECEF]'
+            }`}
+          >
+            {zenMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+      </div>
 
       {/* ====================================================================
           MODE 1: INFINITE NODE-GRAPH FILM CANVAS
@@ -1268,7 +1270,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       className={`absolute -left-2 top-[45%] -translate-y-1/2 w-3.5 h-3.5 rounded-full border-2 transition-transform ${
                         wiringFrom
                           ? 'bg-[#E5A93B] border-white scale-125'
-                          : 'bg-[#151820] border-[#596378]'
+                          : 'bg-[#161619] border-[#596378]'
                       }`}
                     />
 
@@ -1325,7 +1327,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                             onCanvasModeChange('frame');
                           }}
                           title="Open Frame Editor to edit or box-fix pixels"
-                          className="px-2 py-0.5 rounded bg-black/85 hover:bg-[#E5A93B] text-[#F2F4F8] hover:text-[#0B0C0E] text-[9.5px] font-medium flex items-center gap-1"
+                          className="px-2 py-0.5 rounded bg-black/85 hover:bg-[#E5A93B] text-[#F2F4F8] hover:text-[#0A0A0B] text-[9.5px] font-medium flex items-center gap-1"
                         >
                           <Eye className="w-2.5 h-2.5" />
                           <span>Inspect</span>
@@ -1364,7 +1366,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       </span>
                     </div>
 
-                    <div className="absolute -right-1.5 top-[48%] -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-[#202530] border border-[#6E7789]" />
+                    <div className="absolute -right-1.5 top-[48%] -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-[#222227] border border-[#6E7789]" />
                   </div>
 
                   {/* Horizontal Revision Take Nodes */}
@@ -1390,7 +1392,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                             onCanvasModeChange('frame');
                           }}
                           title={`Take V${rev.version}: ${rev.note} (${rev.providerUsed})`}
-                          className={`absolute pointer-events-auto rounded-lg overflow-hidden bg-[#15181F] border text-left transition-all shadow-md ${
+                          className={`absolute pointer-events-auto rounded-lg overflow-hidden bg-[#161619] border text-left transition-all shadow-md ${
                             isRevActive
                               ? 'border-[#34B37E] ring-1 ring-[#34B37E]/45'
                               : 'border-white/[0.08] opacity-75 hover:opacity-100 hover:border-white/25'
@@ -1457,7 +1459,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 onContextMenu={(e) => handleGraphContextMenu(e)}
                 className="absolute pointer-events-auto border-2 border-dashed border-[#E5484D] bg-[#E5484D]/10 rounded-md"
               >
-                <div className="absolute -bottom-7 left-0 px-2.5 py-0.5 rounded-md bg-[#14171D]/95 border border-[#E5484D]/50 text-[10px] text-[#FF9FA3] font-medium whitespace-nowrap shadow-lg">
+                <div className="absolute -bottom-7 left-0 px-2.5 py-0.5 rounded-md bg-[#161619]/95 border border-[#E5484D]/50 text-[10px] text-[#FF9FA3] font-medium whitespace-nowrap shadow-lg">
                   {boxedShotIds.length > 0
                     ? `${boxedShotIds.length} shot(s) boxed · ${t(locale, 'rightClickActiveHint')}`
                     : t(locale, 'rightClickActiveHint')}
@@ -1469,7 +1471,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           {/* Live Cinema Screening Preview PiP when playing */}
           {isPlaying && selectedShot && (
             <div className="absolute top-3 right-3 w-[348px] rounded-xl overflow-hidden studio-glass border-[#E5A93B]/60 z-20">
-              <div className="px-3 py-1.5 bg-[#12151C]/90 border-b border-white/[0.08] flex items-center justify-between text-[11px]">
+              <div className="px-3 py-1.5 bg-[#141416]/90 border-b border-white/[0.08] flex items-center justify-between text-[11px]">
                 <div className="flex items-center gap-1.5 font-mono">
                   <span className="w-2 h-2 rounded-full bg-[#E5484D] animate-pulse" />
                   <span className="text-[#F2F4F8] font-semibold">{selectedShot.code}</span>
@@ -1525,7 +1527,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                         captionStyle.preset === 'capcut-yellow'
                           ? 'inline-block px-2 py-0.5 text-[11px] font-black uppercase text-[#FFE44D] drop-shadow-[0_1.5px_1.5px_rgba(0,0,0,0.95)]'
                           : captionStyle.preset === 'tiktok-pill'
-                            ? 'inline-block px-2 py-0.5 rounded bg-[#E5A93B] text-[#0B0C0E] text-[10.5px] font-extrabold'
+                            ? 'inline-block px-2 py-0.5 rounded bg-[#E5A93B] text-[#0A0A0B] text-[10.5px] font-extrabold'
                             : 'inline-block px-2.5 py-0.5 rounded-md bg-black/80 text-[11px] text-[#F4F6F9]'
                       }
                     >
@@ -1575,7 +1577,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           MODE 2: PIXEL-LEVEL FRAME EDITOR & CINEMA SCREENING MONITOR
          ==================================================================== */}
       {canvasMode === 'frame' && !selectedShot && (
-        <div className="flex-1 relative sr-monitor-matte flex flex-col items-center justify-center px-8 pt-14 pb-16 overflow-hidden">
+        <div className="flex-1 relative sr-monitor-matte flex flex-col items-center justify-center p-6 overflow-hidden">
           <input
             ref={emptyUploadRef}
             type="file"
@@ -1604,9 +1606,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             <span className="sr-corner-br" />
 
             {/* Subtle Top Optical Telemetry */}
-            <div className="absolute top-4 inset-x-7 flex items-center justify-between sr-tabular text-[9.5px] uppercase tracking-[0.14em] text-[#667082] pointer-events-none">
+            <div className="absolute top-4 inset-x-7 flex items-center justify-between sr-tabular text-[9.5px] uppercase tracking-[0.14em] text-[#5C5C65] pointer-events-none">
               <span className="flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#34B37E]/80" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#58B88A]/80" />
                 <span>STBY · REC.709</span>
               </span>
               <span>
@@ -1616,7 +1618,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
             {/* Center Focal Content */}
             <div className="relative z-10 max-w-sm w-full text-center space-y-4">
-              <div className="w-12 h-12 rounded-xl overflow-hidden border border-white/[0.14] shadow-[0_8px_24px_rgba(0,0,0,0.65)] mx-auto bg-[#0D0F14]">
+              <div className="w-11 h-11 rounded-[6px] overflow-hidden border border-[#2A2A30] mx-auto bg-[#0B0B0D]">
                 <img
                   src="/shotroom-mark.jpg"
                   alt="Shotroom"
@@ -1626,10 +1628,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               </div>
 
               <div className="space-y-1">
-                <h2 className="text-[15px] font-semibold tracking-tight text-[#F3F5F9]">
+                <h2 className="text-[14px] font-medium tracking-tight text-[#F0F0F4]">
                   {locale === 'id' ? 'Reel Kosong - Siap Produksi' : 'Clean Reel - Ready for Production'}
                 </h2>
-                <p className="text-[11.5px] text-[#8A93A4] leading-relaxed">
+                <p className="text-[11.5px] text-[#7D7D86] leading-relaxed">
                   {locale === 'id'
                     ? 'Import footage lokal, tulis naskah AI, buat kampanye UGC 9:16, atau tambahkan slate shot pertama.'
                     : 'Import footage, draft an AI screenplay, build a 9:16 UGC affiliate video, or create your first shot slate.'}
@@ -1640,7 +1642,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 <button
                   type="button"
                   onClick={() => emptyUploadRef.current?.click()}
-                  className="sr-btn-primary flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-[11.5px] font-semibold"
+                  className="sr-btn-primary flex items-center justify-center gap-1.5 py-2 px-3 rounded-[4px] text-[11.5px] font-semibold"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   <span>Import Media</span>
@@ -1648,32 +1650,32 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 <button
                   type="button"
                   onClick={onAddShot}
-                  className="sr-btn-console flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-[11.5px] font-medium"
+                  className="sr-btn-console flex items-center justify-center gap-1.5 py-2 px-3 rounded-[4px] text-[11.5px] font-medium"
                 >
-                  <Plus className="w-3.5 h-3.5 text-[#E5A93B]" />
+                  <Plus className="w-3.5 h-3.5 text-[#A0A0A8]" />
                   <span>New Shot Slate</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigateTab('script')}
-                  className="sr-btn-console flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-[11.5px] font-medium text-[#D3DAE6]"
+                  className="sr-btn-console flex items-center justify-center gap-1.5 py-2 px-3 rounded-[4px] text-[11.5px] font-medium"
                 >
-                  <FileText className="w-3.5 h-3.5 text-[#58B8E8]" />
+                  <FileText className="w-3.5 h-3.5 text-[#8E8E96]" />
                   <span>Script Studio</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigateTab('ugc')}
-                  className="sr-btn-console flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-[11.5px] font-medium text-[#D3DAE6]"
+                  className="sr-btn-console flex items-center justify-center gap-1.5 py-2 px-3 rounded-[4px] text-[11.5px] font-medium"
                 >
-                  <ShoppingBag className="w-3.5 h-3.5 text-[#34B37E]" />
+                  <ShoppingBag className="w-3.5 h-3.5 text-[#8E8E96]" />
                   <span>UGC Affiliate</span>
                 </button>
               </div>
             </div>
 
             {/* Subtle Bottom Optical Safe-Area Ruler */}
-            <div className="absolute bottom-3.5 inset-x-7 flex items-center justify-between sr-tabular text-[9px] tracking-[0.12em] text-[#555E6F] pointer-events-none">
+            <div className="absolute bottom-3.5 inset-x-7 flex items-center justify-between sr-tabular text-[9px] tracking-[0.12em] text-[#52525A] pointer-events-none">
               <span>{bible.look.cameraSpec.toUpperCase()}</span>
               <span>SAFE GATE · CTRL+K COMMANDS</span>
             </div>
@@ -1682,7 +1684,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       )}
 
       {canvasMode === 'frame' && selectedShot && (
-        <div className="flex-1 relative bg-[#090A0D] flex flex-col items-center justify-center px-6 pt-14 pb-16 overflow-hidden">
+        <div className="flex-1 relative bg-[#09090A] flex flex-col items-center justify-center p-5 overflow-hidden">
           <div
             ref={frameBoxRef}
             onMouseDown={handleFrameMouseDown}
@@ -1789,7 +1791,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   }}
                   className="absolute top-0 bottom-0 w-0.5 bg-[#E5A93B] cursor-ew-resize z-20"
                 >
-                  <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-6 h-6 rounded-full bg-[#E5A93B] text-[#0B0C0E] flex items-center justify-center shadow-lg">
+                  <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-6 h-6 rounded-full bg-[#E5A93B] text-[#0A0A0B] flex items-center justify-center shadow-lg">
                     <Columns2 className="w-3.5 h-3.5" />
                   </div>
                 </div>
@@ -1879,7 +1881,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   ) : ov.kind === 'badge' ? (
                     <div
                       style={{ backgroundColor: ov.accentColor }}
-                      className="px-3 py-1 rounded-full text-[11px] font-black tracking-wide uppercase text-[#0B0C0E] shadow-[0_6px_20px_rgba(0,0,0,0.65)] whitespace-nowrap"
+                      className="px-3 py-1 rounded-full text-[11px] font-black tracking-wide uppercase text-[#0A0A0B] shadow-[0_6px_20px_rgba(0,0,0,0.65)] whitespace-nowrap"
                     >
                       {ov.text || ov.label}
                     </div>
@@ -1938,7 +1940,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     captionStyle.preset === 'capcut-yellow'
                       ? 'inline-block px-3 py-1 font-black uppercase tracking-tight text-[#FFE44D] leading-snug max-w-[88%]'
                       : captionStyle.preset === 'tiktok-pill'
-                        ? 'inline-block px-3.5 py-1.5 rounded-lg bg-[#E5A93B] text-[#0B0C0E] font-extrabold shadow-xl leading-snug max-w-[86%]'
+                        ? 'inline-block px-3.5 py-1.5 rounded-lg bg-[#E5A93B] text-[#0A0A0B] font-extrabold shadow-xl leading-snug max-w-[86%]'
                         : captionStyle.preset === 'minimal-lower'
                           ? 'inline-block px-3.5 py-1 rounded bg-black/60 backdrop-blur-sm border-l-2 border-[#E5A93B] text-[#F5F7FA] font-medium tracking-wide max-w-[84%]'
                           : captionStyle.preset === 'editorial-top'
@@ -1957,7 +1959,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                               isActiveWord
                                 ? captionStyle.preset === 'tiktok-pill'
                                   ? {
-                                      backgroundColor: '#0B0C0E',
+                                      backgroundColor: '#0A0A0B',
                                       color: hlColor,
                                     }
                                   : {
@@ -2053,7 +2055,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 }}
                 className="absolute border-2 border-dashed border-[#E5484D] bg-[#E5484D]/15 pointer-events-none"
               >
-                <div className="absolute -bottom-7 left-0 px-2.5 py-0.5 rounded-md bg-[#14171D]/95 border border-[#E5484D]/60 text-[10px] text-[#FFB2B5] whitespace-nowrap font-medium shadow-lg">
+                <div className="absolute -bottom-7 left-0 px-2.5 py-0.5 rounded-md bg-[#161619]/95 border border-[#E5484D]/60 text-[10px] text-[#FFB2B5] whitespace-nowrap font-medium shadow-lg">
                   {t(locale, 'rightClickActiveHint')}
                 </div>
               </div>
@@ -2072,160 +2074,108 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       )}
 
       {/* ====================================================================
-          FLOATING BOTTOM-CENTER FIGMA/STUDIO TOOL DOCK
+          FLUSH 28PX VIEWER BOTTOM STATUS / GRAPH TOOL STRIP (NO FLOATING PILL)
          ==================================================================== */}
-      {(canvasMode === 'graph' || Boolean(selectedShot)) && (
-      <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-20 studio-glass px-1.5 py-1 rounded-xl flex items-center gap-1">
+      <div className="h-[28px] shrink-0 bg-[#121214] border-t border-[#232327] px-3 flex items-center justify-between gap-3 z-20">
         {canvasMode === 'graph' ? (
           <>
-            <button
-              onClick={() => setTool('select')}
-              title="Select & Move Nodes (V)"
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
-                tool === 'select'
-                  ? 'bg-white/[0.12] text-[#F5F7FA]'
-                  : 'text-[#8B93A1] hover:text-white hover:bg-white/[0.05]'
-              }`}
-            >
-              <MousePointer2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Select</span>
-            </button>
-            <button
-              onClick={() => setTool('box')}
-              title={t(locale, 'boxTool')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
-                tool === 'box'
-                  ? 'bg-[#E5484D]/25 text-[#FF9EA2] border border-[#E5484D]/50'
-                  : 'text-[#8B93A1] hover:text-white hover:bg-white/[0.05]'
-              }`}
-            >
-              <SquareDashedMousePointer className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Box Fix</span>
-            </button>
-            <button
-              onClick={() => setTool('pan')}
-              title="Pan Canvas (H)"
-              className={`p-1.5 rounded-lg transition-colors ${
-                tool === 'pan'
-                  ? 'bg-white/[0.12] text-[#F5F7FA]'
-                  : 'text-[#8B93A1] hover:text-white hover:bg-white/[0.05]'
-              }`}
-            >
-              <Hand className="w-3.5 h-3.5" />
-            </button>
-
-            <div className="h-4 w-[1px] bg-white/10 mx-0.5" />
-
-            <button
-              onClick={onAddShot}
-              title="Add new shot node"
-              className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] text-[#E6EAF0] hover:bg-white/[0.08]"
-            >
-              <Plus className="w-3.5 h-3.5 text-[#E5A93B]" />
-              <span className="hidden md:inline">Shot</span>
-            </button>
-            <button
-              onClick={onTidyGraphLayout}
-              title="Auto-align scene columns"
-              className="p-1.5 rounded-lg text-[#9BA3B0] hover:text-white hover:bg-white/[0.08]"
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-            </button>
-
-            <div className="h-4 w-[1px] bg-white/10 mx-0.5" />
-
-            <button
-              onClick={() => setZoom((z) => Math.max(0.24, z - 0.12))}
-              className="p-1.5 rounded-lg text-[#8B93A1] hover:text-white hover:bg-white/[0.06]"
-            >
-              <ZoomOut className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={fitGraphToView}
-              title="Fit entire production graph"
-              className="px-1.5 py-0.5 rounded font-mono text-[10px] text-[#C8CFD9] hover:text-[#E5A93B]"
-            >
-              {Math.round(zoom * 100)}%
-            </button>
-            <button
-              onClick={() => setZoom((z) => Math.min(1.85, z + 0.12))}
-              className="p-1.5 rounded-lg text-[#8B93A1] hover:text-white hover:bg-white/[0.06]"
-            >
-              <ZoomIn className="w-3.5 h-3.5" />
-            </button>
-
-            <div className="h-4 w-[1px] bg-white/10 mx-0.5" />
-
-            <button
-              onClick={onToggleZenMode}
-              title={zenMode ? 'Exit Focus Canvas (F)' : 'Expand Focus Canvas (F)'}
-              className={`p-1.5 rounded-lg transition-colors ${
-                zenMode
-                  ? 'bg-[#E5A93B]/20 text-[#E5A93B]'
-                  : 'text-[#8B93A1] hover:text-white hover:bg-white/[0.08]'
-              }`}
-            >
-              {zenMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setTool('select')}
+                title="Select & Move Nodes (V)"
+                className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] transition-colors ${
+                  tool === 'select' ? 'bg-[#232328] text-[#F2F2F4]' : 'text-[#7A7A84] hover:text-[#E2E2E6]'
+                }`}
+              >
+                <MousePointer2 className="w-3 h-3" />
+                <span>Select</span>
+              </button>
+              <button
+                onClick={() => setTool('box')}
+                title={t(locale, 'boxTool')}
+                className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] transition-colors ${
+                  tool === 'box' ? 'bg-[#2B1B1D] text-[#EA8080]' : 'text-[#7A7A84] hover:text-[#E2E2E6]'
+                }`}
+              >
+                <SquareDashedMousePointer className="w-3 h-3" />
+                <span>Box Fix</span>
+              </button>
+              <button
+                onClick={() => setTool('pan')}
+                title="Pan Canvas (H)"
+                className={`p-1 rounded transition-colors ${
+                  tool === 'pan' ? 'bg-[#232328] text-[#F2F2F4]' : 'text-[#7A7A84] hover:text-[#E2E2E6]'
+                }`}
+              >
+                <Hand className="w-3 h-3" />
+              </button>
+              <span className="text-[#26262C] mx-1">|</span>
+              <button
+                onClick={onAddShot}
+                title="Add new shot node"
+                className="flex items-center gap-1 px-2 py-0.5 rounded text-[11px] text-[#C8C8D0] hover:bg-white/[0.05]"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Shot</span>
+              </button>
+              <button
+                onClick={onTidyGraphLayout}
+                title="Auto-align scene columns"
+                className="p-1 rounded text-[#7A7A84] hover:text-[#ECECEF]"
+              >
+                <LayoutGrid className="w-3 h-3" />
+              </button>
+            </div>
+            <div className="flex items-center gap-1 sr-tabular text-[10.5px] text-[#8E8E96]">
+              <button onClick={() => setZoom((z) => Math.max(0.24, z - 0.12))} className="p-0.5 hover:text-white">
+                <ZoomOut className="w-3 h-3" />
+              </button>
+              <button onClick={fitGraphToView} className="px-1 hover:text-white">
+                {Math.round(zoom * 100)}%
+              </button>
+              <button onClick={() => setZoom((z) => Math.min(1.85, z + 0.12))} className="p-0.5 hover:text-white">
+                <ZoomIn className="w-3 h-3" />
+              </button>
+            </div>
           </>
         ) : (
           <>
-            <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] text-[#FFB2B5] whitespace-nowrap">
-              <SquareDashedMousePointer className="w-3.5 h-3.5 text-[#E5484D] shrink-0" />
-              <span>
-                {isPlaying
-                  ? locale === 'id'
-                    ? 'Klik / Spasi untuk Jeda & Fix'
-                    : 'Click / Space to Pause & Fix'
-                  : locale === 'id'
-                    ? 'Tarik kotak -> Klik Kanan AI Fix'
-                    : 'Drag box -> Right-Click AI Fix'}
+            <div className="flex items-center gap-3 sr-tabular text-[10px] text-[#7A7A84]">
+              <span>100%</span>
+              <span>REC.709</span>
+              <span>{bible.look.fps}.000 FPS</span>
+              {selectedShot && (
+                <span className="hidden md:inline text-[#686872]">
+                  {isPlaying
+                    ? locale === 'id'
+                      ? 'Spasi: Jeda & AI Fix'
+                      : 'Space: Pause & AI Fix'
+                    : locale === 'id'
+                      ? 'Tarik kotak di frame -> Klik kanan AI Fix'
+                      : 'Drag region on frame -> Right-click AI Fix'}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 text-[10.5px]">
+              {selectedShot && selectedShot.revisions.length > 1 && (
+                <button
+                  onClick={() => setCompareMode((v) => !v)}
+                  className={`flex items-center gap-1 px-1.5 py-0.5 rounded transition-colors ${
+                    compareMode ? 'bg-[#232328] text-[#ECECEF]' : 'text-[#7A7A84] hover:text-[#DFDFE4]'
+                  }`}
+                >
+                  <Columns2 className="w-3 h-3" />
+                  <span>{t(locale, 'compare')}</span>
+                </button>
+              )}
+              <span className="sr-tabular text-[10px] text-[#5C5C64]">
+                {bible.look.cameraSpec.toUpperCase()}
               </span>
-            </span>
-
-            <div className="h-4 w-[1px] bg-white/10 mx-0.5 shrink-0" />
-
-            <button
-              onClick={() => setShowGuides((v) => !v)}
-              className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] whitespace-nowrap transition-colors ${
-                showGuides
-                  ? 'bg-white/[0.12] text-[#E5A93B]'
-                  : 'text-[#8B93A1] hover:text-white hover:bg-white/[0.06]'
-              }`}
-            >
-              <Grid3X3 className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">{t(locale, 'guides')}</span>
-            </button>
-
-            {selectedShot && selectedShot.revisions.length > 1 && (
-              <button
-                onClick={() => setCompareMode((v) => !v)}
-                className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] whitespace-nowrap transition-colors ${
-                  compareMode
-                    ? 'bg-[#34B37E]/20 text-[#6EE2AF]'
-                    : 'text-[#8B93A1] hover:text-white hover:bg-white/[0.06]'
-                }`}
-              >
-                <Columns2 className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">{t(locale, 'compare')}</span>
-              </button>
-            )}
-
-            <button
-              onClick={onToggleZenMode}
-              title="Toggle Focus Canvas (F)"
-              className={`p-1.5 rounded-lg transition-colors ${
-                zenMode
-                  ? 'bg-[#E5A93B]/20 text-[#E5A93B]'
-                  : 'text-[#8B93A1] hover:text-white hover:bg-white/[0.06]'
-              }`}
-            >
-              {zenMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-            </button>
+            </div>
           </>
         )}
       </div>
-      )}
 
       {/* ====================================================================
           RIGHT-CLICK AI REGION REVISION POPOVER (FRAME EDITOR)
@@ -2348,7 +2298,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               type="button"
               onClick={() => void submitFrameRevision()}
               disabled={!commentText.trim() || submittingComment}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[#E5A93B] hover:bg-[#F0B84D] text-[#0B0C0E] disabled:opacity-40"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[#E5A93B] hover:bg-[#F0B84D] text-[#0A0A0B] disabled:opacity-40"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>{submittingComment ? t(locale, 'applying') : t(locale, 'submitRevision')}</span>
@@ -2439,7 +2389,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               type="button"
               onClick={() => void submitGraphRevision()}
               disabled={!commentText.trim() || submittingComment}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[#E5A93B] hover:bg-[#F0B84D] text-[#0B0C0E] disabled:opacity-40"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[#E5A93B] hover:bg-[#F0B84D] text-[#0A0A0B] disabled:opacity-40"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>{submittingComment ? t(locale, 'applying') : t(locale, 'submitRevision')}</span>

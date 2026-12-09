@@ -8,7 +8,7 @@ on:
 
 jobs:
   verify:
-    name: Typecheck, Build & Polyglot Lint
+    name: Typecheck, Unit Tests, Build & Polyglot Verification
     runs-on: ubuntu-latest
 
     steps:
@@ -27,19 +27,27 @@ jobs:
       - name: TypeScript typecheck
         run: yarn typecheck
 
-      - name: Production build (Vite)
+      - name: Frontend NLE & Continuity unit tests (Vitest)
+        run: yarn test
+
+      - name: Production build (Vite + GLSL shaders)
         run: yarn build
 
-      - name: Verify standalone Node production server syntax
-        run: node --check server/index.mjs
+      - name: Standalone Node.js server integration & SSRF security tests
+        run: |
+          node --check server/index.mjs
+          node --test server/server.test.mjs
 
-      - name: Verify Python companion scripts syntax
-        run: python3 -m py_compile server/proxy.py scripts/shotroom_ffmpeg.py
+      - name: Python 3 Studio Engine compile & unit tests (Fountain, EDL, OTIO, Mastering, SSRF)
+        run: |
+          python3 -m py_compile engine/__init__.py engine/fountain_parser.py engine/mastering.py engine/shotroom_server.py server/proxy.py scripts/shotroom_ffmpeg.py
+          python3 -m unittest discover -s engine/tests -v
 
-      - name: Verify PHP production proxy syntax
+      - name: Verify PHP 8.2 cPanel API endpoints
         run: |
           if command -v php >/dev/null 2>&1; then
             php -l deploy/cpanel/api/ai-proxy.php
+            php -l deploy/cpanel/api/health.php
           else
             echo "PHP not installed on runner; skipping php -l"
           fi

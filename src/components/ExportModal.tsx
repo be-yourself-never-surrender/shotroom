@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { FilmProject, Locale } from '../types/studio';
 import {
+  exportCmx3600Edl,
   exportFilmToMp4,
   exportFilmToWebM,
   exportFountainScript,
@@ -229,6 +230,25 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
           {/* Secondary Deliverables */}
           <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                exportCmx3600Edl(project);
+                onNotify('Exported CMX 3600 .edl timeline for DaVinci Resolve / Premiere Pro.');
+              }}
+              className="flex items-center gap-2 p-2.5 rounded bg-[#181C24] hover:bg-[#202530] border border-[#262C38] text-left col-span-2"
+            >
+              <Film className="w-4 h-4 text-[#E5A93B] shrink-0" />
+              <div className="flex-1">
+                <div className="text-[11px] font-medium text-[#ECEFF4]">
+                  CMX 3600 Timeline (.edl)
+                </div>
+                <div className="text-[10px] text-[#7D8696]">
+                  Round-trip timecodes, cuts, dissolves &amp; LUT notes to DaVinci Resolve / Premiere Pro
+                </div>
+              </div>
+            </button>
+
             <button
               type="button"
               onClick={() => {

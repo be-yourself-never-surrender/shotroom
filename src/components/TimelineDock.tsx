@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import type { BgmTrackConfig, Locale, OverlayItem, Shot, TransitionType } from '../types/studio';
 import { formatTimecode } from '../lib/continuityEngine';
-import { SFX_PRESET_LABELS } from '../lib/foleyAudio';
+import { SFX_PRESET_LABELS, studioAudio } from '../lib/foleyAudio';
 import { computeBgmDuckingSegments, extractAudioPeaks } from '../lib/nleEngine';
 import { t } from '../lib/i18n';
 
@@ -331,14 +331,53 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
     return ticks;
   }, [totalDuration, pxPerSec]);
 
-  // Simulated stereo VU level responsive to playhead time while playing
-  const vuLevelL = isPlaying && masterVolume > 0.01 ? 35 + Math.abs(Math.sin(currentTime * 11)) * 55 * masterVolume : 4;
-  const vuLevelR = isPlaying && masterVolume > 0.01 ? 30 + Math.abs(Math.cos(currentTime * 9.5)) * 58 * masterVolume : 4;
+  // Real Web Audio AnalyserNode stereo VU meter with broadcast ballistic smoothing
+  const [vuLevels, setVuLevels] = useState<{ left: number; right: number }>({ left: 0, right: 0 });
+
+  useEffect(() => {
+    let rafId = 0;
+    let active = true;
+    const poll = () => {
+      if (!active) return;
+      const sample = isPlaying && masterVolume > 0.01
+        ? studioAudio.getStereoLevels()
+        : { left: 0, right: 0, peakDb: -96 };
+      setVuLevels((prev) => {
+        const smooth = (curr: number, target: number) => {
+          const next = target > curr ? curr + (target - curr) * 0.55 : curr * 0.82 + target * 0.18;
+          return next < 0.8 ? 0 : Math.min(100, next);
+        };
+        const left = smooth(prev.left, sample.left);
+        const right = smooth(prev.right, sample.right);
+        if (Math.abs(left - prev.left) < 0.3 && Math.abs(right - prev.right) < 0.3) {
+          return prev;
+        }
+        return { left, right };
+      });
+      if (isPlaying || vuLevels.left > 0.5 || vuLevels.right > 0.5) {
+        rafId = window.requestAnimationFrame(poll);
+      }
+    };
+
+    if (isPlaying) {
+      rafId = window.requestAnimationFrame(poll);
+    } else {
+      setVuLevels({ left: 0, right: 0 });
+    }
+
+    return () => {
+      active = false;
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [isPlaying, masterVolume]);
+
+  const vuLevelL = Math.max(3, vuLevels.left);
+  const vuLevelR = Math.max(3, vuLevels.right);
 
   return (
     <section
       style={{ height: collapsed ? 44 : height }}
-      className="shrink-0 bg-[#0E1015] border-t border-white/[0.08] flex flex-col select-none z-20 relative"
+      className="shrink-0 sr-timeline-shell flex flex-col select-none z-20 relative"
     >
       {/* Top Vertical Resize Handle (Premiere / CapCut style) */}
       {!collapsed && (

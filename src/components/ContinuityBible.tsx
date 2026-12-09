@@ -121,26 +121,26 @@ export const ContinuityBible: React.FC<ContinuityBibleProps> = ({
   ];
 
   return (
-    <div className="flex-1 min-h-0 bg-[#0E1014] flex flex-col overflow-hidden">
+    <div className="flex-1 min-h-0 sr-workspace-shell flex flex-col overflow-hidden">
       {/* Subheader */}
-      <div className="h-12 shrink-0 px-6 bg-[#13161C] border-b border-[#222630] flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2">
+      <div className="h-12 shrink-0 px-6 sr-workspace-header flex items-center justify-between gap-4">
+        <div className="flex items-center sr-segmented p-1 rounded-lg gap-0.5">
           {subTabs.map((item) => {
             const active = subTab === item.id;
             return (
               <button
                 key={item.id}
                 onClick={() => setSubTab(item.id)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-[12px] font-medium transition-colors ${
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-[12px] font-medium transition-colors ${
                   active
-                    ? 'bg-[#202530] text-[#F4F6F9]'
+                    ? 'sr-segmented-active'
                     : 'text-[#868E9D] hover:text-[#DCE1EA]'
                 }`}
               >
                 <span className={active ? 'text-[#E5A93B]' : ''}>{item.icon}</span>
                 <span>{item.label}</span>
                 {item.count !== undefined && (
-                  <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-[#0D0F13] text-[#9BA3B0]">
+                  <span className="sr-tabular text-[10px] px-1.5 py-0.2 rounded bg-black/45 text-[#9BA3B0]">
                     {item.count}
                   </span>
                 )}
@@ -153,7 +153,7 @@ export const ContinuityBible: React.FC<ContinuityBibleProps> = ({
           {subTab === 'characters' && (
             <button
               onClick={addCharacter}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded text-[11px] font-semibold bg-[#E5A93B] hover:bg-[#EEB64D] text-[#0B0C0E]"
+              className="sr-btn-primary flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-semibold"
             >
               <Plus className="w-3.5 h-3.5" />
               Add Character
@@ -162,7 +162,7 @@ export const ContinuityBible: React.FC<ContinuityBibleProps> = ({
           {subTab === 'props' && (
             <button
               onClick={addProp}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded text-[11px] font-semibold bg-[#E5A93B] hover:bg-[#EEB64D] text-[#0B0C0E]"
+              className="sr-btn-primary flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-semibold"
             >
               <Plus className="w-3.5 h-3.5" />
               Add Prop / Object
@@ -171,7 +171,7 @@ export const ContinuityBible: React.FC<ContinuityBibleProps> = ({
           {subTab === 'locations' && (
             <button
               onClick={addLocation}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded text-[11px] font-semibold bg-[#E5A93B] hover:bg-[#EEB64D] text-[#0B0C0E]"
+              className="sr-btn-primary flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-semibold"
             >
               <Plus className="w-3.5 h-3.5" />
               Add Location / Set

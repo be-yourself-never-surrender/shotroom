@@ -39,6 +39,7 @@ import { compileShotPrompt, LUT_PRESET_INFO } from '../lib/continuityEngine';
 import { SFX_PRESET_LABELS, studioAudio } from '../lib/foleyAudio';
 import { KEYFRAME_PRESETS } from '../lib/nleEngine';
 import { t } from '../lib/i18n';
+import { ColorScopeHistogram } from './studio/ColorScopeHistogram';
 
 type InspectorTab = 'generate' | 'grade' | 'audio' | 'notes';
 
@@ -633,6 +634,12 @@ export const ShotInspector: React.FC<ShotInspectorProps> = ({
         {/* ======================== TAB 2: HUMAN COLOR GRADE & FRAMING ======================== */}
         {tab === 'grade' && (
           <>
+            <ColorScopeHistogram
+              mediaUrl={shot.mediaUrl}
+              mediaType={shot.mediaType}
+              grade={shot.grade}
+            />
+
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold text-[#DCE1EA]">

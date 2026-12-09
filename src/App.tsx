@@ -1527,7 +1527,7 @@ export default function App() {
 
   const activeProviderBadge =
     providers.image.provider === 'demo' && providers.video.provider === 'demo'
-      ? 'Local Studio Engine'
+      ? 'Local Engine'
       : `${providers.image.provider} + ${providers.video.provider}`;
 
   return (

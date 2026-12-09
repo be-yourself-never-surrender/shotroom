@@ -1072,6 +1072,73 @@ export function exportFountainScript(project: FilmProject): void {
   downloadBlob(blob, `${makeExportSlug(project.title)}.fountain`);
 }
 
+function formatSmpteTimecode(seconds: number, fps: number): string {
+  const totalFrames = Math.max(0, Math.round(seconds * fps));
+  const ff = totalFrames % fps;
+  const totalSec = Math.floor(totalFrames / fps);
+  const ss = totalSec % 60;
+  const mm = Math.floor(totalSec / 60) % 60;
+  const hh = Math.floor(totalSec / 3600);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(hh)}:${pad(mm)}:${pad(ss)}:${pad(ff)}`;
+}
+
+/**
+ * Generates an industry-standard CMX 3600 Edit Decision List (.edl)
+ * compatible with DaVinci Resolve, Adobe Premiere Pro, and Final Cut Pro.
+ */
+export function buildCmx3600Edl(project: FilmProject): string {
+  const fps = project.bible.look.fps || 24;
+  const safeTitle = (project.title || 'SHOTROOM_SEQUENCE')
+    .toUpperCase()
+    .replace(/[^A-Z0-9 _-]/g, '')
+    .slice(0, 64);
+
+  const lines: string[] = [
+    `TITLE: ${safeTitle}`,
+    'FCM: NON-DROP FRAME',
+    '',
+  ];
+
+  // Standard 01:00:00:00 broadcast record hour offset
+  let recordCursor = 3600;
+  project.shots.forEach((shot, index) => {
+    const eventNum = String(index + 1).padStart(3, '0');
+    const reelName = (shot.code || `S${index + 1}`)
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+      .padEnd(8, ' ')
+      .slice(0, 8);
+    const dur = Math.max(0.5, shot.duration || 4);
+    const srcIn = formatSmpteTimecode(0, fps);
+    const srcOut = formatSmpteTimecode(dur, fps);
+    const recIn = formatSmpteTimecode(recordCursor, fps);
+    const recOut = formatSmpteTimecode(recordCursor + dur, fps);
+
+    const isDissolve = shot.transition === 'dissolve' && index > 0;
+    const transitionField = isDissolve ? `D    ${String(Math.round(fps * 0.5)).padStart(3, '0')}` : 'C        ';
+
+    lines.push(`${eventNum}  ${reelName} V     ${transitionField} ${srcIn} ${srcOut} ${recIn} ${recOut}`);
+    lines.push(`* FROM CLIP NAME: ${shot.code}_${shot.title.replace(/[^a-zA-Z0-9_-]/g, '_')}`);
+    if (shot.grade.lut && shot.grade.lut !== 'neutral') {
+      lines.push(`* COMMENT: SHOTROOM LUT=${shot.grade.lut} MOTION=${shot.cameraMotion} SPEED=${(shot.playbackRate ?? 1).toFixed(2)}x`);
+    }
+    if (shot.voice.text.trim()) {
+      lines.push(`* COMMENT: DIALOGUE (${shot.voice.speakerName}): ${shot.voice.text.trim().slice(0, 110)}`);
+    }
+    lines.push('');
+    recordCursor += dur;
+  });
+
+  return lines.join('\n');
+}
+
+export function exportCmx3600Edl(project: FilmProject): void {
+  const edl = buildCmx3600Edl(project);
+  const blob = new Blob([edl], { type: 'text/plain;charset=utf-8' });
+  downloadBlob(blob, `${makeExportSlug(project.title)}.edl`);
+}
+
 function formatSrtTime(sec: number): string {
   const hrs = Math.floor(sec / 3600);
   const mins = Math.floor((sec % 3600) / 60);

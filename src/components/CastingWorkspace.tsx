@@ -395,19 +395,19 @@ export const CastingWorkspace: React.FC<CastingWorkspaceProps> = ({
   const approvedSets = bible.locations.filter((l) => l.setApproved).length;
 
   return (
-    <div className="flex-1 min-h-0 bg-[#0E1014] flex flex-col overflow-hidden">
+    <div className="flex-1 min-h-0 sr-workspace-shell flex flex-col overflow-hidden">
       {/* Top Pre-Production Control Bar */}
-      <div className="shrink-0 bg-[#12151C] border-b border-white/[0.07] px-5 py-3 space-y-3">
+      <div className="shrink-0 sr-workspace-header px-5 py-3 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Sub-Tab Switcher: Characters vs Rooms, Buildings & Sets */}
           <div className="flex items-center gap-2">
-            <div className="flex items-center bg-[#0A0B0E] p-1 rounded-lg border border-white/[0.07]">
+            <div className="flex items-center sr-segmented p-1 rounded-lg">
               <button
                 type="button"
                 onClick={() => setSubTab('characters')}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-medium transition-colors ${
                   subTab === 'characters'
-                    ? 'bg-[#1D222D] text-[#F5F7FA]'
+                    ? 'sr-segmented-active'
                     : 'text-[#8790A0] hover:text-white'
                 }`}
               >
@@ -421,7 +421,7 @@ export const CastingWorkspace: React.FC<CastingWorkspaceProps> = ({
                 onClick={() => setSubTab('sets')}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-medium transition-colors ${
                   subTab === 'sets'
-                    ? 'bg-[#1D222D] text-[#F5F7FA]'
+                    ? 'sr-segmented-active'
                     : 'text-[#8790A0] hover:text-white'
                 }`}
               >
@@ -446,7 +446,7 @@ export const CastingWorkspace: React.FC<CastingWorkspaceProps> = ({
                   setScanning(false);
                 }
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium bg-white/[0.05] hover:bg-white/[0.09] text-[#DCE1EA] border border-white/[0.08]"
+              className="sr-btn-console flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium"
             >
               <ScanSearch className="w-3.5 h-3.5 text-[#E5A93B]" />
               <span>{scanning ? 'Scanning...' : locale === 'id' ? 'Baca Ulang Naskah' : 'Re-Scan Script'}</span>
@@ -455,7 +455,7 @@ export const CastingWorkspace: React.FC<CastingWorkspaceProps> = ({
             <button
               type="button"
               onClick={subTab === 'characters' ? handleAddManualCharacter : handleAddManualSet}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-medium bg-white/[0.05] hover:bg-white/[0.09] text-[#DCE1EA] border border-white/[0.08]"
+              className="sr-btn-console flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-medium"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{subTab === 'characters' ? 'Add Character' : 'Add Room / Building'}</span>
@@ -465,7 +465,7 @@ export const CastingWorkspace: React.FC<CastingWorkspaceProps> = ({
               type="button"
               disabled={batchGenerating}
               onClick={() => void handleGenerateAll()}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-semibold bg-[#E5A93B] hover:bg-[#F0B84D] text-[#0B0C0E] disabled:opacity-45"
+              className="sr-btn-primary flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-semibold disabled:opacity-45"
             >
               <Wand2 className="w-3.5 h-3.5" />
               <span>

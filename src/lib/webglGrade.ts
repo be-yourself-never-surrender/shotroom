@@ -66,26 +66,40 @@ export class CinemaWebGLGrader {
     const tex = this.texture;
     if (!gl || !prog || !tex) return false;
 
-    gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
-    gl.useProgram(prog);
+    try {
+      gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+      gl.useProgram(prog);
 
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
 
-    gl.uniform1i(gl.getUniformLocation(prog, 'uTexture'), 0);
-    gl.uniform1f(gl.getUniformLocation(prog, 'uExposure'), grade.exposure / 100);
-    gl.uniform1f(gl.getUniformLocation(prog, 'uContrast'), 1 + grade.contrast / 100);
-    gl.uniform1f(gl.getUniformLocation(prog, 'uSaturation'), Math.max(0, 1 + grade.saturation / 100));
-    gl.uniform1f(gl.getUniformLocation(prog, 'uTemperature'), grade.temperature / 100);
-    gl.uniform1f(gl.getUniformLocation(prog, 'uVignette'), grade.vignette / 100);
-    gl.uniform1f(gl.getUniformLocation(prog, 'uGrain'), grade.grain / 100);
-    gl.uniform1f(gl.getUniformLocation(prog, 'uTime'), timeSec);
-    gl.uniform1i(gl.getUniformLocation(prog, 'uLutMode'), LUT_MODE_INDEX[grade.lut] ?? 0);
-    gl.uniform1i(gl.getUniformLocation(prog, 'uLetterbox'), grade.letterbox ? 1 : 0);
+      gl.uniform1i(gl.getUniformLocation(prog, 'uTexture'), 0);
+      gl.uniform1f(gl.getUniformLocation(prog, 'uExposure'), grade.exposure / 100);
+      gl.uniform1f(gl.getUniformLocation(prog, 'uContrast'), 1 + grade.contrast / 100);
+      gl.uniform1f(gl.getUniformLocation(prog, 'uSaturation'), Math.max(0, 1 + grade.saturation / 100));
+      gl.uniform1f(gl.getUniformLocation(prog, 'uTemperature'), grade.temperature / 100);
+      gl.uniform1f(gl.getUniformLocation(prog, 'uVignette'), grade.vignette / 100);
+      gl.uniform1f(gl.getUniformLocation(prog, 'uGrain'), grade.grain / 100);
+      gl.uniform1f(gl.getUniformLocation(prog, 'uTime'), timeSec);
+      gl.uniform1i(gl.getUniformLocation(prog, 'uLutMode'), LUT_MODE_INDEX[grade.lut] ?? 0);
+      gl.uniform1i(gl.getUniformLocation(prog, 'uLetterbox'), grade.letterbox ? 1 : 0);
 
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    return true;
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public dispose(): void {
+    const gl = this.gl;
+    if (!gl) return;
+    if (this.texture) gl.deleteTexture(this.texture);
+    if (this.program) gl.deleteProgram(this.program);
+    this.texture = null;
+    this.program = null;
+    this.gl = null;
   }
 
   private buildProgram(

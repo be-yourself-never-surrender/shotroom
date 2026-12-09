@@ -1,4 +1,7 @@
 @import "./styles/cinema-system.css";
+@import "./styles/timeline.css";
+@import "./styles/node-graph.css";
+@import "./styles/workspaces.css";
 
 @tailwind base;
 @tailwind components;

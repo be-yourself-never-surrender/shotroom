@@ -141,12 +141,12 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
   };
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto bg-[#0E1014] p-6">
+    <div className="flex-1 min-h-0 overflow-y-auto sr-workspace-shell p-6">
       <div className="max-w-5xl mx-auto space-y-5">
         {/* Privacy & BYOK Header Banner */}
-        <div className="rounded-lg bg-[#14171D] border border-[#252A34] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="sr-panel-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="p-2 rounded bg-[#1B202A] text-[#E5A93B] shrink-0">
+            <div className="p-2 rounded-lg bg-[#1B202A] border border-white/[0.08] text-[#E5A93B] shrink-0">
               <Cpu className="w-5 h-5" />
             </div>
             <div>
@@ -158,14 +158,14 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-[#12211A] border border-[#234535] text-[#6EE2AF] text-[11px] font-mono shrink-0">
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md sr-badge-emerald text-[11px] shrink-0">
             <Shield className="w-3.5 h-3.5" />
             <span>LOCAL KEYS ONLY</span>
           </div>
         </div>
 
         {/* 9router / Unified Custom API Gateway Quick-Setup Card */}
-        <div className="rounded-lg bg-[#151922] border border-[#2E3647] p-4 space-y-3">
+        <div className="sr-panel-card-elevated p-4 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Layers className="w-4 h-4 text-[#E5A93B]" />
@@ -183,7 +183,7 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
             <button
               type="button"
               onClick={applyCustomGatewayToAll}
-              className="px-3.5 py-1.5 rounded text-[11px] font-semibold bg-[#E5A93B] hover:bg-[#EEB64D] text-[#0B0C0E] shrink-0 transition-colors"
+              className="sr-btn-primary px-3.5 py-1.5 rounded-md text-[11px] font-semibold shrink-0"
             >
               {gatewayApplied
                 ? 'Applied to All 5 Pipelines!'

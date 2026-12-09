@@ -4,8 +4,9 @@ RewriteEngine On
 # Allow Let's Encrypt / AutoSSL verification
 RewriteRule ^\.well-known/ - [L]
 
-# Shotroom Production AI CORS Relay
+# Shotroom Production PHP API Routes
 RewriteRule ^api/ai-proxy/?$ api/ai-proxy.php [L,QSA]
+RewriteRule ^api/health/?$ api/health.php [L,QSA]
 
 # Serve existing files directly
 RewriteCond %{REQUEST_FILENAME} -f [OR]

@@ -42,7 +42,7 @@ Most AI video tools work like slot machines: type one prompt, get one disconnect
 | **Fixing a Bad Detail** | Re-roll the whole clip and pray | **Drag a box -> Right-click** over the exact face, hand, or prop to inpaint or re-animate (`V1 -> V2` Before/After wipe) |
 | **Editing & Audio Mix** | Export clips to another editor | Built-in **6-Track NLE** (`V2 Overlay`, `V1 Video`, `T1 Text`, `A1 Voice`, `A2 SFX`, `A3 Music` with Auto-Ducking & Live Mic VO) |
 | **9:16 UGC & Affiliate Ads** | Generic prompts that morph the product | Dedicated **9:16 UGC Studio** with `#product-hero` lock, 5 ad frameworks, 3 A/B hooks, TikTok/Shopee Safe Zones & Karaoke captions |
-| **Export & Mastering** | Watermarked cloud queue | Local browser **H.264/AAC `.mp4`** (`720p / 1080p / 4K`), `.webm`, `.srt`, `.fountain`, plus Python **FFmpeg ProRes 422** mastering CLI |
+| **Export & Mastering** | Watermarked cloud queue | Browser **H.264/AAC `.mp4`** (`720p / 1080p / 4K`), `.webm`, **CMX 3600 `.edl`** & **OpenTimelineIO `.otio`** for Resolve/Premiere, `.srt`, `.fountain`, plus Python **FFmpeg ProRes 422 HQ / DNxHR / HEVC 10-bit** CLI |
 
 ---
 
@@ -66,20 +66,21 @@ flowchart LR
 
 | Layer | Language | Path | Purpose |
 | --- | --- | --- | --- |
-| **Studio Application** | TypeScript + React 18 | `src/` | Edit Monitor, Continuity Node Graph, 6-Track NLE, Casting, UGC Studio, WebCodecs MP4 Muxer |
-| **Hardware UI Design System** | Custom CSS | `src/styles/cinema-system.css` | Calibrated dark-room luminance tokens, ARRI viewfinder reticles, recessed SMPTE timecode wells, tactile bevel controls |
-| **GPU Color Pipeline** | GLSL 300 es | `src/shaders/cinemaGrade.frag.glsl` | Film stock LUTs (`Kodak 2383`, `Neo-Noir`, `Bleach Bypass`, `Golden Hour`, `Mono 35mm`), optical vignette & 35mm grain |
-| **Standalone Production Server** | JavaScript (Node ESM) | `server/index.mjs` | Zero-dependency static SPA host + `/api/ai-proxy` CORS relay with SSRF guard for Docker / VPS |
-| **Shared-Hosting Relay** | PHP 8.2 | `deploy/cpanel/api/ai-proxy.php` | Drop-in cPanel / Apache / LiteSpeed production `/api/ai-proxy` with cURL binary base64 & SSRF protection |
-| **Workstation Companion & Mastering** | Python 3 | `server/proxy.py`, `scripts/shotroom_ffmpeg.py` | Zero-dependency ComfyUI/Ollama proxy & FFmpeg CLI for Apple ProRes 422 HQ, HEVC 10-bit & EBU R128 `-14 LUFS` mastering |
-| **Container & Automation** | Dockerfile, Bash, YAML | `Dockerfile`, `scripts/setup.sh`, `.github/workflows/ci.yml` | One-command Docker self-hosting, POSIX setup script & automated GitHub Actions CI |
+| **Studio Application** | TypeScript + React 18 | `src/` | Edit Monitor, WebGL2 Monitor Bridge, Rec.709 RGB Scope, Continuity Node Graph, 6-Track NLE, WebCodecs MP4 Muxer, CMX 3600 EDL |
+| **Cinema Hardware CSS System** | Modular CSS | `src/styles/` (`cinema-system.css`, `timeline.css`, `node-graph.css`, `workspaces.css`) | Calibrated dark-room luminance tokens, ARRI viewfinder reticles, recessed SMPTE timecode wells, 6-track NLE rails, tactile bevel controls |
+| **GPU Color & Scope Shaders** | GLSL 300 es | `src/shaders/` (`cinemaGrade.frag.glsl`, `chromaKey.frag.glsl`, `scopeWaveform.frag.glsl`) | Real-time WebGL2 LUTs (`Kodak 2383`, `Neo-Noir`, `Bleach Bypass`, `Golden Hour`, `Mono 35mm`), optical vignette, 35mm grain, YCbCr chroma-key despill & IRE waveform |
+| **Python 3 Cinema Studio Engine** | Python 3 (Zero-Dep Stdlib) | `engine/` (`shotroom_server.py`, `fountain_parser.py`, `mastering.py`) | Local studio HTTP server, disk project store, Fountain parser, CMX 3600 `.edl` & OpenTimelineIO `.otio` exporter, ComfyUI queue bridge, and FFmpeg ProRes / DNxHR / HEVC / `-14 LUFS` mastering |
+| **Standalone Node Production Server** | JavaScript (Node ESM) | `server/index.mjs`, `server/server.test.mjs` | Zero-dependency static SPA host + SSRF-hardened `/api/ai-proxy` & `/api/health` with `node:test` integration suite |
+| **Shared-Hosting PHP API** | PHP 8.2 | `deploy/cpanel/api/` (`ai-proxy.php`, `health.php`) | Drop-in cPanel / Apache / LiteSpeed `/api/ai-proxy` & `/api/health` with cURL binary base64 & SSRF protection |
+| **Container, Deploy & CI** | Dockerfile, Bash, YAML | `Dockerfile`, `scripts/deploy-cpanel.sh`, `scripts/setup.sh`, `.github/workflows/ci.yml` | One-command Docker self-hosting, automated cPanel deploy & multi-language CI (Vitest, `node:test`, Python `unittest`, `php -l`) |
 
 ---
 
 ## Studio Capabilities
 
 ### 1. Pro NLE Editor (`Edit Monitor` + `Node Graph`)
-- **Dual-Mode Workflow**: Work inside the calibrated **Edit Monitor** (with quick aspect-ratio switching `16:9 / 9:16 / 1:1 / 2.39:1 / 4:3`, Before/After `V1/V2` wipe compare, and TikTok/Shopee safe zones) or toggle in one click to the **Continuity Node Graph** to wire characters, props, and sets onto shots visually.
+- **Real-Time WebGL2 GPU Grading Monitor & Rec.709 Color Scope**: Live `GLSL 300 es` shader grading (`Kodak 2383`, `Neo-Noir`, `Bleach Bypass`, `Golden Hour`, `Mono 35mm`, exposure, contrast, temperature, optical vignette, 35mm grain) toggleable right in the Monitor HUD (`GPU GLSL` / `CSS 2D`), paired with a live **256-bin RGB / Luma / RGB Parade Histogram Scope** showing Mean IRE, Peak IRE, and Highlight Clipping % in the Grade Inspector.
+- **Dual-Mode Workflow & Frame-Accurate Video Sync**: Work inside the calibrated **Edit Monitor** (with quick aspect-ratio switching `16:9 / 9:16 / 1:1 / 2.39:1 / 4:3`, playhead-locked `<video>` scrubbing, Before/After `V1/V2` wipe compare, and TikTok/Shopee safe zones) or switch in one click to the **Continuity Node Graph** to wire characters, props, and sets onto shots visually.
 - **6-Track Resizable NLE Timeline**:
   - `V2 Overlay`: Floating product packshots, brand PNG logos, and promo callout badges (draggable directly on the Edit Monitor without interfering with AI Region Fix selection).
   - `V1 Video`: Filmstrip clips with **direct drag-and-drop reordering**, right-edge duration trim, track lock, **Razor Split (`S`)**, and real **Dissolve** crossfade / **Fade Black** transitions.
@@ -87,7 +88,7 @@ flowchart LR
   - `A1 Voice`: AI TTS voices, **Live Microphone Voice-Over Recording**, and local MP3/WAV dubbing upload with **real decoded AudioBuffer waveforms**.
   - `A2 SFX`: Built-in procedural cinema foley presets, AI SFX generation, and custom SFX uploads.
   - `A3 Music`: Continuous background score (built-in mood presets or custom MP3/WAV) with **Auto Audio Ducking** that smoothly lowers music whenever `A1 Voice` speaks in both live preview and exported renders.
-- **Keyframe Motion & Precision Transport**: `Start (0%) -> End (100%)` zoom/pan keyframing (`Smooth`, `Punch`, `Linear`), per-clip speed (`0.5x` to `2.0x`), frame stepping (`-1f / +1f`), Stereo VU meter, and draggable panel splitters.
+- **Keyframe Motion & Calibrated Audio Metering**: `Start (0%) -> End (100%)` zoom/pan keyframing (`Smooth`, `Punch`, `Linear`), per-clip speed (`0.5x` to `2.0x`), frame stepping (`-1f / +1f`), real Web Audio `AnalyserNode` stereo RMS VU meter, and draggable panel splitters.
 
 ### 2. Box-Select + Right-Click AI Region Revision
 - Pause on any frame, drag a box around a face, hand, product label, or background artifact, and **right-click inside the box** to issue a targeted AI directive (`Inpaint / Fix Image`, `Re-animate Video`, or `Comment Only`).
@@ -139,14 +140,30 @@ docker compose up -d --build
 3. Copy `deploy/cpanel/api/ai-proxy.php` to `<webroot>/api/ai-proxy.php` and `deploy/cpanel/.htaccess` to `<webroot>/.htaccess`.
 4. All static assets, SPA routing, and `/api/ai-proxy` CORS relays work immediately with zero background Node processes.
 
-### Option 5: Broadcast ProRes / HEVC Mastering via Python FFmpeg CLI
+### Option 5: Python 3 Studio Engine, Resolve EDL/OTIO & Broadcast FFmpeg Mastering
 
 ```bash
-# Convert a browser-exported MP4 into Apple ProRes 422 HQ with -14 LUFS loudness normalization
-python3 scripts/shotroom_ffmpeg.py my-film.mp4 --preset prores422
+# Run the zero-dependency Python 3 local studio server (dist/ + /api/ai-proxy + disk project store + /api/export/edl + /api/export/otio)
+yarn engine:py   # or: python3 -m engine.shotroom_server
 
-# Master a high-bitrate 9:16 social cut with optional .srt burn-in
-python3 scripts/shotroom_ffmpeg.py ugc-ad.mp4 --preset social916 --srt ugc-ad.srt
+# Convert any .shotroom.json project directly into DaVinci Resolve / Premiere CMX 3600 .edl and OpenTimelineIO .otio
+python3 -m engine.fountain_parser my-film.shotroom.json --edl my-film.edl --otio my-film.otio
+
+# Transcode browser-exported MP4 into Apple ProRes 422 HQ (10-bit 4:2:2) or 9:16 TikTok/Shopee -14 LUFS master
+python3 scripts/shotroom_ffmpeg.py my-film.mp4 --profile prores-422-hq
+python3 scripts/shotroom_ffmpeg.py ugc-ad.mp4 --profile tiktok-9x16
+python3 scripts/shotroom_ffmpeg.py my-film.mp4 --profile contact-sheet
+```
+
+### Automated Verification & Test Suites
+
+Shotroom ships with multi-language automated test coverage across TypeScript, Node.js, Python, and PHP:
+
+```bash
+yarn typecheck      # Strict TypeScript compilation check
+yarn test           # Vitest suite (NLE keyframes, karaoke, audio ducking, continuity prompt compiler, CMX 3600 EDL)
+yarn test:server    # Node.js built-in test runner (HTTP server routes + SSRF metadata/loopback security guard)
+yarn test:python    # Python unittest suite (Fountain parser, EDL/OTIO interchange, FFmpeg profiles, SSRF guard)
 ```
 
 ---
@@ -183,10 +200,12 @@ Shotroom is **100% Bring-Your-Own-Key (BYOK)**. Every pipeline supports **Custom
 
 ## Roadmap
 
-- [ ] Real-time WebGL2 GPU Monitor preview toggle alongside Canvas2D compositing
-- [ ] Multi-track `V3` PiP video compositing & chroma-key green screen shader
+- [x] Real-time WebGL2 GPU GLSL 300 es Monitor preview toggle alongside Canvas2D compositing
+- [x] Live Rec.709 RGB / Luma / Parade Color Scope & real Web Audio `AnalyserNode` Stereo VU Meter
+- [x] CMX 3600 `.edl` & OpenTimelineIO `.otio` timeline export for DaVinci Resolve / Premiere Pro
+- [ ] Interactive multi-track `V3` PiP green-screen UI wired to `src/shaders/chromaKey.frag.glsl`
 - [ ] Collaborative project sync via CRDT / optional self-hosted storage backend
-- [ ] Direct ComfyUI workflow graph import/export for local GPU farms
+- [ ] Visual ComfyUI workflow graph node editor for local GPU farms
 - [ ] Automated lip-sync model integration for talking-head UGC creators
 
 ---

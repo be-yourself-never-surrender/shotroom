@@ -343,29 +343,29 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
           {binTab === 'media' && (
             <div className="space-y-1.5">
               {shots.length === 0 && (
-                <div className="p-3.5 rounded-lg bg-[#14171E] border border-dashed border-white/[0.1] text-center space-y-2.5 my-2">
-                  <div className="text-[11px] font-medium text-[#DCE1EA]">
-                    Media Pool Empty
+                <div className="p-3.5 rounded-lg bg-[#0D1016] border border-dashed border-white/[0.08] text-center space-y-2 my-2">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-[#8A93A4]">
+                    No Clips in Reel
                   </div>
-                  <div className="text-[10px] text-[#7D8696] leading-relaxed">
-                    Import a local photo/video, add a shot, or start from Script / UGC Affiliate.
+                  <div className="text-[10.5px] text-[#6D7686] leading-relaxed">
+                    Use the viewfinder controls or the header icons above to import footage or add a shot slate.
                   </div>
-                  <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-center gap-1.5 pt-0.5">
                     <button
                       type="button"
                       onClick={() => mediaUploadRef.current?.click()}
-                      className="w-full py-1.5 px-2.5 rounded-md bg-[#E5A93B] hover:bg-[#F0B84D] text-[#0B0C0E] text-[10.5px] font-semibold flex items-center justify-center gap-1.5"
+                      className="sr-btn-console py-1 px-2.5 rounded-md text-[10px] font-medium flex items-center gap-1 text-[#D8DEE8]"
                     >
-                      <Upload className="w-3 h-3" />
-                      <span>Import Photo / Video</span>
+                      <Upload className="w-3 h-3 text-[#E5A93B]" />
+                      <span>Import</span>
                     </button>
                     <button
                       type="button"
                       onClick={onAddShot}
-                      className="w-full py-1.5 px-2.5 rounded-md bg-white/[0.06] hover:bg-white/[0.11] text-[#DCE1EA] text-[10.5px] font-medium flex items-center justify-center gap-1.5"
+                      className="sr-btn-console py-1 px-2.5 rounded-md text-[10px] font-medium flex items-center gap-1 text-[#D8DEE8]"
                     >
                       <Plus className="w-3 h-3 text-[#E5A93B]" />
-                      <span>Add Blank Shot</span>
+                      <span>Slate</span>
                     </button>
                   </div>
                 </div>

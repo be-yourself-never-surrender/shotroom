@@ -153,20 +153,28 @@ async function serveStatic(req, res) {
   }
 }
 
-const server = http.createServer((req, res) => {
-  const urlPath = (req.url || '/').split('?')[0];
-  if (urlPath === '/api/health') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, service: 'shotroom-studio' }));
-    return;
-  }
-  if (urlPath === '/api/ai-proxy' || urlPath === '/api/ai-proxy/') {
-    void handleAiProxy(req, res);
-    return;
-  }
-  void serveStatic(req, res);
-});
+export function createShotroomServer() {
+  return http.createServer((req, res) => {
+    const urlPath = (req.url || '/').split('?')[0];
+    if (urlPath === '/api/health') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, service: 'shotroom-studio' }));
+      return;
+    }
+    if (urlPath === '/api/ai-proxy' || urlPath === '/api/ai-proxy/') {
+      void handleAiProxy(req, res);
+      return;
+    }
+    void serveStatic(req, res);
+  });
+}
 
-server.listen(PORT, HOST, () => {
-  console.log(`Shotroom production server listening at http://${HOST}:${PORT}`);
-});
+const isMainModule =
+  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMainModule) {
+  const server = createShotroomServer();
+  server.listen(PORT, HOST, () => {
+    console.log(`Shotroom production server listening at http://${HOST}:${PORT}`);
+  });
+}

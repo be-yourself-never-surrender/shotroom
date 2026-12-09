@@ -258,10 +258,10 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           onClick={() => onTabChange('providers')}
           title="Configure AI Connections & 9router"
-          className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono bg-[#151820] hover:bg-[#1C202B] text-[#A2AAB8] border border-white/[0.07] transition-colors"
+          className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] sr-tabular sr-btn-console whitespace-nowrap"
         >
-          <span className="w-1.5 h-1.5 rounded-full bg-[#34B37E] shadow-[0_0_6px_#34B37E]" />
-          <span className="max-w-[125px] truncate">{activeProviderBadge}</span>
+          <span className="w-1.5 h-1.5 rounded-full bg-[#34B37E] shadow-[0_0_6px_#34B37E] shrink-0" />
+          <span className="max-w-[155px] truncate">{activeProviderBadge}</span>
         </button>
 
         <button

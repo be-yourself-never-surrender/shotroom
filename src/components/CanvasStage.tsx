@@ -46,6 +46,7 @@ import {
 } from '../lib/continuityEngine';
 import { computeKaraokeState, evaluateShotFraming } from '../lib/nleEngine';
 import { t } from '../lib/i18n';
+import { WebGLMonitorCanvas } from './studio/WebGLMonitorCanvas';
 
 type CanvasTool = 'select' | 'box' | 'pan';
 
@@ -208,6 +209,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const [showGuides, setShowGuides] = useState(false);
   const [compareMode, setCompareMode] = useState(false);
   const [compareSplit, setCompareSplit] = useState(50);
+  const [gpuMonitorEnabled, setGpuMonitorEnabled] = useState(true);
+  const [gpuMonitorActive, setGpuMonitorActive] = useState(false);
 
   const graphContainerRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(0.68);
@@ -860,6 +863,34 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               <span className="px-1.5 py-0.5 rounded bg-[#18283A] text-[#7CC2F5] text-[9.5px]">
                 KF
               </span>
+            )}
+            {selectedShot && (
+              <>
+                <div className="h-3.5 w-[1px] bg-white/10" />
+                <button
+                  type="button"
+                  onClick={() => setGpuMonitorEnabled((v) => !v)}
+                  title="Toggle real-time WebGL2 GLSL 300 es cinema grading shader (cinemaGrade.frag.glsl)"
+                  className={`flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[9.5px] border transition-colors ${
+                    gpuMonitorEnabled && gpuMonitorActive
+                      ? 'bg-[#12261E] border-[#34B37E]/60 text-[#6EE2AF]'
+                      : gpuMonitorEnabled
+                        ? 'bg-[#201D14] border-[#E5A93B]/50 text-[#F2C974]'
+                        : 'bg-white/[0.04] border-white/[0.1] text-[#8B93A1] hover:text-white'
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      gpuMonitorEnabled && gpuMonitorActive
+                        ? 'bg-[#34B37E]'
+                        : gpuMonitorEnabled
+                          ? 'bg-[#E5A93B]'
+                          : 'bg-[#6F7888]'
+                    }`}
+                  />
+                  <span>{gpuMonitorEnabled && gpuMonitorActive ? 'GPU GLSL' : 'CSS 2D'}</span>
+                </button>
+              </>
             )}
           </span>
           {selectedShot && (
@@ -1674,25 +1705,18 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 transition: isPlaying ? 'transform 70ms linear' : 'transform 120ms ease-out',
               }}
             >
-              {selectedShot.mediaType === 'video' ? (
-                <video
-                  src={selectedShot.mediaUrl}
-                  autoPlay={isPlaying}
-                  muted
-                  loop
-                  playsInline
-                  style={{ filter: activeFilter }}
-                  className="w-full h-full object-cover pointer-events-none"
-                />
-              ) : (
-                <img
-                  src={selectedShot.mediaUrl}
-                  alt={selectedShot.code}
-                  style={{ filter: activeFilter }}
-                  className="w-full h-full object-cover pointer-events-none"
-                  draggable={false}
-                />
-              )}
+              <WebGLMonitorCanvas
+                mediaUrl={selectedShot.mediaUrl}
+                mediaType={selectedShot.mediaType}
+                alt={selectedShot.code}
+                grade={selectedShot.grade}
+                cssFilter={activeFilter}
+                isPlaying={isPlaying}
+                localTimeSec={shotProgress * selectedShot.duration}
+                playbackRate={selectedShot.playbackRate ?? 1}
+                gpuEnabled={gpuMonitorEnabled}
+                onGpuActiveChange={setGpuMonitorActive}
+              />
             </div>
 
             {/* Live Crossfade Dissolve Transition Preview from Previous Shot */}
@@ -1772,11 +1796,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               </>
             )}
 
-            {lutTint !== 'rgba(0,0,0,0)' && (
+            {!(gpuMonitorEnabled && gpuMonitorActive) && lutTint !== 'rgba(0,0,0,0)' && (
               <div style={{ backgroundColor: lutTint }} className="absolute inset-0 pointer-events-none" />
             )}
 
-            {selectedShot.grade.vignette > 0 && (
+            {!(gpuMonitorEnabled && gpuMonitorActive) && selectedShot.grade.vignette > 0 && (
               <div
                 style={{
                   background: `radial-gradient(circle, rgba(0,0,0,0) 44%, rgba(0,0,0,${
@@ -1787,14 +1811,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               />
             )}
 
-            {selectedShot.grade.grain > 0 && (
+            {!(gpuMonitorEnabled && gpuMonitorActive) && selectedShot.grade.grain > 0 && (
               <div
                 style={{ opacity: (selectedShot.grade.grain / 100) * 0.65 }}
                 className="absolute inset-0 film-grain-overlay"
               />
             )}
 
-            {selectedShot.grade.letterbox && (
+            {!(gpuMonitorEnabled && gpuMonitorActive) && selectedShot.grade.letterbox && (
               <>
                 <div className="absolute top-0 inset-x-0 h-[11%] bg-black pointer-events-none" />
                 <div className="absolute bottom-0 inset-x-0 h-[11%] bg-black pointer-events-none" />
@@ -2050,6 +2074,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       {/* ====================================================================
           FLOATING BOTTOM-CENTER FIGMA/STUDIO TOOL DOCK
          ==================================================================== */}
+      {(canvasMode === 'graph' || Boolean(selectedShot)) && (
       <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-20 studio-glass px-1.5 py-1 rounded-xl flex items-center gap-1">
         {canvasMode === 'graph' ? (
           <>
@@ -2200,6 +2225,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           </>
         )}
       </div>
+      )}
 
       {/* ====================================================================
           RIGHT-CLICK AI REGION REVISION POPOVER (FRAME EDITOR)

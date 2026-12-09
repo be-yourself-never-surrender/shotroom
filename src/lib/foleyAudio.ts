@@ -33,6 +33,11 @@ export const SFX_PRESET_LABELS: Record<SfxPreset, string> = {
  */
 class StudioAudioEngine {
   private ctx: AudioContext | null = null;
+  private masterBus: GainNode | null = null;
+  private analyserL: AnalyserNode | null = null;
+  private analyserR: AnalyserNode | null = null;
+  private meterBufL: Float32Array<ArrayBuffer> | null = null;
+  private meterBufR: Float32Array<ArrayBuffer> | null = null;
   private activeNodes: AudioNode[] = [];
   private bgmNodes: AudioNode[] = [];
   private activeAudioEl: HTMLAudioElement | null = null;
@@ -52,7 +57,104 @@ class StudioAudioEngine {
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
     }
+    if (!this.masterBus) {
+      const master = this.ctx.createGain();
+      master.gain.value = 1;
+      master.connect(this.ctx.destination);
+
+      const splitter = this.ctx.createChannelSplitter(2);
+      const aL = this.ctx.createAnalyser();
+      const aR = this.ctx.createAnalyser();
+      aL.fftSize = 256;
+      aR.fftSize = 256;
+      aL.smoothingTimeConstant = 0.55;
+      aR.smoothingTimeConstant = 0.55;
+
+      master.connect(splitter);
+      splitter.connect(aL, 0);
+      splitter.connect(aR, 1);
+
+      this.masterBus = master;
+      this.analyserL = aL;
+      this.analyserR = aR;
+      this.meterBufL = new Float32Array(new ArrayBuffer(aL.fftSize * 4));
+      this.meterBufR = new Float32Array(new ArrayBuffer(aR.fftSize * 4));
+    }
     return this.ctx;
+  }
+
+  private getMasterOutput(): AudioNode {
+    const ctx = this.ensureContext();
+    return this.masterBus ?? ctx.destination;
+  }
+
+  private connectMediaElementToBus(audio: HTMLAudioElement, volume: number): void {
+    try {
+      const url = audio.src || '';
+      const isLocalOrInline =
+        url.startsWith('blob:') ||
+        url.startsWith('data:') ||
+        (typeof window !== 'undefined' && url.startsWith(window.location.origin));
+      if (!isLocalOrInline) {
+        audio.volume = volume;
+        return;
+      }
+      const ctx = this.ensureContext();
+      const src = ctx.createMediaElementSource(audio);
+      const gain = ctx.createGain();
+      gain.gain.value = volume;
+      src.connect(gain);
+      gain.connect(this.getMasterOutput());
+      audio.volume = 1;
+      this.activeNodes.push(src, gain);
+    } catch {
+      audio.volume = volume;
+    }
+  }
+
+  /**
+   * Real-time stereo RMS metering from the Web Audio master bus AnalyserNodes.
+   * Returns calibrated 0-100 percentages mapped from -54 dBFS to -2 dBFS.
+   */
+  public getStereoLevels(): { left: number; right: number; peakDb: number } {
+    const computePct = (analyser: AnalyserNode | null, buf: Float32Array<ArrayBuffer> | null) => {
+      if (!analyser || !buf) return { pct: 0, db: -96 };
+      analyser.getFloatTimeDomainData(buf);
+      let sumSq = 0;
+      for (let i = 0; i < buf.length; i++) {
+        const s = buf[i];
+        sumSq += s * s;
+      }
+      const rms = Math.sqrt(sumSq / buf.length);
+      if (rms <= 1e-5) return { pct: 0, db: -96 };
+      const db = 20 * Math.log10(rms);
+      // Map -54 dBFS..0 dBFS onto 0..100%
+      const pct = Math.max(0, Math.min(100, ((db + 54) / 52) * 100));
+      return { pct, db };
+    };
+
+    const l = computePct(this.analyserL, this.meterBufL);
+    const r = computePct(this.analyserR, this.meterBufR);
+
+    // Browser speechSynthesis renders outside Web Audio by spec; surface mild activity only when speaking
+    if (
+      l.pct < 1 &&
+      r.pct < 1 &&
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window &&
+      window.speechSynthesis.speaking
+    ) {
+      const t = performance.now() * 0.012;
+      const speechL = 28 + Math.abs(Math.sin(t)) * 34;
+      const speechR = 26 + Math.abs(Math.cos(t * 0.87)) * 32;
+      return { left: speechL, right: speechR, peakDb: -18 };
+    }
+
+    return {
+      left: l.pct,
+      right: r.pct,
+      peakDb: Math.max(l.db, r.db),
+    };
   }
 
   public stopShotAudio(): void {
@@ -167,7 +269,23 @@ class StudioAudioEngine {
     if (bgm.audioUrl) {
       const audio = new Audio(bgm.audioUrl);
       audio.loop = true;
-      audio.volume = Math.max(0, Math.min(1, vol * initialFactor));
+      const initVol = Math.max(0, Math.min(1, vol * initialFactor));
+      audio.volume = initVol;
+      try {
+        if (bgm.audioUrl.startsWith('blob:') || bgm.audioUrl.startsWith('data:')) {
+          const ctx = this.ensureContext();
+          const src = ctx.createMediaElementSource(audio);
+          const gain = ctx.createGain();
+          gain.gain.value = initVol;
+          src.connect(gain);
+          gain.connect(this.getMasterOutput());
+          audio.volume = 1;
+          this.bgmMasterGain = gain;
+          this.bgmNodes.push(src, gain);
+        }
+      } catch {
+        audio.volume = initVol;
+      }
       void audio.play().catch(() => {});
       this.activeBgmEl = audio;
       return;
@@ -182,7 +300,7 @@ class StudioAudioEngine {
       Math.max(0.002, vol * 0.24 * initialFactor),
       now + 0.5
     );
-    master.connect(ctx.destination);
+    master.connect(this.getMasterOutput());
     this.bgmMasterGain = master;
     this.bgmNodes.push(master);
 
@@ -262,7 +380,7 @@ class StudioAudioEngine {
 
     if (customAudioUrl) {
       const audio = new Audio(customAudioUrl);
-      audio.volume = vol;
+      this.connectMediaElementToBus(audio, vol);
       void audio.play().catch(() => {});
       this.activeSfxEl = audio;
       return;
@@ -276,7 +394,7 @@ class StudioAudioEngine {
     master.gain.exponentialRampToValueAtTime(vol * 0.45, now + 0.15);
     master.gain.setValueAtTime(vol * 0.45, Math.max(now + 0.2, now + dur - 0.25));
     master.gain.exponentialRampToValueAtTime(0.001, now + dur);
-    master.connect(ctx.destination);
+    master.connect(this.getMasterOutput());
     this.activeNodes.push(master);
 
     if (preset === 'rain-night' || preset === 'city-wind') {
@@ -381,7 +499,7 @@ class StudioAudioEngine {
 
     if (shot.voice.audioUrl) {
       const audio = new Audio(shot.voice.audioUrl);
-      audio.volume = vol;
+      this.connectMediaElementToBus(audio, vol);
       void audio.play().catch(() => {});
       this.activeAudioEl = audio;
       return;

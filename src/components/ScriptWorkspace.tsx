@@ -157,9 +157,9 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
   };
 
   return (
-    <div className="flex-1 min-h-0 flex bg-[#0E1014] overflow-hidden">
+    <div className="flex-1 min-h-0 flex sr-workspace-shell overflow-hidden">
       {/* Left: AI Screenplay Generator Panel with Unlimited Video Duration */}
-      <div className="w-[376px] shrink-0 bg-[#111317] border-r border-[#232730] p-5 overflow-y-auto space-y-4">
+      <div className="w-[376px] shrink-0 bg-[#0F1218] border-r border-white/[0.07] p-5 overflow-y-auto space-y-4">
         <div>
           <div className="flex items-center gap-2 text-[13px] font-semibold text-[#F2F4F8]">
             <Sparkles className="w-4 h-4 text-[#E5A93B]" />
@@ -182,12 +182,12 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
               value={premise}
               onChange={(e) => setPremise(e.target.value)}
               placeholder="Describe your film concept, characters, conflict, and arc..."
-              className="w-full rounded bg-[#0B0C0E] border border-[#272D38] focus:border-[#E5A93B] focus:outline-none p-2.5 text-[12px] text-[#ECEFF4] resize-none leading-relaxed"
+              className="w-full rounded-lg studio-input p-2.5 text-[12px] text-[#ECEFF4] resize-none leading-relaxed"
             />
           </div>
 
           {/* Unlimited Target Video Duration Control */}
-          <div className="p-3 rounded-md bg-[#151820] border border-[#262C39] space-y-2.5">
+          <div className="p-3 sr-panel-card space-y-2.5">
             <div className="flex items-center justify-between">
               <label className="text-[11px] font-semibold text-[#E5E9F0] flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-[#E5A93B]" />

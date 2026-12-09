@@ -1,0 +1,101 @@
+/* ==========================================================================
+   SHOTROOM TIMELINE DOCK STYLESHEET
+   Dedicated 6-track magnetic NLE rail styling (V2, V1, T1, A1, A2, A3),
+   recessed SMPTE playhead track, waveform wells, and auto-duck envelopes.
+   ========================================================================== */
+
+.sr-timeline-shell {
+  background: linear-gradient(180deg, #101319 0%, #0b0d12 100%);
+  border-top: 1px solid var(--sr-hairline-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.sr-timeline-ruler {
+  background: linear-gradient(180deg, #141821 0%, #0f1219 100%);
+  border-bottom: 1px solid var(--sr-hairline);
+  font-family: var(--sr-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-track-header {
+  background: #0e1117;
+  border-right: 1px solid var(--sr-hairline);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+}
+
+.sr-track-lane {
+  background-color: #0b0d12;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+  background-image: linear-gradient(
+    to right,
+    rgba(255, 255, 255, 0.025) 1px,
+    transparent 1px
+  );
+  background-size: 58px 100%;
+}
+
+.sr-clip-v1 {
+  background: linear-gradient(180deg, #1d2432 0%, #141923 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: border-color 110ms ease, box-shadow 110ms ease;
+}
+
+.sr-clip-v1:hover {
+  border-color: rgba(229, 169, 59, 0.55);
+}
+
+.sr-clip-v1-active {
+  border-color: var(--sr-tungsten);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 175, 0.25),
+    0 0 0 1px rgba(229, 169, 59, 0.45);
+}
+
+.sr-clip-v2 {
+  background: linear-gradient(180deg, rgba(155, 123, 247, 0.24) 0%, rgba(102, 74, 189, 0.18) 100%);
+  border: 1px solid rgba(155, 123, 247, 0.5);
+}
+
+.sr-clip-t1 {
+  background: linear-gradient(180deg, rgba(88, 184, 232, 0.2) 0%, rgba(45, 114, 152, 0.16) 100%);
+  border: 1px solid rgba(88, 184, 232, 0.45);
+}
+
+.sr-clip-a1 {
+  background: linear-gradient(180deg, rgba(52, 179, 126, 0.22) 0%, rgba(28, 108, 76, 0.16) 100%);
+  border: 1px solid rgba(52, 179, 126, 0.45);
+}
+
+.sr-clip-a2 {
+  background: linear-gradient(180deg, rgba(229, 169, 59, 0.18) 0%, rgba(140, 98, 28, 0.14) 100%);
+  border: 1px solid rgba(229, 169, 59, 0.42);
+}
+
+.sr-clip-a3 {
+  background: linear-gradient(180deg, rgba(236, 98, 134, 0.18) 0%, rgba(132, 46, 72, 0.15) 100%);
+  border: 1px solid rgba(236, 98, 134, 0.4);
+}
+
+.sr-playhead-needle {
+  width: 1.5px;
+  background: var(--sr-crimson);
+  box-shadow: 0 0 8px rgba(229, 72, 77, 0.6);
+}
+
+.sr-duck-envelope {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(229, 169, 59, 0.14),
+    rgba(229, 169, 59, 0.14) 4px,
+    rgba(10, 12, 16, 0.1) 4px,
+    rgba(10, 12, 16, 0.1) 8px
+  );
+  border-top: 1px dashed rgba(229, 169, 59, 0.55);
+}
+
+.sr-vu-well {
+  background: #07090d;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.75);
+}

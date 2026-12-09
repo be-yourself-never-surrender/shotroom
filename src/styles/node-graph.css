@@ -1,0 +1,61 @@
+/* ==========================================================================
+   SHOTROOM NODE GRAPH & COMPOSITING CANVAS STYLESHEET
+   Infinite Fusion-style entity-to-shot continuity wiring surface.
+   ========================================================================== */
+
+.sr-graph-backdrop {
+  background-color: #090b0f;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.065) 1px, transparent 1px),
+    linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+  background-size: 24px 24px, 120px 120px, 120px 120px;
+}
+
+.sr-node-card {
+  background: linear-gradient(180deg, #161a23 0%, #11141c 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.sr-node-card:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.sr-node-card-selected {
+  border-color: var(--sr-tungsten);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.65),
+    0 0 0 1px rgba(229, 169, 59, 0.55),
+    inset 0 1px 0 rgba(255, 224, 150, 0.18);
+}
+
+.sr-node-port {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  border: 2px solid #0b0d12;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.24);
+  transition: transform 110ms ease;
+}
+
+.sr-node-port:hover {
+  transform: scale(1.28);
+}
+
+@keyframes srCablePulse {
+  from {
+    stroke-dashoffset: 28;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.sr-cable-active {
+  stroke-dasharray: 7 7;
+  animation: srCablePulse 0.85s linear infinite;
+}

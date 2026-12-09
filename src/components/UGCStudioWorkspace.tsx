@@ -221,9 +221,9 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
   const totalSec = beats.reduce((sum, b) => sum + b.duration, 0);
 
   return (
-    <div className="flex-1 min-h-0 bg-[#0E1014] flex overflow-hidden">
+    <div className="flex-1 min-h-0 sr-workspace-shell flex overflow-hidden">
       {/* LEFT PANEL: Product Lock + Creator Persona + Conversion Framework */}
-      <div className="w-[392px] shrink-0 bg-[#111317] border-r border-[#232730] p-4 overflow-y-auto space-y-4">
+      <div className="w-[392px] shrink-0 bg-[#0F1218] border-r border-white/[0.07] p-4 overflow-y-auto space-y-4">
         {/* Header */}
         <div className="flex items-start gap-2.5">
           <div className="p-2 rounded bg-[#1E222B] text-[#E5A93B] shrink-0">
@@ -242,7 +242,7 @@ export const UGCStudioWorkspace: React.FC<UGCStudioWorkspaceProps> = ({
         </div>
 
         {/* STEP 1: PRODUCT LOCK */}
-        <div className="p-3 rounded-md bg-[#151820] border border-[#252B37] space-y-2.5">
+        <div className="p-3 sr-panel-card space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold text-[#ECEFF4] flex items-center gap-1.5">
               <Package className="w-3.5 h-3.5 text-[#34B37E]" />

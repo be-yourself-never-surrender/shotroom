@@ -265,6 +265,77 @@ export function renderCinematicFrame(
   const seed = shot.seed + variantOffset * 97;
   const rand = seededRand(seed);
 
+  // When no continuity characters/sets exist yet (clean blank project or offline slate),
+  // render a calibrated Hollywood Digital Camera Production Slate instead of demo silhouettes.
+  if (bible.characters.length === 0 && !shot.demoSceneKey) {
+    const grad = ctx.createRadialGradient(w * 0.5, h * 0.45, 40, w * 0.5, h * 0.5, w * 0.72);
+    grad.addColorStop(0, '#161A23');
+    grad.addColorStop(1, '#090B0E');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle optical framing grid
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(w / 3, 0);
+    ctx.lineTo(w / 3, h);
+    ctx.moveTo((w * 2) / 3, 0);
+    ctx.lineTo((w * 2) / 3, h);
+    ctx.moveTo(0, h / 3);
+    ctx.lineTo(w, h / 3);
+    ctx.moveTo(0, (h * 2) / 3);
+    ctx.lineTo(w, (h * 2) / 3);
+    ctx.stroke();
+
+    // Machined optical L-brackets
+    ctx.strokeStyle = 'rgba(229, 169, 59, 0.55)';
+    ctx.lineWidth = 2.5;
+    const m = 44;
+    const arm = 34;
+    ctx.beginPath();
+    ctx.moveTo(m, m + arm); ctx.lineTo(m, m); ctx.lineTo(m + arm, m);
+    ctx.moveTo(w - m - arm, m); ctx.lineTo(w - m, m); ctx.lineTo(w - m, m + arm);
+    ctx.moveTo(m, h - m - arm); ctx.lineTo(m, h - m); ctx.lineTo(m + arm, h - m);
+    ctx.moveTo(w - m - arm, h - m); ctx.lineTo(w - m, h - m); ctx.lineTo(w - m, h - m - arm);
+    ctx.stroke();
+
+    // Top telemetry strip
+    ctx.fillStyle = '#7E8798';
+    ctx.font = '600 18px "JetBrains Mono", monospace';
+    ctx.fillText(`SHOTROOM DIGITAL SLATE   |   ${bible.look.cameraSpec.toUpperCase()}`, 76, 86);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#E5A93B';
+    ctx.fillText(`${bible.look.aspectRatio}  ·  ${bible.look.fps}.00 FPS  ·  SEED #${seed}`, w - 76, 86);
+    ctx.textAlign = 'left';
+
+    // Center bold shot code & title
+    ctx.fillStyle = '#F2F4F8';
+    ctx.font = '700 68px Inter, sans-serif';
+    ctx.fillText(shot.code, 76, h * 0.48);
+
+    ctx.fillStyle = '#E5A93B';
+    ctx.font = '600 22px "JetBrains Mono", monospace';
+    ctx.fillText(`SCENE ${String(shot.sceneNumber).padStart(2, '0')}   /   ${shot.shotType.toUpperCase()}`, 76, h * 0.48 + 44);
+
+    ctx.fillStyle = '#B8C0CE';
+    ctx.font = '500 24px Inter, sans-serif';
+    ctx.fillText((shot.title || 'Untitled Shot').slice(0, 56), 76, h * 0.48 + 86);
+
+    ctx.fillStyle = '#6D7688';
+    ctx.font = '400 16px "JetBrains Mono", monospace';
+    ctx.fillText('Generate Frame with AI Provider or Upload Footage in Inspector', 76, h * 0.48 + 126);
+
+    // Rec.709 calibrated color chips strip (bottom left)
+    const chips = ['#E5484D', '#E5A93B', '#34B37E', '#4EC4DB', '#6E8EF5', '#E8ECF2', '#646D7C', '#1A1E28'];
+    chips.forEach((hex, idx) => {
+      ctx.fillStyle = hex;
+      ctx.fillRect(76 + idx * 44, h - 94, 38, 18);
+    });
+
+    return canvas.toDataURL('image/jpeg', 0.9);
+  }
+
   const primaryChar = bible.characters.find((c) => shot.characterIds.includes(c.id)) ?? bible.characters[0];
   const secondaryChar = bible.characters.find(
     (c) => shot.characterIds.includes(c.id) && c.id !== primaryChar?.id

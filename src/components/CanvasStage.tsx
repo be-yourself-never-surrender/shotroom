@@ -1544,7 +1544,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           MODE 2: PIXEL-LEVEL FRAME EDITOR & CINEMA SCREENING MONITOR
          ==================================================================== */}
       {canvasMode === 'frame' && !selectedShot && (
-        <div className="flex-1 relative bg-[#090A0D] flex flex-col items-center justify-center p-8 overflow-hidden">
+        <div className="flex-1 relative sr-monitor-matte flex flex-col items-center justify-center px-8 pt-14 pb-16 overflow-hidden">
           <input
             ref={emptyUploadRef}
             type="file"
@@ -1556,53 +1556,95 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               e.target.value = '';
             }}
           />
-          <div className="max-w-md w-full rounded-xl bg-[#11141B] border border-white/[0.08] p-6 text-center space-y-4 shadow-2xl">
-            <div className="w-11 h-11 rounded-xl bg-[#191E28] border border-white/[0.08] flex items-center justify-center mx-auto">
-              <Film className="w-5 h-5 text-[#E5A93B]" />
+
+          {/* Calibrated ARRI / DaVinci Optical Director's Viewfinder (live aspect ratio!) */}
+          <div
+            style={{ aspectRatio: aspectInfo.cssRatio }}
+            className={`sr-viewfinder sr-viewfinder-grid rounded-md flex flex-col items-center justify-center p-6 overflow-hidden ${
+              bible.look.aspectRatio === '9:16' || bible.look.aspectRatio === '1:1'
+                ? 'h-full max-h-[540px] w-auto'
+                : 'w-full max-w-[760px] h-auto'
+            }`}
+          >
+            {/* Machined Optical Corner L-Brackets */}
+            <span className="sr-corner-tl" />
+            <span className="sr-corner-tr" />
+            <span className="sr-corner-bl" />
+            <span className="sr-corner-br" />
+
+            {/* Subtle Top Optical Telemetry */}
+            <div className="absolute top-4 inset-x-7 flex items-center justify-between sr-tabular text-[9.5px] uppercase tracking-[0.14em] text-[#667082] pointer-events-none">
+              <span className="flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#34B37E]/80" />
+                <span>STBY · REC.709</span>
+              </span>
+              <span>
+                {bible.look.aspectRatio} · {bible.look.fps}.00 FPS
+              </span>
             </div>
-            <div className="space-y-1">
-              <h2 className="text-[14px] font-semibold text-[#F2F4F8]">
-                {locale === 'id' ? 'Project Kosong - Siap Produksi' : 'Blank Project - Ready to Create'}
-              </h2>
-              <p className="text-[11.5px] text-[#838C9C] leading-relaxed">
-                {locale === 'id'
-                  ? 'Import foto/video lokal, tulis atau generate naskah AI, buat kampanye UGC Affiliate 9:16, atau mulai dari shot kosong.'
-                  : 'Import local media, write or AI-generate a screenplay, launch a 9:16 UGC Affiliate campaign, or add your first shot.'}
-              </p>
+
+            {/* Center Focal Content */}
+            <div className="relative z-10 max-w-sm w-full text-center space-y-4">
+              <div className="w-12 h-12 rounded-xl overflow-hidden border border-white/[0.14] shadow-[0_8px_24px_rgba(0,0,0,0.65)] mx-auto bg-[#0D0F14]">
+                <img
+                  src="/shotroom-mark.jpg"
+                  alt="Shotroom"
+                  className="w-full h-full object-cover"
+                  draggable={false}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <h2 className="text-[15px] font-semibold tracking-tight text-[#F3F5F9]">
+                  {locale === 'id' ? 'Reel Kosong - Siap Produksi' : 'Clean Reel - Ready for Production'}
+                </h2>
+                <p className="text-[11.5px] text-[#8A93A4] leading-relaxed">
+                  {locale === 'id'
+                    ? 'Import footage lokal, tulis naskah AI, buat kampanye UGC 9:16, atau tambahkan slate shot pertama.'
+                    : 'Import footage, draft an AI screenplay, build a 9:16 UGC affiliate video, or create your first shot slate.'}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => emptyUploadRef.current?.click()}
+                  className="sr-btn-primary flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-[11.5px] font-semibold"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Import Media</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onAddShot}
+                  className="sr-btn-console flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-[11.5px] font-medium"
+                >
+                  <Plus className="w-3.5 h-3.5 text-[#E5A93B]" />
+                  <span>New Shot Slate</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('script')}
+                  className="sr-btn-console flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-[11.5px] font-medium text-[#D3DAE6]"
+                >
+                  <FileText className="w-3.5 h-3.5 text-[#58B8E8]" />
+                  <span>Script Studio</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('ugc')}
+                  className="sr-btn-console flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-[11.5px] font-medium text-[#D3DAE6]"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5 text-[#34B37E]" />
+                  <span>UGC Affiliate</span>
+                </button>
+              </div>
             </div>
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => emptyUploadRef.current?.click()}
-                className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#E5A93B] hover:bg-[#F0B84D] text-[#0B0C0E] text-[11.5px] font-semibold"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                <span>Import Media</span>
-              </button>
-              <button
-                type="button"
-                onClick={onAddShot}
-                className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-white/[0.07] hover:bg-white/[0.12] text-[#F0F2F5] text-[11.5px] font-medium border border-white/[0.08]"
-              >
-                <Plus className="w-3.5 h-3.5 text-[#E5A93B]" />
-                <span>Add Blank Shot</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigateTab('script')}
-                className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#151923] hover:bg-[#1D2332] text-[#CFD5E0] text-[11.5px] font-medium border border-white/[0.07]"
-              >
-                <FileText className="w-3.5 h-3.5 text-[#7CC2F5]" />
-                <span>Script Studio</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigateTab('ugc')}
-                className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#151923] hover:bg-[#1D2332] text-[#CFD5E0] text-[11.5px] font-medium border border-white/[0.07]"
-              >
-                <ShoppingBag className="w-3.5 h-3.5 text-[#34B37E]" />
-                <span>UGC Affiliate</span>
-              </button>
+
+            {/* Subtle Bottom Optical Safe-Area Ruler */}
+            <div className="absolute bottom-3.5 inset-x-7 flex items-center justify-between sr-tabular text-[9px] tracking-[0.12em] text-[#555E6F] pointer-events-none">
+              <span>{bible.look.cameraSpec.toUpperCase()}</span>
+              <span>SAFE GATE · CTRL+K COMMANDS</span>
             </div>
           </div>
         </div>

@@ -350,7 +350,7 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
       )}
 
       {/* NLE Transport & Editing Toolbar */}
-      <div className="h-11 shrink-0 px-3 border-b border-white/[0.06] bg-[#13161D] flex items-center justify-between gap-2">
+      <div className="h-11 shrink-0 px-3 border-b sr-anodized-deck flex items-center justify-between gap-2">
         {/* Left: NLE Razor Split / Edit Tools */}
         <div className="flex items-center gap-1">
           <button
@@ -424,11 +424,12 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
 
           <button
             onClick={onTogglePlay}
+            disabled={shots.length === 0}
             title={`${isPlaying ? t(locale, 'pause') : t(locale, 'play')} (Space)`}
-            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-semibold text-[12px] active:scale-[0.98] transition-all ${
+            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-semibold text-[12px] disabled:opacity-40 disabled:pointer-events-none ${
               isPlaying
-                ? 'bg-[#E5484D] hover:bg-[#F0575C] text-white shadow-[0_0_12px_rgba(229,72,77,0.35)]'
-                : 'bg-[#E5A93B] hover:bg-[#F0B84D] text-[#0B0C0E] shadow-[0_0_12px_rgba(229,169,59,0.22)]'
+                ? 'bg-[#E5484D] hover:bg-[#F0575C] text-white'
+                : 'sr-btn-primary'
             }`}
           >
             {isPlaying ? (
@@ -470,7 +471,7 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
             <Repeat className="w-3.5 h-3.5" />
           </button>
 
-          <div className="px-2.5 py-1 rounded-md bg-[#090A0D] border border-white/[0.07] font-mono text-[11px] tabular-nums flex items-center gap-1.5">
+          <div className="px-2.5 py-1 rounded-md sr-timecode-well text-[11px] flex items-center gap-1.5">
             <span className="text-[#E5A93B] font-semibold">
               {formatTimecode(currentTime, fps)}
             </span>
@@ -494,18 +495,18 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
           {/* DaVinci / Premiere Live Stereo VU Meter */}
           <div
             title="Stereo Master Audio Level (L / R)"
-            className="hidden xl:flex flex-col gap-0.5 w-14 px-1.5 py-1 rounded bg-[#090A0D] border border-white/[0.07]"
+            className="hidden xl:flex flex-col gap-0.5 w-14 px-1.5 py-1 rounded sr-timecode-well"
           >
             <div className="h-1.5 w-full bg-white/[0.06] rounded-full overflow-hidden">
               <div
                 style={{ width: `${Math.min(100, vuLevelL)}%` }}
-                className="h-full bg-gradient-to-r from-[#34B37E] via-[#E5A93B] to-[#E5484D] transition-all duration-75"
+                className="h-full sr-vu-fill transition-all duration-75"
               />
             </div>
             <div className="h-1.5 w-full bg-white/[0.06] rounded-full overflow-hidden">
               <div
                 style={{ width: `${Math.min(100, vuLevelR)}%` }}
-                className="h-full bg-gradient-to-r from-[#34B37E] via-[#E5A93B] to-[#E5484D] transition-all duration-75"
+                className="h-full sr-vu-fill transition-all duration-75"
               />
             </div>
           </div>

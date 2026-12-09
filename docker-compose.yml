@@ -1,0 +1,11 @@
+services:
+  shotroom:
+    build: .
+    container_name: shotroom-studio
+    restart: unless-stopped
+    ports:
+      - "${PORT:-4173}:4173"
+    environment:
+      - NODE_ENV=production
+      - PORT=4173
+      - SHOTROOM_ALLOW_LOCAL_PROXY=${SHOTROOM_ALLOW_LOCAL_PROXY:-false}

@@ -612,9 +612,6 @@ export default function App() {
         status: 'ready',
       },
       subtitle: '',
-      demoSceneKey: ['establishing', 'mcu-character', 'prop-insert', 'confrontation', 'departure'][
-        idx % 5
-      ],
     };
 
     draft.mediaUrl = renderCinematicFrame(draft, project.bible, idx);

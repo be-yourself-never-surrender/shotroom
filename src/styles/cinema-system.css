@@ -1,0 +1,202 @@
+/* ==========================================================================
+   SHOTROOM CINEMA HARDWARE DESIGN SYSTEM
+   Calibrated dark-room luminance ramp & tactile grading-console surfaces
+   inspired by DaVinci Resolve, ARRI Alexa OSD, and industrial studio gear.
+   ========================================================================== */
+
+:root {
+  --sr-void: #07080a;
+  --sr-stage: #0a0c10;
+  --sr-rail: #0d0f14;
+  --sr-panel: #11141b;
+  --sr-elevated: #171b24;
+  --sr-hover: #1e232f;
+
+  --sr-hairline: rgba(255, 255, 255, 0.072);
+  --sr-hairline-strong: rgba(255, 255, 255, 0.135);
+  --sr-bevel-top: rgba(255, 255, 255, 0.055);
+  --sr-shadow-deep: rgba(0, 0, 0, 0.62);
+
+  --sr-text-primary: #f1f3f7;
+  --sr-text-secondary: #a4adbc;
+  --sr-text-muted: #6c7587;
+
+  --sr-tungsten: #e5a93b;
+  --sr-tungsten-bright: #f2be5c;
+  --sr-crimson: #e5484d;
+  --sr-emerald: #34b37e;
+  --sr-cyan: #58b8e8;
+  --sr-violet: #9b7bf7;
+
+  --sr-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --sr-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* Tabular numeric precision for timecodes, frame counters, seeds & ratios */
+.sr-tabular {
+  font-family: var(--sr-font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+}
+
+/* Matte anodized deck bar (TopBar & Timeline transport) */
+.sr-anodized-deck {
+  background: linear-gradient(180deg, #141821 0%, #10131a 100%);
+  border-color: var(--sr-hairline);
+  box-shadow: inset 0 1px 0 var(--sr-bevel-top);
+}
+
+/* Recessed SMPTE hardware timecode readout */
+.sr-timecode-well {
+  background: #080a0e;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.72),
+    0 1px 0 rgba(255, 255, 255, 0.04);
+  font-family: var(--sr-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tactile machined primary button (Tungsten Amber - zero neon glow slop) */
+.sr-btn-primary {
+  background: linear-gradient(180deg, #ebb349 0%, #d89b2c 100%);
+  color: #090a0d;
+  border: 1px solid rgba(255, 224, 150, 0.35);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 1px 2px rgba(0, 0, 0, 0.55);
+  transition: filter 120ms ease, transform 80ms ease;
+}
+
+.sr-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.sr-btn-primary:active:not(:disabled) {
+  transform: translateY(0.5px);
+  filter: brightness(0.97);
+}
+
+/* Tactile dark console button */
+.sr-btn-console {
+  background: linear-gradient(180deg, #1b202b 0%, #151922 100%);
+  color: var(--sr-text-primary);
+  border: 1px solid var(--sr-hairline-strong);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 1px 2px rgba(0, 0, 0, 0.45);
+  transition: background-color 120ms ease, border-color 120ms ease, transform 80ms ease;
+}
+
+.sr-btn-console:hover:not(:disabled) {
+  background: linear-gradient(180deg, #222836 0%, #1a1f2b 100%);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.sr-btn-console:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+/* Calibrated ARRI / RED optical cinema viewfinder (empty state) */
+.sr-viewfinder {
+  position: relative;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(229, 169, 59, 0.045) 0%, rgba(10, 12, 16, 0.96) 64%),
+    linear-gradient(180deg, #0b0d12 0%, #08090c 100%);
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  box-shadow:
+    0 28px 72px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.sr-viewfinder::before,
+.sr-viewfinder::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+/* Subtle calibrated registration grid lines inside viewfinder */
+.sr-viewfinder-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 33.333% 33.333%;
+}
+
+/* Corner optical L-brackets */
+.sr-corner-tl,
+.sr-corner-tr,
+.sr-corner-bl,
+.sr-corner-br {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  border-color: rgba(229, 169, 59, 0.45);
+}
+
+.sr-corner-tl {
+  top: 12px;
+  left: 12px;
+  border-top: 1.5px solid;
+  border-left: 1.5px solid;
+}
+
+.sr-corner-tr {
+  top: 12px;
+  right: 12px;
+  border-top: 1.5px solid;
+  border-right: 1.5px solid;
+}
+
+.sr-corner-bl {
+  bottom: 12px;
+  left: 12px;
+  border-bottom: 1.5px solid;
+  border-left: 1.5px solid;
+}
+
+.sr-corner-br {
+  bottom: 12px;
+  right: 12px;
+  border-bottom: 1.5px solid;
+  border-right: 1.5px solid;
+}
+
+/* Subtle calibrated broadcast VU bar gradient */
+.sr-vu-fill {
+  background: linear-gradient(90deg, #34b37e 0%, #34b37e 62%, #e5a93b 84%, #e5484d 100%);
+}
+
+/* Calibrated dark-room monitor matte backdrop */
+.sr-monitor-matte {
+  background-color: var(--sr-void);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.032) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Fine segmented workspace switch pill */
+.sr-segmented {
+  background: #090b0f;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.65);
+}
+
+.sr-segmented-active {
+  background: linear-gradient(180deg, #202532 0%, #191d28 100%);
+  color: #f6f8fb;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 1px 3px rgba(0, 0, 0, 0.55);
+}
+
+/* Smooth panel splitter highlight */
+.sr-splitter {
+  position: relative;
+  transition: background-color 140ms ease;
+}
+
+.sr-splitter:hover {
+  background-color: rgba(229, 169, 59, 0.55);
+}

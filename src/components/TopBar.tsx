@@ -91,7 +91,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   ];
 
   return (
-    <header className="h-12 shrink-0 bg-[#101217] border-b border-white/[0.07] px-3 flex items-center justify-between gap-3 select-none z-30">
+    <header className="h-12 shrink-0 sr-anodized-deck border-b px-3 flex items-center justify-between gap-3 select-none z-30">
       {/* Left: Brand + Consolidated Project Menu + Clean Editable Title */}
       <div className="flex items-center gap-2 min-w-0">
         <div ref={menuRef} className="relative">
@@ -101,11 +101,12 @@ export const TopBar: React.FC<TopBarProps> = ({
             className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-white/[0.05] transition-colors"
             title="Project & Studio Menu"
           >
-            <svg className="w-5 h-5 shrink-0" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-              <rect x="3" y="7" width="26" height="18" rx="3" stroke="#E5A93B" strokeWidth="2" />
-              <path d="M3 12.5H29" stroke="#E5A93B" strokeWidth="1.6" />
-              <path d="M9 7L12 12.5M16 7L19 12.5M23 7L26 12.5" stroke="#E5A93B" strokeWidth="1.6" />
-            </svg>
+            <img
+              src="/shotroom-mark.jpg"
+              alt="Shotroom"
+              className="w-6 h-6 rounded-md object-cover border border-white/[0.14] shrink-0"
+              draggable={false}
+            />
             <span className="font-semibold tracking-tight text-[13px] text-[#F2F4F8]">
               Shotroom
             </span>
@@ -229,7 +230,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
 
       {/* Center: Sleek Unified Studio Pipeline Switcher */}
-      <nav className="flex items-center bg-[#0A0B0E] p-1 rounded-lg border border-white/[0.07] shrink-0 gap-0.5">
+      <nav className="flex items-center sr-segmented p-1 rounded-lg shrink-0 gap-0.5">
         {navItems.map((item) => {
           const active = activeTab === item.id;
           return (
@@ -238,7 +239,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               onClick={() => onTabChange(item.id)}
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] font-medium whitespace-nowrap transition-all ${
                 active
-                  ? 'bg-[#1C202A] text-[#F5F7FA] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+                  ? 'sr-segmented-active'
                   : 'text-[#8790A0] hover:text-[#DCE1EA] hover:bg-white/[0.03]'
               }`}
             >
@@ -293,7 +294,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <button
           onClick={onOpenExport}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-semibold bg-[#E5A93B] hover:bg-[#F0B84D] active:scale-[0.98] text-[#0B0C0E] shadow-[0_1px_10px_rgba(229,169,59,0.22)] transition-all"
+          className="sr-btn-primary flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-semibold"
         >
           <Download className="w-3.5 h-3.5" />
           <span>{t(locale, 'exportFilm')}</span>

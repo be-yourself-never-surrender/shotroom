@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: Typecheck, Build & Polyglot Lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: TypeScript typecheck
+        run: yarn typecheck
+
+      - name: Production build (Vite)
+        run: yarn build
+
+      - name: Verify standalone Node production server syntax
+        run: node --check server/index.mjs
+
+      - name: Verify Python companion scripts syntax
+        run: python3 -m py_compile server/proxy.py scripts/shotroom_ffmpeg.py
+
+      - name: Verify PHP production proxy syntax
+        run: |
+          if command -v php >/dev/null 2>&1; then
+            php -l deploy/cpanel/api/ai-proxy.php
+          else
+            echo "PHP not installed on runner; skipping php -l"
+          fi

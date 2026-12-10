@@ -170,7 +170,7 @@ function getMotionStyle(
   }
   return {
     transform: `scale(${s.toFixed(4)}) translate(${tx.toFixed(2)}%, ${ty.toFixed(2)}%)`,
-    transition: 'transform 80ms linear',
+    willChange: 'transform',
   };
 }
 
@@ -1051,13 +1051,22 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             {batchSummary.warnings.length > 0 && (
               <span
                 title={batchSummary.warnings.join(' | ')}
-                className="text-[10.5px] text-[#F6CC76] truncate max-w-[420px]"
+                className="text-[10.5px] text-[#F6CC76] truncate max-w-[460px]"
               >
-                Note: {batchSummary.warnings[batchSummary.warnings.length - 1]}
+                {batchSummary.warnings[batchSummary.warnings.length - 1]}
               </span>
             )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            {batchSummary.completedVideos === 0 && batchSummary.completedImages > 0 && (
+              <button
+                type="button"
+                onClick={() => onNavigateTab('providers')}
+                className="px-2 py-0.5 rounded bg-[#292012] hover:bg-[#3A2D18] border border-[#E5A93B]/60 text-[#F6CC76] font-medium text-[10.5px]"
+              >
+                Connect Video AI
+              </button>
+            )}
             {onPlayFullFilm && (
               <button
                 type="button"
@@ -1881,8 +1890,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               />
             </div>
 
-            {/* Live Crossfade Dissolve Transition Preview from Previous Shot */}
-            {selectedShot.transition === 'dissolve' &&
+            {/* Live Crossfade Dissolve Transition Preview from Previous Shot (playback only) */}
+            {isPlaying &&
+              selectedShot.transition === 'dissolve' &&
               previousShot &&
               shotProgress < 0.22 && (
                 <img
@@ -1897,8 +1907,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 />
               )}
 
-            {/* Live Fade-from-Black Transition Preview */}
-            {selectedShot.transition === 'fade-black' && shotProgress < 0.16 && (
+            {/* Live Fade-from-Black Transition Preview (playback only, never hides frame while paused!) */}
+            {isPlaying && selectedShot.transition === 'fade-black' && shotProgress < 0.16 && (
               <div
                 style={{ opacity: Math.max(0, 1 - shotProgress / 0.16) }}
                 className="absolute inset-0 bg-black pointer-events-none"

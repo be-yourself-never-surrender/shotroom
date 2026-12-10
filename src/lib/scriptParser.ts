@@ -441,12 +441,7 @@ export function parseScreenplayToProject(
       transition: index === 0 ? 'fade-black' : 'cut',
       actionPrompt: actionText,
       cameraMotion: beat.motion,
-      characterIds:
-        taggedCharIds.length > 0
-          ? taggedCharIds
-          : nextBible.characters[0]
-            ? [nextBible.characters[0].id]
-            : [],
+      characterIds: taggedCharIds,
       propIds: taggedPropIds,
       locationId: loc?.id,
       parentShotId: index > 0 ? `shot-${stamp}-${index}` : undefined,
@@ -484,7 +479,7 @@ export function parseScreenplayToProject(
       sfx: {
         preset: beat.sfx,
         prompt: `Cinematic foley: ${beat.sfx} in ${beat.locationName}`,
-        volume: 0.55,
+        volume: 0.28,
         status: beat.sfx === 'none' ? 'idle' : 'ready',
       },
       subtitle: dialogueText,

@@ -390,10 +390,10 @@ class StudioAudioEngine {
     const now = ctx.currentTime;
     const dur = Math.max(0.8, Math.min(15, durationSec));
     const master = ctx.createGain();
-    master.gain.setValueAtTime(0.001, now);
-    master.gain.exponentialRampToValueAtTime(vol * 0.45, now + 0.15);
-    master.gain.setValueAtTime(vol * 0.45, Math.max(now + 0.2, now + dur - 0.25));
-    master.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    master.gain.setValueAtTime(0.0008, now);
+    master.gain.exponentialRampToValueAtTime(Math.max(0.001, vol * 0.22), now + 0.35);
+    master.gain.setValueAtTime(Math.max(0.001, vol * 0.22), Math.max(now + 0.4, now + dur - 0.4));
+    master.gain.exponentialRampToValueAtTime(0.0008, now + dur);
     master.connect(this.getMasterOutput());
     this.activeNodes.push(master);
 
@@ -409,19 +409,19 @@ class StudioAudioEngine {
         b0 = 0.997 * b0 + white * 0.029;
         b1 = 0.985 * b1 + white * 0.032;
         b2 = 0.95 * b2 + white * 0.048;
-        data[i] = (b0 + b1 + b2 + white * 0.14) * 0.35;
+        data[i] = (b0 + b1 + b2 + white * 0.14) * 0.28;
       }
       const src = ctx.createBufferSource();
       src.buffer = buffer;
 
       const filter = ctx.createBiquadFilter();
       filter.type = preset === 'rain-night' ? 'bandpass' : 'lowpass';
-      filter.frequency.setValueAtTime(preset === 'rain-night' ? 1550 : 420, now);
+      filter.frequency.setValueAtTime(preset === 'rain-night' ? 1400 : 380, now);
       if (preset === 'city-wind') {
-        filter.frequency.linearRampToValueAtTime(760, now + dur * 0.5);
-        filter.frequency.linearRampToValueAtTime(340, now + dur);
+        filter.frequency.linearRampToValueAtTime(620, now + dur * 0.5);
+        filter.frequency.linearRampToValueAtTime(300, now + dur);
       }
-      filter.Q.value = preset === 'rain-night' ? 0.65 : 2.2;
+      filter.Q.value = preset === 'rain-night' ? 0.65 : 1.4;
 
       src.connect(filter);
       filter.connect(master);
@@ -429,29 +429,35 @@ class StudioAudioEngine {
       src.stop(now + dur);
       this.activeNodes.push(src, filter);
     } else if (preset === 'subway-rumble' || preset === 'tension-drone') {
-      const osc1 = ctx.createOscillator();
-      const osc2 = ctx.createOscillator();
-      osc1.type = preset === 'subway-rumble' ? 'sawtooth' : 'sine';
-      osc2.type = 'triangle';
-      osc1.frequency.setValueAtTime(preset === 'subway-rumble' ? 46 : 55, now);
-      osc2.frequency.setValueAtTime(preset === 'subway-rumble' ? 69 : 82.5, now);
-      if (preset === 'subway-rumble') {
-        osc1.frequency.linearRampToValueAtTime(64, now + dur * 0.65);
-        osc1.frequency.linearRampToValueAtTime(38, now + dur);
+      // Soft cinema sub-atmospheric brown-noise bed (zero harsh electrical oscillator buzz!)
+      const bufferSize = Math.floor(ctx.sampleRate * dur);
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < bufferSize; i++) {
+        const white = Math.random() * 2 - 1;
+        lastOut = (lastOut + 0.018 * white) / 1.018;
+        data[i] = lastOut * 1.4;
       }
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
 
       const lpf = ctx.createBiquadFilter();
       lpf.type = 'lowpass';
-      lpf.frequency.setValueAtTime(preset === 'subway-rumble' ? 180 : 260, now);
+      lpf.frequency.setValueAtTime(preset === 'subway-rumble' ? 115 : 145, now);
+      lpf.frequency.linearRampToValueAtTime(preset === 'subway-rumble' ? 165 : 195, now + dur * 0.55);
+      lpf.frequency.linearRampToValueAtTime(95, now + dur);
+      lpf.Q.value = 0.8;
 
-      osc1.connect(lpf);
-      osc2.connect(lpf);
-      lpf.connect(master);
-      osc1.start(now);
-      osc2.start(now);
-      osc1.stop(now + dur);
-      osc2.stop(now + dur);
-      this.activeNodes.push(osc1, osc2, lpf);
+      const bedGain = ctx.createGain();
+      bedGain.gain.value = 0.55;
+
+      src.connect(lpf);
+      lpf.connect(bedGain);
+      bedGain.connect(master);
+      src.start(now);
+      src.stop(now + dur);
+      this.activeNodes.push(src, lpf, bedGain);
     } else if (preset === 'clock-tick' || preset === 'footsteps-wet') {
       const stepInterval = preset === 'clock-tick' ? 0.5 : 0.68;
       for (let t = 0.08; t < dur - 0.1; t += stepInterval) {
@@ -511,8 +517,36 @@ class StudioAudioEngine {
     try {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(shot.voice.text);
-      utter.pitch = shot.voice.pitch;
-      utter.rate = shot.voice.rate;
+      const voices = window.speechSynthesis.getVoices();
+      if (voices.length > 0) {
+        const looksIndonesian = /\b(yang|tidak|dengan|untuk|dari|ini|itu|kita|kami|mereka|akan|sudah|bisa|harus|kamu|aku)\b/i.test(
+          shot.voice.text
+        );
+        const langPrefix = looksIndonesian ? 'id' : 'en';
+        const langVoices = voices.filter((v) => v.lang.toLowerCase().startsWith(langPrefix));
+        const pool = langVoices.length > 0 ? langVoices : voices;
+        const preferFemale = shot.voice.pitch >= 1.0;
+        const ranked = [...pool].sort((a, b) => {
+          const score = (v: SpeechSynthesisVoice) => {
+            const n = v.name.toLowerCase();
+            let s = 0;
+            if (n.includes('natural') || n.includes('neural') || n.includes('online')) s += 40;
+            if (n.includes('google')) s += 30;
+            if (n.includes('aria') || n.includes('jenny') || n.includes('samantha') || n.includes('gadis')) {
+              s += preferFemale ? 20 : 0;
+            }
+            if (n.includes('guy') || n.includes('andrew') || n.includes('christopher') || n.includes('ardi') || n.includes('daniel')) {
+              s += preferFemale ? 0 : 20;
+            }
+            if (n.includes('desktop') && !n.includes('natural')) s -= 15;
+            return s;
+          };
+          return score(b) - score(a);
+        });
+        if (ranked[0]) utter.voice = ranked[0];
+      }
+      utter.pitch = Math.max(0.82, Math.min(1.18, shot.voice.pitch));
+      utter.rate = Math.max(0.88, Math.min(1.12, shot.voice.rate));
       utter.volume = vol;
       window.speechSynthesis.speak(utter);
     } catch {

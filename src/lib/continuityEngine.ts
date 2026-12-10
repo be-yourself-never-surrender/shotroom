@@ -94,10 +94,10 @@ export function compileShotPrompt(
   const sections: string[] = [];
   const referenceImages: string[] = [];
 
-  // 1. Global Look, Art Style & Cinematography Lock
+  // 1. Global Look, Art Style & Single-Frame Composition Lock
   const artBadge = bible.look.artStyle ? `Art Direction: ${bible.look.artStyle.toUpperCase()}. ` : '';
   sections.push(
-    `[CINEMATOGRAPHY LOCK] ${artBadge}${bible.look.stylePrefix}. Captured on ${bible.look.cameraSpec}, ${bible.look.lensSpec}, ${bible.look.aspectRatio} aspect ratio, ${bible.look.lightingStyle}.`
+    `[CINEMATOGRAPHY LOCK] ${artBadge}${bible.look.stylePrefix}. Captured on ${bible.look.cameraSpec}, ${bible.look.lensSpec}, ${bible.look.aspectRatio} aspect ratio, ${bible.look.lightingStyle}. SINGLE CONTINUOUS LIVE FILM FRAME ONLY: never draw split-screens, reference grids, turnaround lineups, or duplicate copies of any character.`
   );
 
   // 2. Sequence Continuity from Preceding Shot (180-degree rule, eyeline & lighting flow)
@@ -112,19 +112,23 @@ export function compileShotPrompt(
     `[SHOT ${shot.code} - ${shot.shotType}] ${shot.actionPrompt} Camera motion: ${shot.cameraMotion}.`
   );
 
-  // 3. Locked Character Consistency Tokens (360-degree turnaround sheet anchored)
+  // 3. Locked Character Consistency Tokens (reference-only, anti-clone single-frame guard)
   if (chars.length > 0) {
     const sheetMode = bible.look.characterSheetLayout || '5-view-turnaround';
     const sheetDirective =
       sheetMode === '5-view-turnaround'
-        ? 'Strictly match each character across ALL camera angles (front, back, left profile, right profile, close-up) using their attached 5-view full-body turnaround model sheet.'
-        : 'Strictly preserve exact facial identity, hair, and full wardrobe from the attached character reference sheet.';
+        ? 'Use the attached multi-angle character sheet ONLY as a face, hair, and outfit reference. Place EACH character ONCE inside the live scene acting naturally; DO NOT copy the turnaround lineup, DO NOT place multiple clones or floating busts in a row.'
+        : 'Use the attached character portrait strictly as visual identity reference. Place each character ONCE naturally inside the film scene.';
     const charLines = chars.map((c) => {
       if (c.referenceImageUrl) referenceImages.push(c.referenceImageUrl);
       const revSuffix = c.castingNote ? ` Approved look refinement: ${c.castingNote}.` : '';
       return `${c.name} (${c.handle}, seed:${c.lockedSeed}): ${c.visualDna}. Wardrobe: ${c.wardrobe}.${revSuffix} Distinguishing marks: ${c.distinguishingMarks}. Palette: ${c.colorTokens.join(', ')}.`;
     });
     sections.push(`[CHARACTER CONTINUITY]\n${sheetDirective}\n${charLines.join('\n')}`);
+  } else {
+    sections.push(
+      '[NO FOREGROUND CHARACTERS] Wide establishing environment/object shot with zero foreground portraits or character lineups.'
+    );
   }
 
   // 4. Locked Props & Objects
@@ -236,9 +240,15 @@ export function compileShotPrompt(
   const passedCount = checks.filter((c) => c.passed).length;
   const consistencyScore = Math.round((passedCount / checks.length) * 100);
 
+  const shotAntiCloneNeg =
+    'character turnaround sheet, multiple clones of same person, duplicate heads in a row, character lineup, split screen, grid panels, contact sheet, floating busts';
+  const combinedNegative = [bible.look.negativePrompt, shotAntiCloneNeg]
+    .filter(Boolean)
+    .join(', ');
+
   return {
     fullPrompt: sections.join('\n\n'),
-    negativePrompt: bible.look.negativePrompt,
+    negativePrompt: combinedNegative,
     referenceImages,
     lockedSeed,
     consistencyScore,

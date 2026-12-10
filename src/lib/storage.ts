@@ -1,5 +1,5 @@
 import type { AIProvidersConfig, AspectRatio, FilmProject } from '../types/studio';
-import { DEFAULT_PROVIDERS_CONFIG } from './aiProviders';
+import { DEFAULT_PROVIDERS_CONFIG, getDefaultGatewayBaseUrl } from './aiProviders';
 
 const DB_NAME = 'shotroom-studio-db';
 const DB_VERSION = 1;
@@ -157,17 +157,35 @@ export async function deleteProjectFromLibrary(id: string): Promise<ProjectSumma
   return nextIndex;
 }
 
+function migrateStaleGatewayUrl(url?: string): string {
+  const clean = (url || '').trim();
+  if (!clean) return '';
+  // Migrate deprecated placeholder api.9router.com (returns 404 HTML) to the active gateway base URL
+  if (/^https?:\/\/api\.9router\.com(\/|$)/i.test(clean)) {
+    const replacement = getDefaultGatewayBaseUrl().replace(/\/v1\/?$/, '');
+    return clean.replace(/^https?:\/\/api\.9router\.com/i, replacement);
+  }
+  return clean;
+}
+
 export function loadProvidersConfig(): AIProvidersConfig {
   try {
     const raw = localStorage.getItem(PROVIDERS_STORAGE_KEY);
     if (!raw) return DEFAULT_PROVIDERS_CONFIG;
     const parsed = JSON.parse(raw) as Partial<AIProvidersConfig>;
+    const merge = <K extends keyof AIProvidersConfig>(k: K): AIProvidersConfig[K] => {
+      const merged = { ...DEFAULT_PROVIDERS_CONFIG[k], ...(parsed[k] || {}) };
+      if (merged.baseUrl) {
+        merged.baseUrl = migrateStaleGatewayUrl(merged.baseUrl);
+      }
+      return merged;
+    };
     return {
-      script: { ...DEFAULT_PROVIDERS_CONFIG.script, ...(parsed.script || {}) },
-      image: { ...DEFAULT_PROVIDERS_CONFIG.image, ...(parsed.image || {}) },
-      video: { ...DEFAULT_PROVIDERS_CONFIG.video, ...(parsed.video || {}) },
-      voice: { ...DEFAULT_PROVIDERS_CONFIG.voice, ...(parsed.voice || {}) },
-      sfx: { ...DEFAULT_PROVIDERS_CONFIG.sfx, ...(parsed.sfx || {}) },
+      script: merge('script'),
+      image: merge('image'),
+      video: merge('video'),
+      voice: merge('voice'),
+      sfx: merge('sfx'),
     };
   } catch {
     return DEFAULT_PROVIDERS_CONFIG;

@@ -347,11 +347,17 @@ export interface BibleLocation {
   canvasPos: CanvasPoint;
 }
 
+export type CharacterSheetLayout =
+  | '5-view-turnaround'
+  | '3-view-turnaround'
+  | 'portrait-closeup';
+
 export interface LookBible {
   aspectRatio: AspectRatio;
   fps: 24 | 30;
   artStyle?: VisualArtStyle;
   customArtStyle?: string;
+  characterSheetLayout?: CharacterSheetLayout;
   cameraSpec: string;
   lensSpec: string;
   lightingStyle: string;

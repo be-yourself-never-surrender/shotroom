@@ -3,6 +3,7 @@ import type {
   BibleCharacter,
   BibleLocation,
   BibleProp,
+  CharacterSheetLayout,
   CompiledPromptResult,
   ContinuityBibleData,
   RegionAnnotation,
@@ -1495,7 +1496,12 @@ Return ONLY valid JSON array, no markdown fences.\n\nSCRIPT:\n${scriptText.slice
           .join(' ');
 
     const contextSnippet = info.contextLines.join(' ');
-    const coatMatch = contextSnippet.match(/([^.,]*(coat|jacket|mantel|jaket|dress|suit|hoodie|scarf)[^.,]*)/i);
+    const wardrobeMatch = contextSnippet.match(
+      /([^.,;\n]*(armor|armour|breastplate|cloak|cape|robe|tunic|helmet|coat|jacket|mantel|jaket|dress|suit|hoodie|scarf|boots|gauntlet|vest|trench|uniform)[^.,;\n]*)/i
+    );
+    const appearanceMatch = contextSnippet.match(
+      /([^.,;\n]*(scar|beard|hair|eyes|tall|broad|young|elder|ancient|warrior|general|oracle|priestess|soldier|blonde|silver|braided|weathered|armored)[^.,;\n]*)/i
+    );
 
     if (existing) {
       const keepExistingImg = existing.referenceImageUrl && (!hasRealImageProvider || !isPlaceholderMediaUrl(existing.referenceImageUrl));
@@ -1524,8 +1530,12 @@ Return ONLY valid JSON array, no markdown fences.\n\nSCRIPT:\n${scriptText.slice
       handle,
       name: displayName,
       role: idx === 0 ? 'Protagonist' : idx === 1 ? 'Co-Lead' : 'Supporting',
-      visualDna: `Consistent character ${displayName}, grounded expressive features, clear silhouette matching screenplay tone`,
-      wardrobe: coatMatch?.[1]?.trim() || 'Signature layered cinematic wardrobe locked across all scenes',
+      visualDna:
+        appearanceMatch?.[1]?.trim() ||
+        `Consistent character ${displayName}, grounded expressive features, clear silhouette matching screenplay tone`,
+      wardrobe:
+        wardrobeMatch?.[1]?.trim() ||
+        'Signature layered cinematic wardrobe locked across all scenes',
       distinguishingMarks: 'Consistent hair, facial geometry, and lighting continuity',
       colorTokens: palettes[idx % palettes.length],
       lockedSeed: hash(`char-${rawName}`),
@@ -1578,13 +1588,51 @@ export interface ImageGenerationResult {
   endpointUsed?: string;
 }
 
+export const CHARACTER_SHEET_LAYOUT_META: Record<
+  CharacterSheetLayout,
+  { label: string; shortLabel: string; promptBlock: string; negativeExtra: string }
+> = {
+  '5-view-turnaround': {
+    label: '5-View Full Turnaround (Front · Back · Right · Left · Face)',
+    shortLabel: '5-View Turnaround',
+    promptBlock: [
+      '[PRODUCTION CHARACTER MODEL TURNAROUND SHEET - EXACTLY 5 VIEWS ON ONE 16:9 HORIZONTAL CANVAS]',
+      'Layout strictly left-to-right across a clean uniform neutral matte gray studio background with generous top and bottom padding so the TOP OF THE HEAD AND FEET ARE NEVER CROPPED:',
+      '(1) Full-body FRONT view standing straight in neutral A-pose, head-to-toe showing complete outfit, torso, belt, trousers/skirt, and footwear;',
+      '(2) Full-body BACK view head-to-toe showing rear hairstyle, back of jacket/armor/cloak, back accessories, and shoes;',
+      '(3) Full-body RIGHT SIDE profile view (90-degree right) head-to-toe showing clean side silhouette, nose/jaw profile, and side costume layering;',
+      '(4) Full-body LEFT SIDE profile view (90-degree left) head-to-toe showing opposite side silhouette and asymmetrical details;',
+      '(5) High-detail CLOSE-UP FACE PORTRAIT (head and shoulders, front-facing) on the right panel showing crisp eyes, eyebrows, skin texture, hairline, scars/marks, and collar detail.',
+      'All 4 full-body views must match identical character height, proportions, face identity, hair, colors, fabric textures, and lighting. Flat orthographic studio reference lighting, crisp focus, ZERO text labels, ZERO letters, ZERO watermarks, ZERO dividing boxes.',
+    ].join(' '),
+    negativeExtra:
+      'cropped head, cut off top of head, cut off feet, bust only without legs, missing back view, missing side profile, mismatched outfits between views, text labels, letters, captions, UI borders, watermark',
+  },
+  '3-view-turnaround': {
+    label: '3-View Turnaround (Front · Side · Back + Face)',
+    shortLabel: '3-View Turnaround',
+    promptBlock:
+      '[CHARACTER MODEL SHEET - 4 PANELS ON ONE 16:9 STUDIO CANVAS] Clean neutral studio backdrop, full head-to-toe margin with zero cropped heads or feet: (1) Full-body front view, (2) Full-body 90-degree side profile, (3) Full-body back view, and (4) Close-up face portrait on the right. Identical proportions, wardrobe, colors, and lighting across every view. Zero text or watermark.',
+    negativeExtra:
+      'cropped head, cut off feet, inconsistent outfit, text labels, watermark',
+  },
+  'portrait-closeup': {
+    label: 'Face & Upper Body Portrait Only',
+    shortLabel: 'Portrait Only',
+    promptBlock:
+      '[CHARACTER CASTING PORTRAIT] Single clean cinematic head-and-shoulders close-up portrait facing camera with clear facial structure, eyes, hair, and collar/wardrobe detail against a neutral studio casting backdrop. Full head visible with headroom, zero text or watermark.',
+    negativeExtra: 'cropped forehead, multiple faces, split screen, text, watermark',
+  },
+};
+
 export async function generateCharacterPortraitWithAI(
   character: BibleCharacter,
   artStyle: VisualArtStyle,
   customArtStyle: string,
   revisionNote: string,
   config: AIProvidersConfig,
-  variantOffset = 0
+  variantOffset = 0,
+  sheetLayout: CharacterSheetLayout = '5-view-turnaround'
 ): Promise<ImageGenerationResult> {
   const cfg = config.image;
   const startedAt = performance.now();
@@ -1592,14 +1640,16 @@ export async function generateCharacterPortraitWithAI(
     artStyle === 'custom' && customArtStyle.trim()
       ? customArtStyle.trim()
       : ART_STYLE_META[artStyle].promptPrefix;
+  const layoutMeta =
+    CHARACTER_SHEET_LAYOUT_META[sheetLayout] || CHARACTER_SHEET_LAYOUT_META['5-view-turnaround'];
 
   const fullPrompt = [
-    `[CHARACTER CASTING SHEET] ${stylePrompt}.`,
+    layoutMeta.promptBlock,
+    `[ART STYLE LOCK]: ${stylePrompt}.`,
     `Character Name: ${character.name} (${character.role}).`,
-    `Visual DNA: ${character.visualDna}.`,
-    `Wardrobe: ${character.wardrobe}.`,
+    `Face, Hair & Body Visual DNA: ${character.visualDna}.`,
+    `Complete Full-Body Wardrobe & Outfit: ${character.wardrobe}.`,
     `Distinguishing features: ${character.distinguishingMarks}.`,
-    `Clean character portrait turnaround sheet showing clear face close-up and 3/4 upper body, neutral studio casting backdrop, no text watermark.`,
     revisionNote.trim() ? `[DIRECTOR REVISION REQUEST]: ${revisionNote.trim()}` : '',
   ]
     .filter(Boolean)
@@ -1670,7 +1720,7 @@ export async function generateCharacterPortraitWithAI(
       lensSpec: '85mm Portrait Prime',
       lightingStyle: 'Clean neutral casting light',
       stylePrefix: stylePrompt,
-      negativePrompt: 'blurry, multiple faces, distorted hands, watermark, low quality',
+      negativePrompt: `blurry, distorted anatomy, extra limbs, low quality, ${layoutMeta.negativeExtra}`,
       defaultLut: 'neutral',
     },
   };

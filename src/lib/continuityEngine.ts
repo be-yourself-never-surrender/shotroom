@@ -112,14 +112,19 @@ export function compileShotPrompt(
     `[SHOT ${shot.code} - ${shot.shotType}] ${shot.actionPrompt} Camera motion: ${shot.cameraMotion}.`
   );
 
-  // 3. Locked Character Consistency Tokens
+  // 3. Locked Character Consistency Tokens (360-degree turnaround sheet anchored)
   if (chars.length > 0) {
+    const sheetMode = bible.look.characterSheetLayout || '5-view-turnaround';
+    const sheetDirective =
+      sheetMode === '5-view-turnaround'
+        ? 'Strictly match each character across ALL camera angles (front, back, left profile, right profile, close-up) using their attached 5-view full-body turnaround model sheet.'
+        : 'Strictly preserve exact facial identity, hair, and full wardrobe from the attached character reference sheet.';
     const charLines = chars.map((c) => {
       if (c.referenceImageUrl) referenceImages.push(c.referenceImageUrl);
       const revSuffix = c.castingNote ? ` Approved look refinement: ${c.castingNote}.` : '';
       return `${c.name} (${c.handle}, seed:${c.lockedSeed}): ${c.visualDna}. Wardrobe: ${c.wardrobe}.${revSuffix} Distinguishing marks: ${c.distinguishingMarks}. Palette: ${c.colorTokens.join(', ')}.`;
     });
-    sections.push(`[CHARACTER CONTINUITY]\n${charLines.join('\n')}`);
+    sections.push(`[CHARACTER CONTINUITY]\n${sheetDirective}\n${charLines.join('\n')}`);
   }
 
   // 4. Locked Props & Objects

@@ -6,8 +6,10 @@ import {
   Check,
   CheckCheck,
   Cpu,
+  LayoutGrid,
   Loader2,
   Lock,
+  Maximize2,
   Package,
   Palette,
   Plus,
@@ -25,11 +27,13 @@ import type {
   AIProvidersConfig,
   BibleCharacter,
   BibleLocation,
+  CharacterSheetLayout,
   ContinuityBibleData,
   Locale,
   VisualArtStyle,
 } from '../types/studio';
 import {
+  CHARACTER_SHEET_LAYOUT_META,
   generateCharacterPortraitWithAI,
   generateLocationSetWithAI,
   isPlaceholderMediaUrl,
@@ -75,6 +79,12 @@ const STYLE_KEYS: VisualArtStyle[] = [
   'custom',
 ];
 
+const SHEET_LAYOUT_KEYS: CharacterSheetLayout[] = [
+  '5-view-turnaround',
+  '3-view-turnaround',
+  'portrait-closeup',
+];
+
 type PreProdTab = 'characters' | 'sets';
 
 export const CastingWorkspace: React.FC<CastingWorkspaceProps> = ({
@@ -92,6 +102,10 @@ export const CastingWorkspace: React.FC<CastingWorkspaceProps> = ({
 }) => {
   const [subTab, setSubTab] = useState<PreProdTab>('characters');
   const [artStyle, setArtStyle] = useState<VisualArtStyle>(bible.look.artStyle || 'realistic');
+  const [sheetLayout, setSheetLayout] = useState<CharacterSheetLayout>(
+    bible.look.characterSheetLayout || '5-view-turnaround'
+  );
+  const [lightbox, setLightbox] = useState<{ title: string; url: string } | null>(null);
   const [customStyleText, setCustomStyleText] = useState(bible.look.customArtStyle || '');
   const [revisionInputs, setRevisionInputs] = useState<Record<string, string>>({});
   const [locRevisionInputs, setLocRevisionInputs] = useState<Record<string, string>>({});
@@ -157,6 +171,17 @@ export const CastingWorkspace: React.FC<CastingWorkspaceProps> = ({
     });
   };
 
+  const handleSheetLayoutSelect = (nextLayout: CharacterSheetLayout) => {
+    setSheetLayout(nextLayout);
+    onUpdateBible({
+      ...bibleRef.current,
+      look: {
+        ...bibleRef.current.look,
+        characterSheetLayout: nextLayout,
+      },
+    });
+  };
+
   const handleGenerateOneChar = async (char: BibleCharacter, noteOverride?: string) => {
     const note = (noteOverride ?? revisionInputs[char.id] ?? '').trim();
     setBusyId(char.id);
@@ -177,7 +202,8 @@ export const CastingWorkspace: React.FC<CastingWorkspaceProps> = ({
         customStyleText,
         note,
         providers,
-        nextVersion
+        nextVersion,
+        sheetLayout
       );
       const secLabel = `${(res.elapsedMs / 1000).toFixed(1)}s`;
       const newEntry = {
@@ -290,7 +316,8 @@ export const CastingWorkspace: React.FC<CastingWorkspaceProps> = ({
               customStyleText,
               '',
               providers,
-              nextVer
+              nextVer,
+              sheetLayout
             );
             const secLabel = `${(res.elapsedMs / 1000).toFixed(1)}s`;
             updateCharacter(ch.id, (prev) => {
@@ -732,6 +759,38 @@ export const CastingWorkspace: React.FC<CastingWorkspaceProps> = ({
             />
           )}
         </div>
+
+        {/* Global Character Model Sheet Layout Selector (Default: 5-View Full Turnaround) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-mono text-[#9BA3B0] mr-1">
+              <LayoutGrid className="w-3.5 h-3.5 text-[#6EE2AF]" />
+              <span>GLOBAL MODEL SHEET:</span>
+            </div>
+            {SHEET_LAYOUT_KEYS.map((key) => {
+              const active = sheetLayout === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => handleSheetLayoutSelect(key)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] border transition-colors ${
+                    active
+                      ? 'bg-[#12261E] border-[#34B37E] text-[#7CF0BE] font-medium'
+                      : 'bg-white/[0.03] border-white/[0.08] text-[#9BA3B0] hover:text-white'
+                  }`}
+                >
+                  {CHARACTER_SHEET_LAYOUT_META[key].label}
+                </button>
+              );
+            })}
+          </div>
+          <span className="text-[10.5px] font-mono text-[#7D8696]">
+            {locale === 'id'
+              ? 'Depan · Belakang · Samping Kanan · Samping Kiri · Close-Up Muka (16:9 utuh tanpa crop)'
+              : 'Front · Back · Right · Left · Face Close-Up (Full uncropped 16:9 sheet)'}
+          </span>
+        </div>
       </div>
 
       {/* Main Content Area */}
@@ -899,13 +958,31 @@ export const CastingWorkspace: React.FC<CastingWorkspaceProps> = ({
                         : 'border-white/[0.08]'
                   }`}
                 >
-                  <div className="relative h-64 bg-[#0A0A0B] border-b border-white/[0.07] overflow-hidden">
+                  <div className="relative aspect-[16/9] bg-[#09090B] border-b border-white/[0.07] overflow-hidden">
                     {hasRealImage || showMockImage ? (
-                      <img
-                        src={ch.referenceImageUrl}
-                        alt={ch.name}
-                        className="w-full h-full object-cover"
-                      />
+                      <>
+                        <img
+                          src={ch.referenceImageUrl}
+                          alt={ch.name}
+                          onClick={() =>
+                            ch.referenceImageUrl &&
+                            setLightbox({ title: `${ch.name} (${ch.handle}) - Model Sheet`, url: ch.referenceImageUrl })
+                          }
+                          className="w-full h-full object-contain bg-[#09090B] cursor-zoom-in"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            ch.referenceImageUrl &&
+                            setLightbox({ title: `${ch.name} (${ch.handle}) - Model Sheet`, url: ch.referenceImageUrl })
+                          }
+                          title="Inspect full-resolution 5-view sheet"
+                          className="absolute bottom-2.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-black/75 hover:bg-black/95 border border-white/15 text-[9.5px] font-mono text-[#DCE1EA] flex items-center gap-1 opacity-0 hover:opacity-100 focus:opacity-100 transition-opacity"
+                        >
+                          <Maximize2 className="w-2.5 h-2.5" />
+                          <span>Zoom Sheet</span>
+                        </button>
+                      </>
                     ) : (
                       <div className="w-full h-full flex flex-col items-center justify-center px-6 text-center bg-[#0C0C0E] gap-2.5">
                         {isThisBusy ? (
@@ -1192,12 +1269,16 @@ export const CastingWorkspace: React.FC<CastingWorkspaceProps> = ({
                   }`}
                 >
                   {/* 16:9 Master Set Clean Plate */}
-                  <div className="relative h-60 bg-[#0A0A0B] border-b border-white/[0.07] overflow-hidden">
+                  <div className="relative aspect-[16/9] bg-[#09090B] border-b border-white/[0.07] overflow-hidden">
                     {hasRealImage || showMockImage ? (
                       <img
                         src={loc.referenceImageUrl}
                         alt={loc.name}
-                        className="w-full h-full object-cover"
+                        onClick={() =>
+                          loc.referenceImageUrl &&
+                          setLightbox({ title: `${loc.name} (${loc.handle}) - Clean Plate`, url: loc.referenceImageUrl })
+                        }
+                        className="w-full h-full object-contain bg-[#09090B] cursor-zoom-in"
                       />
                     ) : (
                       <div className="w-full h-full flex flex-col items-center justify-center px-6 text-center bg-[#0C0C0E] gap-2.5">
@@ -1463,6 +1544,38 @@ export const CastingWorkspace: React.FC<CastingWorkspaceProps> = ({
           </div>
         )}
       </div>
+
+      {/* Fullscreen Lightbox for Inspecting 5-View Character Sheets & Set Plates */}
+      {lightbox && (
+        <div
+          onClick={() => setLightbox(null)}
+          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-6xl rounded-xl bg-[#111114] border border-white/15 overflow-hidden shadow-2xl"
+          >
+            <div className="px-4 py-2.5 border-b border-white/10 flex items-center justify-between text-[12px]">
+              <span className="font-mono text-[#ECECEF]">{lightbox.title}</span>
+              <button
+                type="button"
+                onClick={() => setLightbox(null)}
+                className="p-1 text-[#9BA3B0] hover:text-white"
+                aria-label="Close zoom preview"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="bg-[#09090B] max-h-[82vh] flex items-center justify-center p-3">
+              <img
+                src={lightbox.url}
+                alt={lightbox.title}
+                className="max-w-full max-h-[78vh] object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

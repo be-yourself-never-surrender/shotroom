@@ -9,6 +9,7 @@ export function createBlankProject(): FilmProject {
       aspectRatio: '16:9',
       fps: 24,
       artStyle: 'realistic',
+      characterSheetLayout: '5-view-turnaround',
       cameraSpec: 'ARRI Alexa Mini LF',
       lensSpec: '35mm Prime T2.0',
       lightingStyle: 'Naturalistic cinematic lighting, motivated practicals',

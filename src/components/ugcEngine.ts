@@ -613,7 +613,8 @@ export async function generateUgcCampaignDraft(
         '',
         `Authentic vertical smartphone UGC creator portrait in ${brief.creatorSetting}, wearing ${brief.creatorOutfit}, friendly natural eye contact`,
         providers,
-        0
+        0,
+        'portrait-closeup'
       );
       creatorAvatarUrl = portraitRes.mediaUrl;
     } else {

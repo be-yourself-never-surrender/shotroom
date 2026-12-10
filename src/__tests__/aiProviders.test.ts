@@ -132,6 +132,13 @@ describe('aiProviders', () => {
     expect(sentBody.model).toBe('ag/gemini-3.1-flash-image');
     expect(sentBody.aspect_ratio).toBe('16:9');
     expect(sentBody.reference_images).toBeUndefined();
+    expect(sentBody.prompt).toContain('EXACTLY 5 VIEWS');
+    expect(sentBody.prompt).toContain('Full-body FRONT view');
+    expect(sentBody.prompt).toContain('Full-body BACK view');
+    expect(sentBody.prompt).toContain('Full-body RIGHT SIDE profile');
+    expect(sentBody.prompt).toContain('Full-body LEFT SIDE profile');
+    expect(sentBody.prompt).toContain('CLOSE-UP FACE PORTRAIT');
+    expect(sentBody.negative_prompt).toContain('cropped head');
   });
 
   it('surfaces Script AI errors in aiWarning and avoids stamping SVG stick figures when real Image AI is configured', async () => {

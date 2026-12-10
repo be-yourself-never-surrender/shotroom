@@ -16,10 +16,12 @@ import type {
   BibleCharacter,
   BibleLocation,
   BibleProp,
+  CharacterSheetLayout,
   ContinuityBibleData,
   Locale,
   LutPreset,
 } from '../types/studio';
+import { CHARACTER_SHEET_LAYOUT_META } from '../lib/aiProviders';
 import { ASPECT_RATIO_DIMENSIONS, LUT_PRESET_INFO } from '../lib/continuityEngine';
 import { renderCharacterSheet, renderEntityBoard } from '../lib/demoRenderer';
 import { t } from '../lib/i18n';
@@ -603,6 +605,34 @@ export const ContinuityBible: React.FC<ContinuityBibleProps> = ({
                     ))}
                   </select>
                 </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] text-[#B8C0CE]">
+                  Global Character Reference Sheet Format (360-Degree Consistency Lock)
+                </label>
+                <select
+                  value={bible.look.characterSheetLayout || '5-view-turnaround'}
+                  onChange={(e) =>
+                    onChange({
+                      ...bible,
+                      look: {
+                        ...bible.look,
+                        characterSheetLayout: e.target.value as CharacterSheetLayout,
+                      },
+                    })
+                  }
+                  className="w-full rounded bg-[#0D0F12] border border-[#262B36] px-2.5 py-1.5 text-[12px] text-[#DCE1EA]"
+                >
+                  {(Object.keys(CHARACTER_SHEET_LAYOUT_META) as CharacterSheetLayout[]).map((key) => (
+                    <option key={key} value={key}>
+                      {CHARACTER_SHEET_LAYOUT_META[key].label}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[10.5px] text-[#7D8696]">
+                  Default 5-View Full Turnaround generates Front, Back, Right Side, Left Side, and Face Close-Up on one sheet so AI maintains full-body &amp; facial consistency across every camera angle.
+                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

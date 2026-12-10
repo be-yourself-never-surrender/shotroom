@@ -388,12 +388,31 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                     }`}
                   >
                     <div className="relative aspect-video rounded-[3px] overflow-hidden bg-black mb-1.5 border border-[#242429]">
-                      <img
-                        src={shot.mediaUrl}
-                        alt={shot.code}
-                        className="w-full h-full object-cover"
-                        draggable={false}
-                      />
+                      {shot.mediaType === 'video' ? (
+                        <video
+                          src={shot.mediaUrl}
+                          muted
+                          playsInline
+                          preload="metadata"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <img
+                          src={shot.mediaUrl}
+                          alt={shot.code}
+                          className="w-full h-full object-cover"
+                          draggable={false}
+                        />
+                      )}
+                      <span
+                        className={`absolute bottom-1 left-1 px-1 py-0.5 rounded sr-tabular text-[8px] font-semibold border ${
+                          shot.mediaType === 'video'
+                            ? 'bg-[#122D21]/90 border-[#34B37E]/70 text-[#7CF0BE]'
+                            : 'bg-black/80 border-white/10 text-[#8E96A4]'
+                        }`}
+                      >
+                        {shot.mediaType === 'video' ? 'MP4 VIDEO' : 'STILL'}
+                      </span>
                       {shot.revisions.length > 1 && (
                         <span className="absolute top-1 left-1 px-1 py-0.5 rounded bg-black/80 sr-tabular text-[8.5px] text-[#C8C8D0]">
                           V{shot.revisions.length}

@@ -8,7 +8,7 @@ declare(strict_types=1);
  * on standard shared hosting with zero background Node daemons.
  */
 
-@set_time_limit(180);
+@set_time_limit(240);
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
@@ -106,7 +106,7 @@ curl_setopt_array($ch, [
     CURLOPT_FOLLOWLOCATION => true,
     CURLOPT_MAXREDIRS => 4,
     CURLOPT_CONNECTTIMEOUT => 20,
-    CURLOPT_TIMEOUT => 170,
+    CURLOPT_TIMEOUT => 220,
     CURLOPT_CUSTOMREQUEST => $upstreamMethod,
     CURLOPT_HTTPHEADER => $headersList,
     CURLOPT_SSL_VERIFYPEER => true,

@@ -178,6 +178,14 @@ export function loadProvidersConfig(): AIProvidersConfig {
       if (merged.baseUrl) {
         merged.baseUrl = migrateStaleGatewayUrl(merged.baseUrl);
       }
+      if (
+        k === 'video' &&
+        merged.provider === 'custom' &&
+        merged.baseUrl?.includes('9router') &&
+        merged.model === 'kling-v2-master'
+      ) {
+        merged.model = 'veoaifree-web/veo';
+      }
       return merged;
     };
     return {

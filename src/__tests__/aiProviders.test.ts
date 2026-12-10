@@ -4,6 +4,7 @@ import {
   DEFAULT_PROVIDERS_CONFIG,
   extractCharactersFromScriptWithAI,
   generateCharacterPortraitWithAI,
+  generateVideoWithAI,
   isPlaceholderMediaUrl,
   looksLikeTextOnlyModel,
 } from '../lib/aiProviders';
@@ -160,5 +161,88 @@ describe('aiProviders', () => {
     expect(res.characters.length).toBeGreaterThanOrEqual(2);
     expect(res.characters[0].referenceImageUrl).toBe('');
     expect(res.characters[0].portraitHistory).toEqual([]);
+  });
+
+  it('extracts real MP4 video payloads from 9router veoaifree-web/veo and sends image + seconds + size', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: 'video-veoaifree-1',
+          status: 'completed',
+          video: { url: 'data:video/mp4;base64,AAAAIGZ0eXBtcDQy' },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const cfg = makeCustomConfig({
+      video: {
+        provider: 'custom',
+        apiKey: 'sk-test-9router',
+        model: 'veoaifree-web/veo',
+        baseUrl: 'https://9router.agentics.forum/v1/videos/generations',
+        useLocalProxy: false,
+      },
+    });
+    const shot = {
+      id: 'sh1',
+      code: 'SH01',
+      sceneNumber: 1,
+      title: 'Solar Temple',
+      shotType: 'Wide',
+      duration: 5,
+      transition: 'cut' as const,
+      actionPrompt: 'Kassandra raises the glowing solar spear',
+      cameraMotion: 'push-in' as const,
+      characterIds: [],
+      propIds: [],
+      canvasPos: { x: 0, y: 0 },
+      seed: 123456,
+      mediaType: 'image' as const,
+      mediaUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      activeRevisionId: 'r1',
+      revisions: [],
+      annotations: [],
+      grade: { lut: 'neutral' as const, exposure: 0, contrast: 0, saturation: 0, temperature: 0, vignette: 0, grain: 0, letterbox: false },
+      transform: { scale: 1, offsetX: 0, offsetY: 0, flipX: false },
+      voice: { speakerName: '', text: '', pitch: 1, rate: 1, volume: 1, status: 'idle' as const },
+      sfx: { preset: 'none' as const, prompt: '', volume: 0, status: 'idle' as const },
+      subtitle: '',
+    };
+    const bible = {
+      characters: [],
+      props: [],
+      locations: [],
+      look: {
+        aspectRatio: '16:9' as const,
+        fps: 24 as const,
+        cameraSpec: 'ARRI',
+        lensSpec: '35mm',
+        lightingStyle: 'Cinema',
+        stylePrefix: '3D CGI',
+        negativePrompt: 'blurry',
+        defaultLut: 'neutral' as const,
+      },
+    };
+
+    const res = await generateVideoWithAI(
+      'img2vid',
+      { fullPrompt: 'Kassandra raises the glowing solar spear', negativePrompt: 'blurry', referenceImages: [], lockedSeed: 123456, consistencyScore: 100, checks: [] },
+      shot,
+      bible,
+      cfg
+    );
+
+    expect(res.mediaType).toBe('video');
+    expect(res.isRealAi).toBe(true);
+    expect(res.mediaUrl).toBe('data:video/mp4;base64,AAAAIGZ0eXBtcDQy');
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://9router.agentics.forum/v1/videos/generations');
+    const body = JSON.parse(init.body as string);
+    expect(body.model).toBe('veoaifree-web/veo');
+    expect(body.seconds).toBe(5);
+    expect(body.size).toBe('1280x720');
+    expect(body.image).toBe('data:image/png;base64,iVBORw0KGgo=');
   });
 });

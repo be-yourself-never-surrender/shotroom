@@ -149,6 +149,10 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
       ? 'ag/gemini-3.1-flash-image'
       : 'gpt-image-1';
 
+    const preferredVideoModel = cleanBase.includes('9router')
+      ? 'veoaifree-web/veo'
+      : 'kling-v2-master';
+
     onChange({
       script: {
         ...config.script,
@@ -174,7 +178,12 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
         provider: 'custom',
         apiKey: key || config.video.apiKey,
         baseUrl: `${cleanBase}/videos/generations`,
-        model: config.video.provider === 'demo' ? 'kling-v2-master' : config.video.model,
+        model:
+          config.video.provider === 'demo' ||
+          config.video.model === 'kling-v2-master' ||
+          looksLikeTextOnlyModel(config.video.model)
+            ? preferredVideoModel
+            : config.video.model,
         useLocalProxy: true,
       },
       voice: {
@@ -215,6 +224,10 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
     const merged = new Set<string>();
     if (key === 'image' && (hasAntigravity || gatewayBaseUrl.includes('9router'))) {
       merged.add('ag/gemini-3.1-flash-image');
+    }
+    if (key === 'video' && gatewayBaseUrl.includes('9router')) {
+      merged.add('veoaifree-web/veo');
+      merged.add('veoaifree-web/seedance');
     }
     if (key === 'script') {
       discoveredModels.forEach((m) => merged.add(m.id));
@@ -499,6 +512,15 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                         className="px-2.5 py-1 rounded bg-[#E5A93B] hover:bg-[#F0BA52] text-[#0A0A0B] font-semibold text-[10.5px] shrink-0"
                       >
                         Pakai ag/gemini-3.1-flash-image
+                      </button>
+                    )}
+                    {key === 'video' && current.provider === 'custom' && (
+                      <button
+                        type="button"
+                        onClick={() => updateCategory('video', { model: 'veoaifree-web/veo' })}
+                        className="px-2.5 py-1 rounded bg-[#E5A93B] hover:bg-[#F0BA52] text-[#0A0A0B] font-semibold text-[10.5px] shrink-0"
+                      >
+                        Pakai veoaifree-web/veo (VEO 3.1)
                       </button>
                     )}
                   </div>

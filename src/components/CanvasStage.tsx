@@ -865,6 +865,17 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         {/* Center: Clean Tabular Clip & Format Telemetry */}
         <div className="flex items-center gap-2.5 sr-tabular text-[11px] text-[#8E8E96]">
           <span className="text-[#ECECEF] font-medium">{selectedShot?.code || 'REEL EMPTY'}</span>
+          {selectedShot && (
+            <span
+              className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold border ${
+                selectedShot.mediaType === 'video'
+                  ? 'bg-[#122D21] border-[#34B37E]/65 text-[#7CF0BE]'
+                  : 'bg-[#1C1C20] border-white/10 text-[#969EA8]'
+              }`}
+            >
+              {selectedShot.mediaType === 'video' ? 'AI VIDEO' : 'STILL FRAME'}
+            </span>
+          )}
           <select
             aria-label="Quick aspect ratio"
             value={bible.look.aspectRatio}

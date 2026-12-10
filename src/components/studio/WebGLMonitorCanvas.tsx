@@ -39,6 +39,11 @@ export const WebGLMonitorCanvas: React.FC<WebGLMonitorCanvasProps> = ({
   const [imageReadySeq, setImageReadySeq] = useState(0);
   const [webglReady, setWebglReady] = useState(false);
   const [gpuRendered, setGpuRendered] = useState(false);
+  const [videoCorsFallback, setVideoCorsFallback] = useState(false);
+
+  useEffect(() => {
+    setVideoCorsFallback(false);
+  }, [mediaUrl, mediaType]);
 
   // Initialize / dispose WebGL2 shader pipeline
   useEffect(() => {
@@ -218,18 +223,27 @@ export const WebGLMonitorCanvas: React.FC<WebGLMonitorCanvasProps> = ({
     };
   }, [gpuEnabled, webglReady, mediaType, mediaUrl, grade, isPlaying, localTimeSec]);
 
-  const showGpuCanvas = gpuEnabled && webglReady && gpuRendered;
+  const showGpuCanvas = gpuEnabled && webglReady && gpuRendered && !(mediaType === 'video' && videoCorsFallback);
 
   return (
     <div className="relative w-full h-full">
       {mediaType === 'video' ? (
         <video
+          key={`${mediaUrl}-${videoCorsFallback ? 'nocors' : 'cors'}`}
           ref={videoRef}
           src={mediaUrl}
           crossOrigin={
-            mediaUrl.startsWith('data:') || mediaUrl.startsWith('blob:') ? undefined : 'anonymous'
+            videoCorsFallback || mediaUrl.startsWith('data:') || mediaUrl.startsWith('blob:')
+              ? undefined
+              : 'anonymous'
           }
-          muted
+          onError={() => {
+            if (!videoCorsFallback && !mediaUrl.startsWith('data:') && !mediaUrl.startsWith('blob:')) {
+              setVideoCorsFallback(true);
+              setGpuRendered(false);
+            }
+          }}
+          muted={!isPlaying}
           loop
           playsInline
           preload="auto"

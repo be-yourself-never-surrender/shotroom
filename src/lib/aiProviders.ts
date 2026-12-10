@@ -232,11 +232,20 @@ export const PROVIDER_CATALOG = {
     {
       id: 'custom',
       label: 'Custom API / 9router (Video Gateway)',
-      defaultModel: 'kling-v2-master',
-      models: ['kling-v2-master', 'veo-2', 'runway-gen4', 'luma-ray-2', 'wan-2.1'],
+      defaultModel: 'veoaifree-web/veo',
+      models: [
+        'veoaifree-web/veo',
+        'veoaifree-web/seedance',
+        'vertex/veo-3.1-generate-preview',
+        'vertex/veo-2.0-generate-001',
+        'xai/grok-imagine-video',
+        'grok-web/grok-video',
+        'openrouter/kwaivgi/kling-v2-master',
+        'openrouter/google/veo-3',
+      ],
       needsKey: true,
       defaultBaseUrl: 'https://9router.agentics.forum/v1/videos/generations',
-      note: 'Route img2vid and direct video requests through 9router or your own video gateway using a Custom API Key.',
+      note: 'Built-in 9router video models: veoaifree-web/veo (VEO 3.1 Free, ~6 req/hr) & veoaifree-web/seedance work with zero extra credentials, or connect OpenRouter / Vertex / xAI / Grok in 9router.',
     },
     {
       id: 'kling',
@@ -265,10 +274,10 @@ export const PROVIDER_CATALOG = {
     {
       id: 'veo',
       label: 'Google Veo (Gemini API)',
-      defaultModel: 'veo-2.0-generate-001',
-      models: ['veo-2.0-generate-001'],
+      defaultModel: 'veo-3.0-generate-preview',
+      models: ['veo-3.0-generate-preview', 'veo-2.0-generate-001'],
       needsKey: true,
-      note: 'High-fidelity cinematic text-to-video & image-to-video.',
+      note: 'High-fidelity cinematic text-to-video & image-to-video via Gemini API predictLongRunning + auto polling.',
     },
     {
       id: 'fal-video',
@@ -278,9 +287,22 @@ export const PROVIDER_CATALOG = {
         'fal-ai/kling-video/v2/master/image-to-video',
         'fal-ai/wan-pro/image-to-video',
         'fal-ai/minimax/video-01/image-to-video',
+        'fal-ai/veo3/image-to-video',
       ],
       needsKey: true,
-      note: 'Unified video generation API supporting multiple open & frontier models.',
+      note: 'Unified Fal.ai Queue API supporting Kling 2, Veo 3, Wan Pro, and Minimax with async MP4 polling.',
+    },
+    {
+      id: 'replicate-video',
+      label: 'Replicate Video (Wan / Kling / Minimax)',
+      defaultModel: 'wavespeedai/wan-2.1-i2v-480p',
+      models: [
+        'wavespeedai/wan-2.1-i2v-480p',
+        'kwaivgi/kling-v2.0',
+        'minimax/video-01',
+      ],
+      needsKey: true,
+      note: 'Run open & frontier image-to-video models on Replicate with automatic prediction polling.',
     },
   ] as ProviderOptionMeta[],
   voice: [
@@ -2285,6 +2307,68 @@ export async function applyRegionRevisionWithAI(
   };
 }
 
+function extractAnyVideoUrl(payload: unknown): string {
+  if (!payload || typeof payload !== 'object') return '';
+  const obj = payload as {
+    videoUrl?: string;
+    url?: string;
+    video?: { url?: string; b64_json?: string; mime_type?: string; uri?: string };
+    videos?: Array<{ url?: string; b64_json?: string; mime_type?: string; uri?: string }>;
+    data?:
+      | Array<{ url?: string; b64_json?: string }>
+      | { task_result?: { videos?: Array<{ url?: string }> } };
+    assets?: { video?: string };
+    output?: string[] | string;
+    response?: {
+      videos?: Array<{ gcsUri?: string; uri?: string; bytesBase64Encoded?: string; mimeType?: string }>;
+      generateVideoResponse?: {
+        generatedSamples?: Array<{
+          video?: { uri?: string; bytesBase64Encoded?: string; mimeType?: string };
+        }>;
+      };
+    };
+  };
+
+  if (obj.videoUrl) return obj.videoUrl;
+  if (obj.url && !obj.url.includes('/status')) return obj.url;
+  if (obj.video?.url) return obj.video.url;
+  if (obj.video?.uri) return obj.video.uri;
+  if (obj.video?.b64_json) {
+    return `data:${obj.video.mime_type || 'video/mp4'};base64,${obj.video.b64_json}`;
+  }
+  if (Array.isArray(obj.videos) && obj.videos[0]) {
+    const v0 = obj.videos[0];
+    if (v0.url) return v0.url;
+    if (v0.uri) return v0.uri;
+    if (v0.b64_json) return `data:${v0.mime_type || 'video/mp4'};base64,${v0.b64_json}`;
+  }
+  if (Array.isArray(obj.data) && obj.data[0]) {
+    if (obj.data[0].url) return obj.data[0].url;
+    if (obj.data[0].b64_json) return `data:video/mp4;base64,${obj.data[0].b64_json}`;
+  }
+  if (obj.data && !Array.isArray(obj.data) && obj.data.task_result?.videos?.[0]?.url) {
+    return obj.data.task_result.videos[0].url;
+  }
+  if (obj.assets?.video) return obj.assets.video;
+  if (Array.isArray(obj.output) && typeof obj.output[0] === 'string') return obj.output[0];
+  if (typeof obj.output === 'string' && obj.output) return obj.output;
+
+  const sample = obj.response?.generateVideoResponse?.generatedSamples?.[0]?.video;
+  if (sample?.bytesBase64Encoded) {
+    return `data:${sample.mimeType || 'video/mp4'};base64,${sample.bytesBase64Encoded}`;
+  }
+  if (sample?.uri) return sample.uri;
+
+  const respVid = obj.response?.videos?.[0];
+  if (respVid?.bytesBase64Encoded) {
+    return `data:${respVid.mimeType || 'video/mp4'};base64,${respVid.bytesBase64Encoded}`;
+  }
+  if (respVid?.uri) return respVid.uri;
+  if (respVid?.gcsUri) return respVid.gcsUri;
+
+  return '';
+}
+
 export async function generateVideoWithAI(
   mode: 'img2vid' | 'direct',
   compiled: CompiledPromptResult,
@@ -2312,51 +2396,162 @@ export async function generateVideoWithAI(
 
   if (!cfg.apiKey?.trim()) {
     throw new Error(
-      `Video AI (${cfg.provider}) belum memiliki API Key. Masukkan API Key di tab Providers atau gunakan mode Built-in.`
+      `Video AI (${cfg.provider}) belum memiliki API Key. Masukkan API Key di tab Providers (atau gunakan 9router dengan model veoaifree-web/veo).`
     );
   }
 
   const realShotImg = shot.mediaUrl && !isPlaceholderMediaUrl(shot.mediaUrl) ? shot.mediaUrl : undefined;
   const realRefs = compiled.referenceImages.filter((u) => !isPlaceholderMediaUrl(u));
+  const aspectRatio = bible.look.aspectRatio === '9:16' ? '9:16' : bible.look.aspectRatio === '1:1' ? '1:1' : '16:9';
+  const sizePx = aspectRatio === '9:16' ? '720x1280' : aspectRatio === '1:1' ? '1024x1024' : '1280x720';
+  const clipSeconds = Math.max(4, Math.min(10, Math.round(shot.duration)));
+  const maxPollAttempts = 60; // Up to 4 minutes (60 * 4s)
 
+  // 1. Fal.ai Queue API (async MP4 rendering with zero HTTP timeout)
   if (cfg.provider === 'fal-video') {
-    const res = await callUpstream({
-      url: `https://fal.run/${cfg.model}`,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Key ${cfg.apiKey}`,
-      },
+    const submitUrl = `https://queue.fal.run/${cfg.model}`;
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Key ${cfg.apiKey}`,
+    };
+    const submitRes = await callUpstream({
+      url: submitUrl,
+      headers,
       body: {
         prompt: compiled.fullPrompt,
         ...(mode === 'img2vid' && realShotImg ? { image_url: realShotImg } : {}),
         duration: shot.duration >= 7 ? '10' : '5',
-        aspect_ratio: bible.look.aspectRatio === '9:16' ? '9:16' : '16:9',
+        aspect_ratio: aspectRatio,
       },
       useLocalProxy: cfg.useLocalProxy,
     });
-    const d = res.data as { video?: { url?: string }; detail?: string };
-    if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'Fal Video failed'));
-    if (!d.video?.url) throw new Error('No video URL returned by Fal.ai');
+    if (!submitRes.ok) {
+      throw new Error(extractUpstreamErrorMessage(submitRes.data, submitRes.status, 'Fal Video submit failed'));
+    }
+
+    let videoUrl = extractAnyVideoUrl(submitRes.data);
+    if (!videoUrl) {
+      const q = submitRes.data as { status_url?: string; response_url?: string; request_id?: string };
+      const statusUrl =
+        q.status_url ||
+        (q.request_id ? `https://queue.fal.run/${cfg.model}/requests/${q.request_id}/status` : '');
+      const responseUrl =
+        q.response_url ||
+        (q.request_id ? `https://queue.fal.run/${cfg.model}/requests/${q.request_id}` : '');
+      if (!statusUrl || !responseUrl) {
+        throw new Error('Fal.ai queue did not return status_url or video URL.');
+      }
+      for (let i = 0; i < maxPollAttempts; i++) {
+        await new Promise((r) => setTimeout(r, 4000));
+        const stRes = await callUpstream({
+          url: statusUrl,
+          method: 'GET',
+          headers,
+          useLocalProxy: cfg.useLocalProxy,
+        });
+        const st = String((stRes.data as { status?: string })?.status || '').toUpperCase();
+        if (st === 'COMPLETED') {
+          const finalRes = await callUpstream({
+            url: responseUrl,
+            method: 'GET',
+            headers,
+            useLocalProxy: cfg.useLocalProxy,
+          });
+          if (!finalRes.ok) {
+            throw new Error(extractUpstreamErrorMessage(finalRes.data, finalRes.status, 'Fal Video fetch failed'));
+          }
+          videoUrl = extractAnyVideoUrl(finalRes.data);
+          break;
+        }
+        if (st === 'FAILED' || st === 'CANCELLED') {
+          throw new Error(extractUpstreamErrorMessage(stRes.data, 500, 'Fal Video job failed'));
+        }
+      }
+    }
+    if (!videoUrl) throw new Error('Fal.ai video render timed out after 4 minutes.');
     return {
       mediaType: 'video',
-      mediaUrl: d.video.url,
+      mediaUrl: videoUrl,
       providerUsed: `Fal Video (${cfg.model})`,
       elapsedMs: Math.round(performance.now() - startedAt),
       isRealAi: true,
     };
   }
 
+  // 2. Google Veo Direct (Gemini API :predictLongRunning + operation polling)
+  if (cfg.provider === 'veo' && !cfg.baseUrl?.trim()) {
+    const submitUrl = `https://generativelanguage.googleapis.com/v1beta/models/${cfg.model}:predictLongRunning?key=${encodeURIComponent(cfg.apiKey)}`;
+    const instance: Record<string, unknown> = { prompt: compiled.fullPrompt };
+    if (mode === 'img2vid' && realShotImg) {
+      const m = realShotImg.match(/^data:(image\/[^;]+);base64,(.+)$/);
+      if (m) {
+        instance.image = { mimeType: m[1], bytesBase64Encoded: m[2] };
+      }
+    }
+    const submitRes = await callUpstream({
+      url: submitUrl,
+      headers: { 'Content-Type': 'application/json' },
+      body: {
+        instances: [instance],
+        parameters: {
+          aspectRatio: aspectRatio === '9:16' ? '9:16' : '16:9',
+          durationSeconds: clipSeconds >= 7 ? 8 : 5,
+        },
+      },
+      useLocalProxy: cfg.useLocalProxy,
+    });
+    if (!submitRes.ok) {
+      throw new Error(extractUpstreamErrorMessage(submitRes.data, submitRes.status, 'Google Veo submit failed'));
+    }
+    let videoUrl = extractAnyVideoUrl(submitRes.data);
+    const opName = (submitRes.data as { name?: string })?.name;
+    if (!videoUrl && opName) {
+      const pollUrl = `https://generativelanguage.googleapis.com/v1beta/${opName}?key=${encodeURIComponent(cfg.apiKey)}`;
+      for (let i = 0; i < maxPollAttempts; i++) {
+        await new Promise((r) => setTimeout(r, 4000));
+        const pollRes = await callUpstream({
+          url: pollUrl,
+          method: 'GET',
+          useLocalProxy: cfg.useLocalProxy,
+        });
+        if (!pollRes.ok) {
+          throw new Error(extractUpstreamErrorMessage(pollRes.data, pollRes.status, 'Google Veo polling failed'));
+        }
+        const op = pollRes.data as { done?: boolean; error?: { message?: string } };
+        if (op.error) throw new Error(op.error.message || 'Google Veo generation failed');
+        if (op.done) {
+          videoUrl = extractAnyVideoUrl(pollRes.data);
+          break;
+        }
+      }
+    }
+    if (!videoUrl) throw new Error('Google Veo video render timed out or returned no video URI.');
+    // Append API key if Gemini File API URI requires key query param for playback
+    if (videoUrl.includes('generativelanguage.googleapis.com') && !videoUrl.includes('key=')) {
+      videoUrl += (videoUrl.includes('?') ? '&' : '?') + `key=${encodeURIComponent(cfg.apiKey)}`;
+    }
+    return {
+      mediaType: 'video',
+      mediaUrl: videoUrl,
+      providerUsed: `Google Veo (${cfg.model})`,
+      elapsedMs: Math.round(performance.now() - startedAt),
+      isRealAi: true,
+    };
+  }
+
+  // 3. Kling AI Direct (with full async task_id polling)
   if (cfg.provider === 'kling' && !cfg.baseUrl?.trim()) {
     const endpoint =
-      mode === 'img2vid'
+      mode === 'img2vid' && realShotImg
         ? 'https://api.klingai.com/v1/videos/image2video'
         : 'https://api.klingai.com/v1/videos/text2video';
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${cfg.apiKey}`,
+    };
     const res = await callUpstream({
       url: endpoint,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${cfg.apiKey}`,
-      },
+      headers,
       body: {
         model_name: cfg.model,
         prompt: compiled.fullPrompt,
@@ -2366,12 +2561,31 @@ export async function generateVideoWithAI(
       },
       useLocalProxy: cfg.useLocalProxy,
     });
-    const d = res.data as { data?: { task_result?: { videos?: { url?: string }[] }; task_id?: string }; message?: string };
-    if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'Kling failed'));
-    const url = d.data?.task_result?.videos?.[0]?.url;
-    if (!url) {
-      throw new Error(`Kling job queued (task_id: ${d.data?.task_id || 'pending'}).`);
+    if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'Kling submit failed'));
+    let url = extractAnyVideoUrl(res.data);
+    const taskId = (res.data as { data?: { task_id?: string } })?.data?.task_id;
+    if (!url && taskId) {
+      const pollUrl = `${endpoint}/${encodeURIComponent(taskId)}`;
+      for (let i = 0; i < maxPollAttempts; i++) {
+        await new Promise((r) => setTimeout(r, 4000));
+        const pollRes = await callUpstream({
+          url: pollUrl,
+          method: 'GET',
+          headers,
+          useLocalProxy: cfg.useLocalProxy,
+        });
+        if (!pollRes.ok) {
+          throw new Error(extractUpstreamErrorMessage(pollRes.data, pollRes.status, 'Kling polling failed'));
+        }
+        const st = String((pollRes.data as { data?: { task_status?: string } })?.data?.task_status || '').toLowerCase();
+        url = extractAnyVideoUrl(pollRes.data);
+        if (url || st === 'succeed') break;
+        if (st === 'failed') {
+          throw new Error(extractUpstreamErrorMessage(pollRes.data, 500, 'Kling task failed'));
+        }
+      }
     }
+    if (!url) throw new Error(`Kling task ${taskId || ''} timed out after 4 minutes.`);
     return {
       mediaType: 'video',
       mediaUrl: url,
@@ -2381,27 +2595,50 @@ export async function generateVideoWithAI(
     };
   }
 
+  // 4. Runway Gen-4 / Gen-3 Direct (with full async /v1/tasks/{id} polling)
   if (cfg.provider === 'runway' && !cfg.baseUrl?.trim()) {
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${cfg.apiKey}`,
+      'X-Runway-Version': '2024-11-06',
+    };
     const res = await callUpstream({
       url: 'https://api.dev.runwayml.com/v1/image_to_video',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${cfg.apiKey}`,
-        'X-Runway-Version': '2024-11-06',
-      },
+      headers,
       body: {
         model: cfg.model,
         promptImage: realShotImg,
         promptText: compiled.fullPrompt.slice(0, 950),
         duration: shot.duration >= 7 ? 10 : 5,
-        ratio: bible.look.aspectRatio === '9:16' ? '720:1280' : '1280:720',
+        ratio: aspectRatio === '9:16' ? '720:1280' : '1280:720',
       },
       useLocalProxy: cfg.useLocalProxy,
     });
-    const d = res.data as { output?: string[]; id?: string; error?: string };
-    if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'Runway failed'));
-    const url = d.output?.[0];
-    if (!url) throw new Error(`Runway task created (${d.id || 'queued'}).`);
+    if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'Runway submit failed'));
+    let url = extractAnyVideoUrl(res.data);
+    const taskId = (res.data as { id?: string })?.id;
+    if (!url && taskId) {
+      const pollUrl = `https://api.dev.runwayml.com/v1/tasks/${encodeURIComponent(taskId)}`;
+      for (let i = 0; i < maxPollAttempts; i++) {
+        await new Promise((r) => setTimeout(r, 4000));
+        const pollRes = await callUpstream({
+          url: pollUrl,
+          method: 'GET',
+          headers,
+          useLocalProxy: cfg.useLocalProxy,
+        });
+        if (!pollRes.ok) {
+          throw new Error(extractUpstreamErrorMessage(pollRes.data, pollRes.status, 'Runway polling failed'));
+        }
+        const st = String((pollRes.data as { status?: string })?.status || '').toUpperCase();
+        url = extractAnyVideoUrl(pollRes.data);
+        if (url || st === 'SUCCEEDED') break;
+        if (st === 'FAILED' || st === 'CANCELLED') {
+          throw new Error(extractUpstreamErrorMessage(pollRes.data, 500, 'Runway render failed'));
+        }
+      }
+    }
+    if (!url) throw new Error(`Runway task ${taskId || ''} timed out after 4 minutes.`);
     return {
       mediaType: 'video',
       mediaUrl: url,
@@ -2411,11 +2648,115 @@ export async function generateVideoWithAI(
     };
   }
 
-  // Custom / 9router / Luma / Veo Video Gateway (with automatic async task polling!)
-  const defaultVideoUrl =
-    cfg.provider === 'luma'
-      ? 'https://api.lumalabs.ai/dream-machine/v1/generations'
-      : `${getDefaultGatewayBaseUrl()}/videos/generations`;
+  // 5. Luma Dream Machine Ray 2 Direct (native keyframes.frame0 + polling)
+  if (cfg.provider === 'luma' && !cfg.baseUrl?.trim()) {
+    const endpoint = 'https://api.lumalabs.ai/dream-machine/v1/generations';
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${cfg.apiKey}`,
+    };
+    const lumaBody: Record<string, unknown> = {
+      model: cfg.model,
+      prompt: compiled.fullPrompt,
+      aspect_ratio: aspectRatio,
+    };
+    if (mode === 'img2vid' && realShotImg && realShotImg.startsWith('http')) {
+      lumaBody.keyframes = { frame0: { type: 'image', url: realShotImg } };
+    }
+    const res = await callUpstream({
+      url: endpoint,
+      headers,
+      body: lumaBody,
+      useLocalProxy: cfg.useLocalProxy,
+    });
+    if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'Luma submit failed'));
+    let url = extractAnyVideoUrl(res.data);
+    const genId = (res.data as { id?: string })?.id;
+    if (!url && genId) {
+      const pollUrl = `${endpoint}/${encodeURIComponent(genId)}`;
+      for (let i = 0; i < maxPollAttempts; i++) {
+        await new Promise((r) => setTimeout(r, 4000));
+        const pollRes = await callUpstream({
+          url: pollUrl,
+          method: 'GET',
+          headers,
+          useLocalProxy: cfg.useLocalProxy,
+        });
+        if (!pollRes.ok) {
+          throw new Error(extractUpstreamErrorMessage(pollRes.data, pollRes.status, 'Luma polling failed'));
+        }
+        const st = String((pollRes.data as { state?: string })?.state || '').toLowerCase();
+        url = extractAnyVideoUrl(pollRes.data);
+        if (url || st === 'completed') break;
+        if (st === 'failed') {
+          throw new Error(extractUpstreamErrorMessage(pollRes.data, 500, 'Luma generation failed'));
+        }
+      }
+    }
+    if (!url) throw new Error(`Luma task ${genId || ''} timed out after 4 minutes.`);
+    return {
+      mediaType: 'video',
+      mediaUrl: url,
+      providerUsed: `Luma (${cfg.model})`,
+      elapsedMs: Math.round(performance.now() - startedAt),
+      isRealAi: true,
+    };
+  }
+
+  // 6. Replicate Video Direct (prediction polling)
+  if (cfg.provider === 'replicate-video' && !cfg.baseUrl?.trim()) {
+    const endpoint = `https://api.replicate.com/v1/models/${cfg.model}/predictions`;
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${cfg.apiKey}`,
+    };
+    const res = await callUpstream({
+      url: endpoint,
+      headers,
+      body: {
+        input: {
+          prompt: compiled.fullPrompt,
+          ...(mode === 'img2vid' && realShotImg ? { image: realShotImg } : {}),
+          aspect_ratio: aspectRatio,
+        },
+      },
+      useLocalProxy: cfg.useLocalProxy,
+    });
+    if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'Replicate Video submit failed'));
+    let url = extractAnyVideoUrl(res.data);
+    const pollUrl = (res.data as { urls?: { get?: string } })?.urls?.get;
+    if (!url && pollUrl) {
+      for (let i = 0; i < maxPollAttempts; i++) {
+        await new Promise((r) => setTimeout(r, 4000));
+        const pollRes = await callUpstream({
+          url: pollUrl,
+          method: 'GET',
+          headers,
+          useLocalProxy: cfg.useLocalProxy,
+        });
+        if (!pollRes.ok) {
+          throw new Error(extractUpstreamErrorMessage(pollRes.data, pollRes.status, 'Replicate polling failed'));
+        }
+        const st = String((pollRes.data as { status?: string })?.status || '').toLowerCase();
+        url = extractAnyVideoUrl(pollRes.data);
+        if (url || st === 'succeeded') break;
+        if (st === 'failed' || st === 'canceled') {
+          throw new Error(extractUpstreamErrorMessage(pollRes.data, 500, 'Replicate video failed'));
+        }
+      }
+    }
+    if (!url) throw new Error('Replicate video timed out after 4 minutes.');
+    return {
+      mediaType: 'video',
+      mediaUrl: url,
+      providerUsed: `Replicate (${cfg.model})`,
+      elapsedMs: Math.round(performance.now() - startedAt),
+      isRealAi: true,
+    };
+  }
+
+  // 7. Custom / 9router Video Gateway (veoaifree-web/veo, veoaifree-web/seedance, vertex/veo-3.1, openrouter, xai, grok-web)
+  const defaultVideoUrl = `${getDefaultGatewayBaseUrl()}/videos/generations`;
   const targetUrl = resolveGatewayEndpoint(cfg.baseUrl, defaultVideoUrl, '/videos/generations');
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -2425,59 +2766,41 @@ export async function generateVideoWithAI(
     url: targetUrl,
     headers,
     body: {
-      mode,
       model: cfg.model,
       prompt: compiled.fullPrompt,
       negative_prompt: compiled.negativePrompt,
-      ...(mode === 'img2vid' && realShotImg ? { image_url: realShotImg } : {}),
+      ...(mode === 'img2vid' && realShotImg
+        ? { image_url: realShotImg, image: realShotImg }
+        : {}),
       ...(realRefs.length > 0 ? { reference_images: realRefs.slice(0, 4) } : {}),
       seed: compiled.lockedSeed,
-      aspect_ratio: bible.look.aspectRatio,
-      duration: Math.round(shot.duration),
+      aspect_ratio: aspectRatio,
+      size: sizePx,
+      seconds: clipSeconds,
+      duration: clipSeconds,
     },
     useLocalProxy: cfg.useLocalProxy,
   });
 
-  const extractVideoUrl = (payload: unknown): string => {
-    if (!payload || typeof payload !== 'object') return '';
-    const obj = payload as {
-      videoUrl?: string;
-      url?: string;
-      video?: { url?: string };
-      data?: { url?: string }[];
-      assets?: { video?: string };
-      output?: string[] | string;
-    };
-    return (
-      obj.videoUrl ||
-      obj.url ||
-      obj.video?.url ||
-      obj.data?.[0]?.url ||
-      obj.assets?.video ||
-      (Array.isArray(obj.output) ? obj.output[0] : typeof obj.output === 'string' ? obj.output : '') ||
-      ''
-    );
-  };
-
   if (!res.ok) {
     const baseErr = extractUpstreamErrorMessage(res.data, res.status, 'Video Gateway failed');
     const hint = looksLikeTextOnlyModel(cfg.model)
-      ? ` Catatan: "${cfg.model}" adalah model chat/teks, bukan video generator.`
+      ? ` Catatan: "${cfg.model}" adalah model chat/teks. Untuk video di 9router gunakan "veoaifree-web/veo" (VEO 3.1 Free), "veoaifree-web/seedance", atau hubungkan Fal.ai / Kling / Runway / Veo.`
       : '';
     throw new Error(`${baseErr} [Model: ${cfg.model} | Endpoint: ${targetUrl}].${hint}`);
   }
 
-  let videoUrl = extractVideoUrl(res.data);
+  let videoUrl = extractAnyVideoUrl(res.data);
 
-  // If gateway returned an async job id (9router / xAI / OpenRouter / Veo), poll /videos/{id}
+  // Async job polling (/videos/{id}) for Vertex Veo, OpenRouter, xAI, etc.
   if (!videoUrl && res.data && typeof res.data === 'object') {
     const job = res.data as { id?: string; request_id?: string; task_id?: string };
     const jobId = job.id || job.request_id || job.task_id;
     if (jobId) {
       const pollBase = targetUrl.replace(/\/generations\/?$/, '');
       const pollUrl = `${pollBase}/${encodeURIComponent(jobId)}`;
-      for (let attempt = 0; attempt < 30; attempt++) {
-        await new Promise((r) => setTimeout(r, 3000));
+      for (let attempt = 0; attempt < maxPollAttempts; attempt++) {
+        await new Promise((r) => setTimeout(r, 4000));
         const pollRes = await callUpstream({
           url: pollUrl,
           method: 'GET',
@@ -2487,9 +2810,13 @@ export async function generateVideoWithAI(
         if (!pollRes.ok) {
           throw new Error(extractUpstreamErrorMessage(pollRes.data, pollRes.status, `Video polling failed (${jobId})`));
         }
-        videoUrl = extractVideoUrl(pollRes.data);
+        videoUrl = extractAnyVideoUrl(pollRes.data);
         if (videoUrl) break;
-        const statusText = String((pollRes.data as { status?: string; state?: string })?.status || (pollRes.data as { state?: string })?.state || '').toLowerCase();
+        const statusText = String(
+          (pollRes.data as { status?: string; state?: string })?.status ||
+            (pollRes.data as { state?: string })?.state ||
+            ''
+        ).toLowerCase();
         if (statusText === 'failed' || statusText === 'error' || statusText === 'cancelled') {
           throw new Error(extractUpstreamErrorMessage(pollRes.data, 500, `Video job ${jobId} failed`));
         }
@@ -2498,7 +2825,7 @@ export async function generateVideoWithAI(
   }
 
   if (!videoUrl) {
-    throw new Error(`Video generation job submitted ke ${targetUrl}, namun URL video belum selesai dalam 90 detik.`);
+    throw new Error(`Video generation job submitted ke ${targetUrl}, namun URL video belum selesai dalam 4 menit.`);
   }
   return {
     mediaType: 'video',

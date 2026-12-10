@@ -128,16 +128,24 @@ function scheduleProceduralSfxToDest(
     src.start(startSec);
     src.stop(startSec + durationSec);
   } else if (preset === 'subway-rumble' || preset === 'tension-drone') {
-    const osc = ctx.createOscillator();
-    osc.type = preset === 'subway-rumble' ? 'sawtooth' : 'sine';
-    osc.frequency.setValueAtTime(preset === 'subway-rumble' ? 48 : 58, startSec);
+    const len = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    let lastOut = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      lastOut = (lastOut + 0.018 * w) / 1.018;
+      data[i] = lastOut * 1.1;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
     const lpf = ctx.createBiquadFilter();
     lpf.type = 'lowpass';
-    lpf.frequency.setValueAtTime(200, startSec);
-    osc.connect(lpf);
+    lpf.frequency.setValueAtTime(preset === 'subway-rumble' ? 120 : 155, startSec);
+    src.connect(lpf);
     lpf.connect(master);
-    osc.start(startSec);
-    osc.stop(startSec + durationSec);
+    src.start(startSec);
+    src.stop(startSec + durationSec);
   } else if (preset === 'clock-tick' || preset === 'footsteps-wet') {
     const step = preset === 'clock-tick' ? 0.5 : 0.68;
     for (let t = 0.08; t < durationSec - 0.1; t += step) {

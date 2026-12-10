@@ -2024,9 +2024,15 @@ export async function generateImageWithAI(
       }
     }
 
-    // Multimodal Chat-Image fallback (e.g. OpenRouter gemini-2.5-flash-image-preview / nano-banana / gpt-4o-image)
+    // Multimodal Chat-Image fallback ONLY for endpoint/schema mismatch (never retry on 401/403/429 quota errors!)
     const isLikelyChatImageModel = /(gemini.*image|flash-image|pro-image|banana|gpt-4o-image)/i.test(cfg.model);
-    if (cfg.provider === 'custom' && (isLikelyChatImageModel || res.status === 404)) {
+    if (
+      cfg.provider === 'custom' &&
+      res.status !== 401 &&
+      res.status !== 403 &&
+      res.status !== 429 &&
+      (isLikelyChatImageModel || res.status === 404)
+    ) {
       const chatRoot = resolveGatewayRoot(cfg.baseUrl, getDefaultGatewayBaseUrl());
       const chatEndpoint = `${chatRoot}/chat/completions`;
       const chatRes = await callUpstream({

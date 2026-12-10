@@ -836,6 +836,16 @@ export const CastingWorkspace: React.FC<CastingWorkspaceProps> = ({
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(localError);
+                    onNotify('Error text copied to clipboard.');
+                  }}
+                  className="px-2.5 py-1 rounded bg-[#421D20] hover:bg-[#57262A] border border-[#E5484D]/50 text-[#FFD0D2] text-[11px]"
+                >
+                  Copy
+                </button>
                 {onOpenProviders && (
                   <button
                     type="button"

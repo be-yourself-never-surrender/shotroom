@@ -123,6 +123,7 @@ export default function App() {
   const projectRef = useRef(project);
   projectRef.current = project;
   const [toast, setToast] = useState<{ message: string; kind: 'info' | 'error' } | null>(null);
+  const [toastCopied, setToastCopied] = useState(false);
   const [castingBanner, setCastingBanner] = useState<CastingBanner | null>(null);
   const [castingAutoGenNonce, setCastingAutoGenNonce] = useState(0);
 
@@ -153,11 +154,12 @@ export default function App() {
 
   const notify = useCallback((msg: string, kind: 'info' | 'error' = 'info') => {
     setToast({ message: msg, kind });
+    setToastCopied(false);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(
-      () => setToast(null),
-      kind === 'error' ? 9500 : 4200
-    );
+    // Keep error notifications pinned until manually dismissed so users can always read & copy them
+    if (kind !== 'error') {
+      toastTimerRef.current = window.setTimeout(() => setToast(null), 4500);
+    }
   }, []);
 
   // Load persisted project + multi-project library from IndexedDB on initial mount
@@ -1544,7 +1546,7 @@ export default function App() {
           consecutiveErrors++;
           warnings.push(`Image ${sh.code}: ${msg}`);
           notify(`Image ${sh.code} gagal: ${msg}`, 'error');
-          if (consecutiveErrors >= 2 || /API Key|401|403|404|model chat\/teks/i.test(msg)) {
+          if (consecutiveErrors >= 2 || /API Key|401|403|404|429|RESOURCE_EXHAUSTED|model chat\/teks/i.test(msg)) {
             warnings.push('Tahap Keyframe Image dihentikan karena error provider/konfigurasi.');
             break;
           }
@@ -1622,7 +1624,7 @@ export default function App() {
             break;
           }
           notify(`Video ${sh.code} gagal: ${msg}`, 'error');
-          if (consecutiveErrors >= 2 || /API Key|401|403|404|does not support video|No credentials/i.test(msg)) {
+          if (consecutiveErrors >= 2 || /API Key|401|403|404|429|RESOURCE_EXHAUSTED|does not support video|No credentials/i.test(msg)) {
             break;
           }
         }
@@ -2494,17 +2496,33 @@ export default function App() {
 
       {toast && (
         <div
-          className={`fixed bottom-14 left-1/2 -translate-x-1/2 max-w-[92vw] sm:max-w-2xl px-4 py-2.5 rounded-xl z-50 flex items-center gap-3 text-[12px] shadow-2xl border ${
+          className={`fixed bottom-14 left-1/2 -translate-x-1/2 max-w-[92vw] sm:max-w-3xl px-4 py-2.5 rounded-xl z-50 flex items-center gap-3 text-[12px] shadow-2xl border select-text ${
             toast.kind === 'error'
               ? 'bg-[#2A1315]/95 border-[#E5484D]/80 text-[#FFD0D2]'
               : 'studio-glass border-[#E5A93B]/55 text-[#F5F7FA]'
           }`}
         >
-          <span className="break-words">{toast.message}</span>
+          <span className="break-words font-mono text-[11px] max-h-28 overflow-y-auto">
+            {toast.message}
+          </span>
+          {toast.kind === 'error' && (
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(toast.message);
+                setToastCopied(true);
+                window.setTimeout(() => setToastCopied(false), 1800);
+              }}
+              className="px-2 py-0.5 rounded bg-[#461E22] hover:bg-[#5E282D] border border-[#E5484D]/60 text-[10.5px] font-mono text-[#FFD0D2] shrink-0"
+            >
+              {toastCopied ? 'Copied!' : 'Copy'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setToast(null)}
             className="text-[11px] opacity-75 hover:opacity-100 shrink-0 font-mono"
+            aria-label="Dismiss notification"
           >
             ✕
           </button>

@@ -8,13 +8,16 @@ import {
   Grid3X3,
   Hand,
   LayoutGrid,
+  Loader2,
   Maximize2,
   Minimize2,
   MousePointer2,
   Network,
+  Play,
   Plus,
   ShoppingBag,
   Sparkles,
+  Square,
   SquareDashedMousePointer,
   Trash2,
   Upload,
@@ -26,6 +29,9 @@ import {
 } from 'lucide-react';
 import type {
   AspectRatio,
+  BatchPipelineState,
+  BatchPipelineSummary,
+  BatchProductionMode,
   CanvasMode,
   CanvasPoint,
   CaptionStyleConfig,
@@ -92,6 +98,12 @@ interface CanvasStageProps {
   onDeleteGraphComment: (commentId: string) => void;
   onQuickGenerateImage: (shotId: string) => Promise<void>;
   onQuickGenerateVideo: (shotId: string) => Promise<void>;
+  batchState?: BatchPipelineState | null;
+  batchSummary?: BatchPipelineSummary | null;
+  onStartBatch?: (mode: BatchProductionMode) => void;
+  onCancelBatch?: () => void;
+  onDismissBatchSummary?: () => void;
+  onPlayFullFilm?: () => void;
   isPlaying: boolean;
   currentTime: number;
   shotProgress: number;
@@ -190,6 +202,12 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onDeleteGraphComment,
   onQuickGenerateImage,
   onQuickGenerateVideo,
+  batchState,
+  batchSummary,
+  onStartBatch,
+  onCancelBatch,
+  onDismissBatchSummary,
+  onPlayFullFilm,
   isPlaying,
   currentTime,
   shotProgress,
@@ -211,6 +229,20 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const [compareSplit, setCompareSplit] = useState(50);
   const [gpuMonitorEnabled, setGpuMonitorEnabled] = useState(true);
   const [gpuMonitorActive, setGpuMonitorActive] = useState(false);
+  const [batchElapsed, setBatchElapsed] = useState(0);
+
+  useEffect(() => {
+    if (!batchState?.running) {
+      setBatchElapsed(0);
+      return;
+    }
+    const tick = () => {
+      setBatchElapsed(Math.round((Date.now() - batchState.startedAt) / 100) / 10);
+    };
+    tick();
+    const id = window.setInterval(tick, 200);
+    return () => window.clearInterval(id);
+  }, [batchState?.running, batchState?.startedAt]);
 
   const graphContainerRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(0.68);
@@ -854,8 +886,27 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           )}
         </div>
 
-        {/* Right: Quiet Hardware Indicators (GPU GLSL, Guides, Takes, Focus) */}
+        {/* Right: Auto-Produce CTA + Quiet Hardware Indicators (GPU GLSL, Guides, Takes, Focus) */}
         <div className="flex items-center gap-2.5 text-[11px]">
+          {shots.length > 0 && !batchState?.running && onStartBatch && (
+            <button
+              type="button"
+              onClick={() => onStartBatch('full-auto')}
+              title={
+                locale === 'id'
+                  ? 'Generate otomatis semua shot: Keyframe Image -> Img2Vid -> Voice -> SFX tanpa klik satu-satu'
+                  : 'Autonomously generate every shot: Keyframe Image -> Img2Vid -> Voice -> SFX'
+              }
+              className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-[4px] bg-[#34B37E] hover:bg-[#3EC28B] text-[#07150E] font-semibold text-[10.5px] transition-colors shrink-0"
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>
+                {locale === 'id'
+                  ? `Auto-Produce (${shots.length} Shot)`
+                  : `Auto-Produce All (${shots.length})`}
+              </span>
+            </button>
+          )}
           {canvasMode === 'frame' && selectedShot && (
             <>
               <button
@@ -921,6 +972,115 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           </button>
         </div>
       </div>
+
+      {/* ====================================================================
+          LIVE AUTOPILOT PRODUCTION TELEMETRY STRIP (FLUSH 1PX BORDER)
+         ==================================================================== */}
+      {batchState?.running && (
+        <div className="shrink-0 bg-[#111714] border-b border-[#244435] px-3 py-1.5 flex flex-wrap items-center justify-between gap-3 z-20">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Loader2 className="w-3.5 h-3.5 text-[#58D19A] animate-spin shrink-0" />
+            <span className="px-1.5 py-0.5 rounded bg-[#183327] border border-[#2D5E47] font-mono text-[9.5px] font-semibold text-[#7CF0BE] shrink-0">
+              AUTOPILOT
+            </span>
+            <span className="text-[11px] font-medium text-[#ECECEF] truncate">
+              {batchState.label} ({batchState.current}/{batchState.total})
+            </span>
+            <div className="hidden lg:flex items-center gap-1.5 font-mono text-[9.5px]">
+              {(['image', 'video', 'voice', 'sfx'] as const).map((st, idx) => {
+                const isCurrent = batchState.stage === st;
+                const stageOrder = ['image', 'video', 'voice', 'sfx'];
+                const isPast = stageOrder.indexOf(st) < stageOrder.indexOf(batchState.stage);
+                return (
+                  <span
+                    key={st}
+                    className={`px-1.5 py-0.5 rounded border ${
+                      isCurrent
+                        ? 'bg-[#262112] border-[#E5A93B] text-[#F6CC76]'
+                        : isPast
+                          ? 'bg-[#14281F] border-[#2C5A44] text-[#6EE2AF]'
+                          : 'bg-[#161619] border-white/[0.07] text-[#6D7685]'
+                    }`}
+                  >
+                    {idx + 1}. {st === 'image' ? 'Image' : st === 'video' ? 'Img2Vid' : st === 'voice' ? 'Voice' : 'SFX'}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="w-28 h-1.5 rounded-full bg-black/60 overflow-hidden">
+              <div
+                style={{
+                  width: `${Math.min(
+                    100,
+                    Math.round((batchState.completedUnits / Math.max(1, batchState.totalUnits)) * 100)
+                  )}%`,
+                }}
+                className="h-full bg-[#34B37E] transition-all"
+              />
+            </div>
+            <span className="sr-tabular font-mono text-[10.5px] text-[#9BA3B0]">
+              {batchElapsed.toFixed(1)}s
+            </span>
+            {onCancelBatch && (
+              <button
+                type="button"
+                onClick={onCancelBatch}
+                className="flex items-center gap-1 px-2 py-0.5 rounded bg-[#DC3E3E] hover:bg-[#E54D4D] text-white text-[10px] font-semibold"
+              >
+                <Square className="w-2.5 h-2.5 fill-current" />
+                <span>Stop</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {!batchState?.running && batchSummary && (
+        <div className="shrink-0 bg-[#13171B] border-b border-[#27313C] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 z-20 text-[11px]">
+          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+            <span className="px-1.5 py-0.5 rounded bg-[#142920] border border-[#285440] font-mono text-[9.5px] text-[#6EE2AF] shrink-0">
+              {batchSummary.cancelled ? 'STOPPED' : 'PRODUCED'}
+            </span>
+            <span className="text-[#E6EAF0]">
+              {batchSummary.completedImages} Image · {batchSummary.completedVideos} Video · {batchSummary.completedVoices} Voice
+              {batchSummary.completedSfx > 0 ? ` · ${batchSummary.completedSfx} SFX` : ''} ({batchSummary.elapsedSec}s)
+            </span>
+            {batchSummary.warnings.length > 0 && (
+              <span
+                title={batchSummary.warnings.join(' | ')}
+                className="text-[10.5px] text-[#F6CC76] truncate max-w-[420px]"
+              >
+                Note: {batchSummary.warnings[batchSummary.warnings.length - 1]}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {onPlayFullFilm && (
+              <button
+                type="button"
+                onClick={onPlayFullFilm}
+                className="flex items-center gap-1 px-2.5 py-0.5 rounded bg-[#34B37E] hover:bg-[#3EC28B] text-[#07150E] font-semibold text-[10.5px]"
+              >
+                <Play className="w-3 h-3 fill-current" />
+                <span>Play Film</span>
+              </button>
+            )}
+            {onDismissBatchSummary && (
+              <button
+                type="button"
+                onClick={onDismissBatchSummary}
+                className="p-0.5 text-[#8A93A3] hover:text-white"
+                aria-label="Dismiss production summary"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ====================================================================
           MODE 1: INFINITE NODE-GRAPH FILM CANVAS

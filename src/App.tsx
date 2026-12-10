@@ -2,11 +2,15 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import type {
   AIProvidersConfig,
   AspectRatio,
+  BatchPipelineState,
+  BatchPipelineSummary,
+  BatchProductionMode,
   BgmTrackConfig,
   CameraMotion,
   CanvasMode,
   CanvasPoint,
   CaptionStyleConfig,
+  ContinuityBibleData,
   FilmProject,
   Locale,
   LutPreset,
@@ -27,6 +31,7 @@ import {
   generateSfxWithAI,
   generateVideoWithAI,
   generateVoiceWithAI,
+  isPlaceholderMediaUrl,
 } from './lib/aiProviders';
 import { compileShotPrompt } from './lib/continuityEngine';
 import { ART_STYLE_META, renderCinematicFrame } from './lib/demoRenderer';
@@ -112,13 +117,11 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
-  const [batchState, setBatchState] = useState<{
-    running: boolean;
-    current: number;
-    total: number;
-    label: string;
-  } | null>(null);
+  const [batchState, setBatchState] = useState<BatchPipelineState | null>(null);
+  const [batchSummary, setBatchSummary] = useState<BatchPipelineSummary | null>(null);
   const batchCancelRef = useRef(false);
+  const projectRef = useRef(project);
+  projectRef.current = project;
   const [toast, setToast] = useState<{ message: string; kind: 'info' | 'error' } | null>(null);
   const [castingBanner, setCastingBanner] = useState<CastingBanner | null>(null);
   const [castingAutoGenNonce, setCastingAutoGenNonce] = useState(0);
@@ -1381,73 +1384,390 @@ export default function App() {
     }
   };
 
-  const handleStartBatchProduction = async (mode: 'image' | 'video' | 'voice') => {
-    if (batchState?.running) return;
-    batchCancelRef.current = false;
-    const targets =
-      mode === 'voice'
-        ? project.shots.filter((s) => s.voice.text.trim().length > 0)
-        : project.shots;
+  const isDraftStoryboardShot = (sh: Shot): boolean => {
+    if (isPlaceholderMediaUrl(sh.mediaUrl)) return true;
+    const activeRev =
+      sh.revisions.find((r) => r.id === sh.activeRevisionId) ||
+      sh.revisions[sh.revisions.length - 1];
+    const prov = (activeRev?.providerUsed || '').toLowerCase();
+    return (
+      prov.includes('script + approved cast') ||
+      prov.includes('built-in cinematic renderer') ||
+      prov.includes('local mock')
+    );
+  };
 
-    if (targets.length === 0) {
-      notify('No dialogue shots found to synthesize voice-over.');
+  const handleStartBatchProduction = async (
+    mode: BatchProductionMode,
+    shotsOverride?: Shot[],
+    bibleOverride?: ContinuityBibleData
+  ) => {
+    if (batchState?.running) return;
+    const workingBible = bibleOverride ?? projectRef.current.bible;
+    const workingShots = (shotsOverride ?? projectRef.current.shots).map((s) => ({
+      ...s,
+      revisions: [...s.revisions],
+      voice: { ...s.voice },
+      sfx: { ...s.sfx },
+    }));
+
+    if (workingShots.length === 0) {
+      notify('Belum ada shot di timeline. Buat naskah atau tambah shot terlebih dahulu.', 'error');
       return;
     }
 
-    setBatchState({
-      running: true,
-      current: 0,
-      total: targets.length,
-      label:
-        mode === 'image'
-          ? 'BATCH FRAMES'
-          : mode === 'video'
-            ? 'BATCH VIDEOS'
-            : 'BATCH VOICES',
-    });
+    batchCancelRef.current = false;
+    setBatchSummary(null);
+    setIsPlaying(false);
+    const pipelineStart = Date.now();
+    const warnings: string[] = [];
+    let completedImages = 0;
+    let completedVideos = 0;
+    let completedVoices = 0;
+    let completedSfx = 0;
 
-    let completed = 0;
-    for (let i = 0; i < targets.length; i++) {
-      if (batchCancelRef.current) break;
-      const sh = targets[i];
-      setBatchState({
-        running: true,
-        current: i + 1,
-        total: targets.length,
-        label: `${sh.code} (${mode.toUpperCase()})`,
-      });
-      setSelectedShotId(sh.id);
-      if (mode === 'image') {
-        await handleGenerateImage(sh.id);
-      } else if (mode === 'video') {
-        await handleGenerateVideo(sh.id, 'img2vid');
-      } else {
-        await handleGenerateVoice(sh.id);
+    const runImages = mode === 'full-auto' || mode === 'image';
+    const runVideos = mode === 'full-auto' || mode === 'video';
+    const runVoices = mode === 'full-auto' || mode === 'voice';
+    const runSfx =
+      mode === 'sfx' || (mode === 'full-auto' && providers.sfx.provider !== 'demo');
+
+    const imgTargets = runImages
+      ? mode === 'full-auto'
+        ? workingShots.filter((s) => isDraftStoryboardShot(s))
+        : workingShots
+      : [];
+    const effectiveImgTargets =
+      runImages && imgTargets.length === 0 && mode === 'image' ? workingShots : imgTargets;
+
+    const vidTargets = runVideos
+      ? mode === 'full-auto'
+        ? workingShots.filter((s) => s.mediaType !== 'video')
+        : workingShots
+      : [];
+    const voiceTargets = runVoices
+      ? workingShots.filter((s) => s.voice.text.trim().length > 0 && (mode === 'voice' || !s.voice.audioUrl))
+      : [];
+    const sfxTargets = runSfx
+      ? workingShots.filter((s) => s.sfx.preset !== 'none' && (mode === 'sfx' || !s.sfx.audioUrl))
+      : [];
+
+    if (mode === 'voice' && voiceTargets.length === 0) {
+      notify('Tidak ada shot berdialog untuk di-generate suaranya.');
+      return;
+    }
+
+    const stagesToRun: Array<'image' | 'video' | 'voice' | 'sfx'> = [];
+    if (effectiveImgTargets.length > 0) stagesToRun.push('image');
+    if (vidTargets.length > 0) stagesToRun.push('video');
+    if (voiceTargets.length > 0) stagesToRun.push('voice');
+    if (sfxTargets.length > 0) stagesToRun.push('sfx');
+
+    const totalUnits =
+      effectiveImgTargets.length + vidTargets.length + voiceTargets.length + sfxTargets.length;
+    if (totalUnits === 0) {
+      notify('Semua shot sudah selesai di-render!');
+      return;
+    }
+
+    let completedUnits = 0;
+    const stageIdxOf = (st: 'image' | 'video' | 'voice' | 'sfx') =>
+      Math.max(1, stagesToRun.indexOf(st) + 1);
+
+    // ==================== STAGE 1: KEYFRAME IMAGES ====================
+    if (effectiveImgTargets.length > 0 && !batchCancelRef.current) {
+      let consecutiveErrors = 0;
+      for (let i = 0; i < effectiveImgTargets.length; i++) {
+        if (batchCancelRef.current) break;
+        const idxInWorking = workingShots.findIndex((s) => s.id === effectiveImgTargets[i].id);
+        if (idxInWorking < 0) continue;
+        const sh = workingShots[idxInWorking];
+        const prevShot = idxInWorking > 0 ? workingShots[idxInWorking - 1] : undefined;
+
+        setSelectedShotId(sh.id);
+        setBatchState({
+          running: true,
+          mode,
+          stage: 'image',
+          stageIndex: stageIdxOf('image'),
+          stageTotal: stagesToRun.length,
+          current: i + 1,
+          total: effectiveImgTargets.length,
+          shotCode: sh.code,
+          label: `Stage ${stageIdxOf('image')}/${stagesToRun.length}: Keyframe ${sh.code}`,
+          startedAt: pipelineStart,
+          completedUnits,
+          totalUnits,
+        });
+
+        try {
+          const compiled = compileShotPrompt(sh, workingBible, undefined, prevShot);
+          const nextVersion = sh.revisions.length + 1;
+          const res = await generateImageWithAI(
+            compiled,
+            sh,
+            workingBible,
+            providers,
+            nextVersion
+          );
+          const revId = `rev-${Date.now()}-${i}`;
+          const newRev = {
+            id: revId,
+            version: nextVersion,
+            mediaType: 'image' as const,
+            mediaUrl: res.mediaUrl,
+            promptUsed: compiled.fullPrompt,
+            providerUsed: res.providerUsed,
+            seed: compiled.lockedSeed,
+            note: `Auto Keyframe V${nextVersion}`,
+            createdAt: new Date().toISOString(),
+          };
+          workingShots[idxInWorking] = {
+            ...sh,
+            mediaType: 'image',
+            mediaUrl: res.mediaUrl,
+            activeRevisionId: revId,
+            revisions: [...sh.revisions, newRev],
+          };
+          updateShot(sh.id, (prev) => ({
+            ...prev,
+            mediaType: 'image',
+            mediaUrl: res.mediaUrl,
+            activeRevisionId: revId,
+            revisions: [...prev.revisions, newRev],
+          }), false);
+          completedImages++;
+          completedUnits++;
+          consecutiveErrors = 0;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Image generation failed';
+          consecutiveErrors++;
+          warnings.push(`Image ${sh.code}: ${msg}`);
+          notify(`Image ${sh.code} gagal: ${msg}`, 'error');
+          if (consecutiveErrors >= 2 || /API Key|401|403|404|model chat\/teks/i.test(msg)) {
+            warnings.push('Tahap Keyframe Image dihentikan karena error provider/konfigurasi.');
+            break;
+          }
+        }
       }
-      completed++;
+    }
+
+    // ==================== STAGE 2: IMAGE-TO-VIDEO ====================
+    if (vidTargets.length > 0 && !batchCancelRef.current) {
+      let consecutiveErrors = 0;
+      for (let i = 0; i < vidTargets.length; i++) {
+        if (batchCancelRef.current) break;
+        const idxInWorking = workingShots.findIndex((s) => s.id === vidTargets[i].id);
+        if (idxInWorking < 0) continue;
+        const sh = workingShots[idxInWorking];
+        const prevShot = idxInWorking > 0 ? workingShots[idxInWorking - 1] : undefined;
+
+        setSelectedShotId(sh.id);
+        setBatchState({
+          running: true,
+          mode,
+          stage: 'video',
+          stageIndex: stageIdxOf('video'),
+          stageTotal: stagesToRun.length,
+          current: i + 1,
+          total: vidTargets.length,
+          shotCode: sh.code,
+          label: `Stage ${stageIdxOf('video')}/${stagesToRun.length}: Img2Vid ${sh.code}`,
+          startedAt: pipelineStart,
+          completedUnits,
+          totalUnits,
+        });
+
+        try {
+          const compiled = compileShotPrompt(sh, workingBible, undefined, prevShot);
+          const nextVersion = sh.revisions.length + 1;
+          const res = await generateVideoWithAI('img2vid', compiled, sh, workingBible, providers);
+          const revId = `rev-vid-${Date.now()}-${i}`;
+          const newRev = {
+            id: revId,
+            version: nextVersion,
+            mediaType: res.mediaType,
+            mediaUrl: res.mediaUrl,
+            promptUsed: compiled.fullPrompt,
+            providerUsed: res.providerUsed,
+            seed: compiled.lockedSeed,
+            note: `Auto Img2Vid V${nextVersion}`,
+            createdAt: new Date().toISOString(),
+          };
+          workingShots[idxInWorking] = {
+            ...sh,
+            mediaType: res.mediaType,
+            mediaUrl: res.mediaUrl,
+            activeRevisionId: revId,
+            revisions: [...sh.revisions, newRev],
+          };
+          updateShot(sh.id, (prev) => ({
+            ...prev,
+            mediaType: res.mediaType,
+            mediaUrl: res.mediaUrl,
+            activeRevisionId: revId,
+            revisions: [...prev.revisions, newRev],
+          }), false);
+          completedVideos++;
+          completedUnits++;
+          consecutiveErrors = 0;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Video generation failed';
+          consecutiveErrors++;
+          warnings.push(`Video AI (${sh.code}): ${msg}`);
+          if (mode === 'full-auto') {
+            warnings.push(
+              'Tahap Video AI dilewati (keyframe AI tetap aman dengan animasi kamera 24fps).'
+            );
+            break;
+          }
+          notify(`Video ${sh.code} gagal: ${msg}`, 'error');
+          if (consecutiveErrors >= 2 || /API Key|401|403|404|does not support video|No credentials/i.test(msg)) {
+            break;
+          }
+        }
+      }
+    }
+
+    // ==================== STAGE 3: VOICE OVER (TTS) ====================
+    if (voiceTargets.length > 0 && !batchCancelRef.current) {
+      for (let i = 0; i < voiceTargets.length; i++) {
+        if (batchCancelRef.current) break;
+        const idxInWorking = workingShots.findIndex((s) => s.id === voiceTargets[i].id);
+        if (idxInWorking < 0) continue;
+        const sh = workingShots[idxInWorking];
+
+        setSelectedShotId(sh.id);
+        setBatchState({
+          running: true,
+          mode,
+          stage: 'voice',
+          stageIndex: stageIdxOf('voice'),
+          stageTotal: stagesToRun.length,
+          current: i + 1,
+          total: voiceTargets.length,
+          shotCode: sh.code,
+          label: `Stage ${stageIdxOf('voice')}/${stagesToRun.length}: Voice ${sh.code}`,
+          startedAt: pipelineStart,
+          completedUnits,
+          totalUnits,
+        });
+
+        try {
+          const res = await generateVoiceWithAI(sh, providers);
+          workingShots[idxInWorking] = {
+            ...sh,
+            voice: {
+              ...sh.voice,
+              audioUrl: res.audioUrl ?? sh.voice.audioUrl,
+              status: 'ready',
+            },
+          };
+          updateShot(sh.id, (prev) => ({
+            ...prev,
+            voice: {
+              ...prev.voice,
+              audioUrl: res.audioUrl ?? prev.voice.audioUrl,
+              status: 'ready',
+            },
+          }), false);
+          completedVoices++;
+          completedUnits++;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Voice synthesis failed';
+          warnings.push(`Voice AI (${sh.code}): ${msg}`);
+          if (mode === 'full-auto') {
+            warnings.push('Tahap Voice AI eksternal dilewati (Web Speech TTS lokal tetap siap).');
+            break;
+          }
+          notify(`Voice ${sh.code} gagal: ${msg}`, 'error');
+          break;
+        }
+      }
+    }
+
+    // ==================== STAGE 4: FOLEY SFX ====================
+    if (sfxTargets.length > 0 && !batchCancelRef.current) {
+      for (let i = 0; i < sfxTargets.length; i++) {
+        if (batchCancelRef.current) break;
+        const idxInWorking = workingShots.findIndex((s) => s.id === sfxTargets[i].id);
+        if (idxInWorking < 0) continue;
+        const sh = workingShots[idxInWorking];
+
+        setSelectedShotId(sh.id);
+        setBatchState({
+          running: true,
+          mode,
+          stage: 'sfx',
+          stageIndex: stageIdxOf('sfx'),
+          stageTotal: stagesToRun.length,
+          current: i + 1,
+          total: sfxTargets.length,
+          shotCode: sh.code,
+          label: `Stage ${stageIdxOf('sfx')}/${stagesToRun.length}: SFX ${sh.code}`,
+          startedAt: pipelineStart,
+          completedUnits,
+          totalUnits,
+        });
+
+        try {
+          const res = await generateSfxWithAI(sh, providers);
+          updateShot(sh.id, (prev) => ({
+            ...prev,
+            sfx: {
+              ...prev.sfx,
+              audioUrl: res.audioUrl ?? prev.sfx.audioUrl,
+              status: 'ready',
+            },
+          }), false);
+          completedSfx++;
+          completedUnits++;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'SFX generation failed';
+          warnings.push(`SFX AI (${sh.code}): ${msg}`);
+          break;
+        }
+      }
     }
 
     const wasCancelled = batchCancelRef.current;
+    const elapsedSec = Math.round((Date.now() - pipelineStart) / 100) / 10;
     setBatchState(null);
+    setBatchSummary({
+      completedImages,
+      completedVideos,
+      completedVoices,
+      completedSfx,
+      cancelled: wasCancelled,
+      warnings,
+      elapsedSec,
+    });
+    if (workingShots[0]) {
+      setSelectedShotId(workingShots[0].id);
+      setCurrentTime(0);
+    }
     notify(
       wasCancelled
-        ? `Batch stopped after ${completed} shot(s).`
-        : `Batch completed across ${completed} shot(s).`
+        ? `Autopilot dihentikan (${completedImages} img, ${completedVideos} vid, ${completedVoices} voice).`
+        : `Autopilot selesai dalam ${elapsedSec}s: ${completedImages} Frame, ${completedVideos} Video, ${completedVoices} Voice.`,
+      warnings.length > 0 && completedImages === 0 && completedVideos === 0 ? 'error' : 'info'
     );
   };
 
   const handleProceedCastToProduction = (
     artStyle: VisualArtStyle,
-    customStyleText: string
+    customStyleText: string,
+    autoProduceAll = true
   ) => {
     const stylePrefix =
       artStyle === 'custom' && customStyleText.trim()
         ? customStyleText.trim()
         : ART_STYLE_META[artStyle].promptPrefix;
 
-    const updatedBible = {
-      ...project.bible,
+    const cleanBible: ContinuityBibleData = {
       characters: project.bible.characters.map((c) => ({ ...c, castingApproved: true })),
+      props: project.bible.props,
+      locations: project.bible.locations.map((l) => ({ ...l, setApproved: true })),
       look: {
         ...project.bible.look,
         artStyle,
@@ -1458,12 +1778,12 @@ export default function App() {
 
     const parsed = parseScreenplayToProject(
       project.scriptText,
-      updatedBible,
+      cleanBible,
       project.targetDurationSeconds
     );
 
     if (parsed.shots.length === 0) {
-      commitProject((prev) => ({ ...prev, bible: updatedBible }));
+      commitProject((prev) => ({ ...prev, bible: cleanBible }));
       setActiveTab('studio');
       notify('Locked approved cast into Continuity Bible.');
       return;
@@ -1478,10 +1798,18 @@ export default function App() {
     setSelectedShotId(parsed.shots[0].id);
     setCurrentTime(0);
     setActiveTab('studio');
-    setCanvasMode('graph');
-    notify(
-      `Locked ${parsed.bible.characters.length} character(s) in ${ART_STYLE_META[artStyle].badge} style and built ${parsed.shots.length} production shots from your script.`
-    );
+    setCanvasMode(autoProduceAll ? 'frame' : 'graph');
+
+    if (autoProduceAll) {
+      notify(
+        `Cast & Set dikunci! Memulai Auto-Produce ${parsed.shots.length} shot (Image -> Img2Vid -> Voice)...`
+      );
+      void handleStartBatchProduction('full-auto', parsed.shots, parsed.bible);
+    } else {
+      notify(
+        `Locked ${parsed.bible.characters.length} character(s) and built ${parsed.shots.length} shots. Klik "Auto-Produce All" kapan saja untuk render otomatis.`
+      );
+    }
   };
 
   const handleOpenProjectFromLibrary = async (id: string) => {
@@ -1821,6 +2149,18 @@ export default function App() {
               }
               onQuickGenerateImage={handleGenerateImage}
               onQuickGenerateVideo={(sid) => handleGenerateVideo(sid, 'img2vid')}
+              batchState={batchState}
+              batchSummary={batchSummary}
+              onStartBatch={(m) => void handleStartBatchProduction(m)}
+              onCancelBatch={() => {
+                batchCancelRef.current = true;
+              }}
+              onDismissBatchSummary={() => setBatchSummary(null)}
+              onPlayFullFilm={() => {
+                setCurrentTime(0);
+                setCanvasMode('frame');
+                if (project.shots.length > 0) setIsPlaying(true);
+              }}
               isPlaying={isPlaying}
               currentTime={currentTime}
               shotProgress={playheadShotInfo.progress}

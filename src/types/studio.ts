@@ -438,6 +438,33 @@ export interface FilmProject {
   updatedAt: string;
 }
 
+export type BatchProductionMode = 'full-auto' | 'image' | 'video' | 'voice' | 'sfx';
+
+export interface BatchPipelineState {
+  running: boolean;
+  mode: BatchProductionMode;
+  stage: 'image' | 'video' | 'voice' | 'sfx';
+  stageIndex: number;
+  stageTotal: number;
+  current: number;
+  total: number;
+  shotCode: string;
+  label: string;
+  startedAt: number;
+  completedUnits: number;
+  totalUnits: number;
+}
+
+export interface BatchPipelineSummary {
+  completedImages: number;
+  completedVideos: number;
+  completedVoices: number;
+  completedSfx: number;
+  cancelled: boolean;
+  warnings: string[];
+  elapsedSec: number;
+}
+
 export interface CompiledPromptResult {
   fullPrompt: string;
   negativePrompt: string;

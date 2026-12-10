@@ -57,7 +57,11 @@ interface CastingWorkspaceProps {
   onOpenProviders?: () => void;
   onUpdateBible: (next: ContinuityBibleData) => void;
   onRescanScriptCharacters: () => Promise<void>;
-  onProceedToVideoProduction: (artStyle: VisualArtStyle, customStyleText: string) => void;
+  onProceedToVideoProduction: (
+    artStyle: VisualArtStyle,
+    customStyleText: string,
+    autoProduceAll?: boolean
+  ) => void;
   onNotify: (msg: string, kind?: 'info' | 'error') => void;
 }
 
@@ -671,13 +675,24 @@ export const CastingWorkspace: React.FC<CastingWorkspaceProps> = ({
 
             <button
               type="button"
-              onClick={() => onProceedToVideoProduction(artStyle, customStyleText)}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-[11px] font-semibold bg-[#34B37E] hover:bg-[#3EC28B] text-[#07150E]"
+              onClick={() => onProceedToVideoProduction(artStyle, customStyleText, false)}
+              className="sr-btn-console flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-medium"
+              title="Build shots into Studio without starting auto-generation yet"
             >
+              <span>{locale === 'id' ? 'Buka Studio Manual' : 'Studio Only'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onProceedToVideoProduction(artStyle, customStyleText, true)}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-[11px] font-semibold bg-[#34B37E] hover:bg-[#3EC28B] text-[#07150E]"
+              title="Lock Cast & Sets, build all shots, and automatically generate Image -> Img2Vid -> Voice across the entire film"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
               <span>
                 {locale === 'id'
-                  ? 'Kunci Karakter & Set -> Buat Video'
-                  : 'Lock Cast & Sets -> Build Production'}
+                  ? 'Kunci & Auto-Produce Semua Shot'
+                  : 'Lock & Auto-Produce Full Film'}
               </span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>

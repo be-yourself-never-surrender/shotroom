@@ -25,6 +25,8 @@ import {
   Waves,
 } from 'lucide-react';
 import type {
+  BatchPipelineState,
+  BatchProductionMode,
   BgmPresetId,
   BgmTrackConfig,
   CameraMotion,
@@ -56,8 +58,8 @@ interface ShotSidebarProps {
   totalDuration: number;
   width: number;
   collapsed: boolean;
-  batchState: { running: boolean; current: number; total: number; label: string } | null;
-  onStartBatch: (mode: 'image' | 'video' | 'voice') => void;
+  batchState: BatchPipelineState | null;
+  onStartBatch: (mode: BatchProductionMode) => void;
   onCancelBatch: () => void;
   onToggleCollapse: () => void;
   onSelectShot: (shotId: string) => void;
@@ -1244,16 +1246,16 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
           )}
         </div>
 
-        {/* Quiet Monochrome Batch AI Production Footer */}
-        <div className="px-2 py-1.5 border-t border-[#232327] bg-[#141416]">
+        {/* Autonomous Full-Film + Per-Stage Batch Production Footer */}
+        <div className="px-2 py-2 border-t border-[#232327] bg-[#141416] space-y-1.5">
           {batchState?.running ? (
-            <div className="p-1.5 rounded bg-[#1A1A1E] border border-[#2F2F36] space-y-1.5">
+            <div className="p-1.5 rounded bg-[#121D17] border border-[#264C3B] space-y-1.5">
               <div className="flex items-center justify-between text-[10px] sr-tabular">
-                <span className="text-[#ECECEF] truncate">{batchState.label}</span>
+                <span className="text-[#7CF0BE] font-medium truncate">{batchState.label}</span>
                 <button
                   type="button"
                   onClick={onCancelBatch}
-                  className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#DC3E3E] text-white text-[9px]"
+                  className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#DC3E3E] text-white text-[9px] shrink-0"
                 >
                   <Square className="w-2 h-2 fill-current" />
                   Stop
@@ -1262,47 +1264,64 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
               <div className="h-1 rounded-full bg-black/60 overflow-hidden">
                 <div
                   style={{
-                    width: `${Math.round((batchState.current / Math.max(1, batchState.total)) * 100)}%`,
+                    width: `${Math.round(
+                      (batchState.completedUnits / Math.max(1, batchState.totalUnits)) * 100
+                    )}%`,
                   }}
-                  className="h-full bg-[#ECECEF] transition-all"
+                  className="h-full bg-[#34B37E] transition-all"
                 />
               </div>
-              <div className="text-[9px] sr-tabular text-[#7A7A84] text-right">
-                {batchState.current} / {batchState.total}
+              <div className="flex items-center justify-between text-[9px] sr-tabular text-[#8A93A3]">
+                <span>{batchState.shotCode}</span>
+                <span>
+                  {batchState.current}/{batchState.total} (total {batchState.completedUnits}/{batchState.totalUnits})
+                </span>
               </div>
             </div>
           ) : (
-            <div className="flex items-center justify-between gap-1 text-[10px] text-[#8E8E96]">
+            <>
               <button
                 type="button"
                 disabled={shots.length === 0}
-                onClick={() => onStartBatch('image')}
-                title="Batch generate AI frames for all shots"
-                className="flex-1 py-1 rounded hover:bg-white/[0.06] hover:text-[#ECECEF] transition-colors disabled:opacity-30 disabled:pointer-events-none"
+                onClick={() => onStartBatch('full-auto')}
+                title="Automatically generate Image Keyframes -> Image-to-Video -> Voice -> SFX across all shots"
+                className="w-full py-1.5 px-2 rounded bg-[#34B37E] hover:bg-[#3EC28B] text-[#07150E] font-semibold text-[10.5px] flex items-center justify-center gap-1.5 transition-colors disabled:opacity-30 disabled:pointer-events-none"
               >
-                Frames
+                <Sparkles className="w-3 h-3" />
+                <span>Auto-Produce All ({shots.length})</span>
               </button>
-              <span className="text-[#2B2B32]">·</span>
-              <button
-                type="button"
-                disabled={shots.length === 0}
-                onClick={() => onStartBatch('video')}
-                title="Batch animate Img2Vid across all shots"
-                className="flex-1 py-1 rounded hover:bg-white/[0.06] hover:text-[#ECECEF] transition-colors disabled:opacity-30 disabled:pointer-events-none"
-              >
-                Videos
-              </button>
-              <span className="text-[#2B2B32]">·</span>
-              <button
-                type="button"
-                disabled={shots.length === 0}
-                onClick={() => onStartBatch('voice')}
-                title="Batch synthesize Voice-Over for all dialogue shots"
-                className="flex-1 py-1 rounded hover:bg-white/[0.06] hover:text-[#ECECEF] transition-colors disabled:opacity-30 disabled:pointer-events-none"
-              >
-                Voices
-              </button>
-            </div>
+              <div className="flex items-center justify-between gap-1 text-[10px] text-[#8E8E96]">
+                <button
+                  type="button"
+                  disabled={shots.length === 0}
+                  onClick={() => onStartBatch('image')}
+                  title="Batch generate AI frames only"
+                  className="flex-1 py-0.5 rounded hover:bg-white/[0.06] hover:text-[#ECECEF] transition-colors disabled:opacity-30 disabled:pointer-events-none"
+                >
+                  Frames
+                </button>
+                <span className="text-[#2B2B32]">·</span>
+                <button
+                  type="button"
+                  disabled={shots.length === 0}
+                  onClick={() => onStartBatch('video')}
+                  title="Batch animate Img2Vid only"
+                  className="flex-1 py-0.5 rounded hover:bg-white/[0.06] hover:text-[#ECECEF] transition-colors disabled:opacity-30 disabled:pointer-events-none"
+                >
+                  Videos
+                </button>
+                <span className="text-[#2B2B32]">·</span>
+                <button
+                  type="button"
+                  disabled={shots.length === 0}
+                  onClick={() => onStartBatch('voice')}
+                  title="Batch synthesize Voice-Over only"
+                  className="flex-1 py-0.5 rounded hover:bg-white/[0.06] hover:text-[#ECECEF] transition-colors disabled:opacity-30 disabled:pointer-events-none"
+                >
+                  Voices
+                </button>
+              </div>
+            </>
           )}
         </div>
       </div>

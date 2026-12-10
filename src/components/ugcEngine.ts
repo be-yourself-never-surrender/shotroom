@@ -12,7 +12,7 @@ import type {
   UgcPlatform,
   UgcProductBrief,
 } from '../types/studio';
-import { generateScriptWithAI } from '../lib/aiProviders';
+import { generateCharacterPortraitWithAI, generateScriptWithAI } from '../lib/aiProviders';
 import { renderStyledCharacterPortrait } from '../lib/demoRenderer';
 
 export const UGC_FRAMEWORKS: {
@@ -604,9 +604,22 @@ export async function generateUgcCampaignDraft(
     },
   };
 
-  const creatorAvatarUrl =
-    brief.creatorAvatarUrl ||
-    renderStyledCharacterPortrait(creatorChar, 'realistic', brief.creatorOutfit, 0);
+  let creatorAvatarUrl = brief.creatorAvatarUrl;
+  if (!creatorAvatarUrl) {
+    if (providers.image.provider !== 'demo' && (providers.image.apiKey?.trim() || providers.image.provider === 'comfyui')) {
+      const portraitRes = await generateCharacterPortraitWithAI(
+        creatorChar,
+        'realistic',
+        '',
+        `Authentic vertical smartphone UGC creator portrait in ${brief.creatorSetting}, wearing ${brief.creatorOutfit}, friendly natural eye contact`,
+        providers,
+        0
+      );
+      creatorAvatarUrl = portraitRes.mediaUrl;
+    } else {
+      creatorAvatarUrl = renderStyledCharacterPortrait(creatorChar, 'realistic', brief.creatorOutfit, 0);
+    }
+  }
 
   const totalSec = Math.max(15, brief.durationSeconds || 30);
   const d1 = Math.max(3, Math.round(totalSec * 0.14));

@@ -42,6 +42,7 @@ import {
   saveProvidersConfig,
   type ProjectSummary,
 } from './lib/storage';
+import type { CastingBanner } from './components/CastingWorkspace';
 import { TopBar } from './components/TopBar';
 import { ShotSidebar } from './components/ShotSidebar';
 import { CanvasStage } from './components/CanvasStage';
@@ -118,7 +119,9 @@ export default function App() {
     label: string;
   } | null>(null);
   const batchCancelRef = useRef(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; kind: 'info' | 'error' } | null>(null);
+  const [castingBanner, setCastingBanner] = useState<CastingBanner | null>(null);
+  const [castingAutoGenNonce, setCastingAutoGenNonce] = useState(0);
 
   const zenMode = sidebarCollapsed && inspectorCollapsed;
   const toggleZenMode = useCallback(() => {
@@ -145,10 +148,13 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null);
   const hydratedRef = useRef(false);
 
-  const notify = useCallback((msg: string) => {
-    setToast(msg);
+  const notify = useCallback((msg: string, kind: 'info' | 'error' = 'info') => {
+    setToast({ message: msg, kind });
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 3600);
+    toastTimerRef.current = window.setTimeout(
+      () => setToast(null),
+      kind === 'error' ? 9500 : 4200
+    );
   }, []);
 
   // Load persisted project + multi-project library from IndexedDB on initial mount
@@ -815,9 +821,9 @@ export default function App() {
           },
         ],
       }));
-      notify(`${shot.code} V${nextVersion} generated via ${res.providerUsed}`);
+      notify(`${shot.code} V${nextVersion} generated via ${res.providerUsed} (${(res.elapsedMs / 1000).toFixed(1)}s)`);
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Image generation error');
+      notify(err instanceof Error ? err.message : 'Image generation error', 'error');
     } finally {
       setIsBusy(false);
     }
@@ -857,9 +863,10 @@ export default function App() {
           },
         ],
       }));
-      notify(`${shot.code} animated via ${res.providerUsed}`);
+      const secLabel = res.elapsedMs ? ` (${(res.elapsedMs / 1000).toFixed(1)}s)` : '';
+      notify(`${shot.code} animated via ${res.providerUsed}${secLabel}`);
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Video generation error');
+      notify(err instanceof Error ? err.message : 'Video generation error', 'error');
     } finally {
       setIsBusy(false);
     }
@@ -991,7 +998,7 @@ export default function App() {
           a.id === annId ? { ...a, status: 'open' } : a
         ),
       }));
-      notify(err instanceof Error ? err.message : 'Region revision error');
+      notify(err instanceof Error ? err.message : 'Region revision error', 'error');
     } finally {
       setIsBusy(false);
     }
@@ -1130,7 +1137,7 @@ export default function App() {
       studioAudio.playVoice({ ...shot, voice: { ...shot.voice, audioUrl: res.audioUrl } }, masterVolume);
       notify(`Voice Over ready via ${res.providerUsed}`);
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Voice generation error');
+      notify(err instanceof Error ? err.message : 'Voice generation error', 'error');
     } finally {
       setIsBusy(false);
     }
@@ -1158,7 +1165,7 @@ export default function App() {
       );
       notify(`SFX ready via ${res.providerUsed}`);
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'SFX generation error');
+      notify(err instanceof Error ? err.message : 'SFX generation error', 'error');
     } finally {
       setIsBusy(false);
     }
@@ -1333,12 +1340,42 @@ export default function App() {
           locations: world.locations,
         },
       }));
+
+      if (world.aiWarning) {
+        setCastingBanner({ kind: 'warning', message: world.aiWarning });
+      } else if (world.usedRealAi) {
+        setCastingBanner({
+          kind: 'info',
+          message: `Script AI (${world.providerUsed}, ${(world.elapsedMs / 1000).toFixed(1)}s) mengekstrak ${world.characters.length} karakter, ${world.props.length} properti, dan ${world.locations.length} set.${
+            providers.image.provider !== 'demo'
+              ? ` Memulai generate foto karakter dengan ${providers.image.model}...`
+              : ''
+          }`,
+        });
+      } else {
+        setCastingBanner(
+          providers.image.provider === 'demo'
+            ? {
+                kind: 'warning',
+                message:
+                  'Saat ini Image AI masih di mode Local Mock (tanpa API Key), sehingga foto karakter masih berupa preview lokal. Hubungkan 9router / API Key di tab Providers untuk foto AI sungguhan.',
+              }
+            : null
+        );
+      }
+
       setActiveTab('casting');
+      if (providers.image.provider !== 'demo' && world.characters.length > 0) {
+        setCastingAutoGenNonce((n) => n + 1);
+      }
       notify(
-        `AI analyzed world: ${world.characters.length} character(s), ${world.props.length} prop(s), ${world.locations.length} set(s) extracted via ${world.providerUsed}.`
+        `Extracted ${world.characters.length} character(s), ${world.props.length} prop(s), ${world.locations.length} set(s) via ${world.providerUsed}.`,
+        world.aiWarning ? 'error' : 'info'
       );
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'World analysis failed');
+      const msg = err instanceof Error ? err.message : 'World analysis failed';
+      setCastingBanner({ kind: 'error', message: msg });
+      notify(msg, 'error');
     } finally {
       setIsBusy(false);
     }
@@ -1526,9 +1563,13 @@ export default function App() {
   };
 
   const activeProviderBadge =
-    providers.image.provider === 'demo' && providers.video.provider === 'demo'
-      ? 'Local Engine'
-      : `${providers.image.provider} + ${providers.video.provider}`;
+    providers.image.provider === 'demo' &&
+    providers.video.provider === 'demo' &&
+    providers.script.provider === 'demo'
+      ? 'Local Mock'
+      : providers.image.provider !== 'demo'
+        ? `${providers.image.provider} · ${providers.image.model}`
+        : `${providers.script.provider} · ${providers.script.model}`;
 
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#0A0A0B] text-[#F0F2F5]">
@@ -1969,6 +2010,10 @@ export default function App() {
             bible={project.bible}
             providers={providers}
             locale={locale}
+            aiBanner={castingBanner}
+            autoGenerateTrigger={castingAutoGenNonce}
+            onDismissBanner={() => setCastingBanner(null)}
+            onOpenProviders={() => setActiveTab('providers')}
             onUpdateBible={(bible) => commitProject((p) => ({ ...p, bible }))}
             onRescanScriptCharacters={() =>
               handleAnalyzeCharactersAndCast(project.scriptText, project.targetDurationSeconds)
@@ -2108,8 +2153,21 @@ export default function App() {
       />
 
       {toast && (
-        <div className="fixed bottom-14 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl studio-glass border-[#E5A93B]/55 text-[12px] text-[#F5F7FA] z-50 pointer-events-none">
-          {toast}
+        <div
+          className={`fixed bottom-14 left-1/2 -translate-x-1/2 max-w-[92vw] sm:max-w-2xl px-4 py-2.5 rounded-xl z-50 flex items-center gap-3 text-[12px] shadow-2xl border ${
+            toast.kind === 'error'
+              ? 'bg-[#2A1315]/95 border-[#E5484D]/80 text-[#FFD0D2]'
+              : 'studio-glass border-[#E5A93B]/55 text-[#F5F7FA]'
+          }`}
+        >
+          <span className="break-words">{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className="text-[11px] opacity-75 hover:opacity-100 shrink-0 font-mono"
+          >
+            ✕
+          </button>
         </div>
       )}
     </div>

@@ -81,11 +81,20 @@ export const PROVIDER_CATALOG = {
     {
       id: 'custom',
       label: 'Custom API / 9router (OpenAI-Compatible)',
-      defaultModel: 'gpt-4.1',
-      models: ['gpt-4.1', 'claude-sonnet-4', 'gemini-2.5-pro', 'deepseek-r1'],
+      defaultModel: 'ag/gemini-3.1-pro-high',
+      models: [
+        'ag/gemini-4-hydrogen-xhigh',
+        'ag/claude-opus-5-5-max',
+        'ag/claude-sonnet-5-5-high',
+        'ag/gemini-3.1-pro-high',
+        'gpt-4.1',
+        'claude-sonnet-4',
+        'gemini-2.5-pro',
+        'deepseek-r1',
+      ],
       needsKey: true,
-      defaultBaseUrl: 'https://api.9router.com/v1',
-      note: 'Use 9router, OneAPI, LiteLLM, vLLM, or any custom OpenAI-compatible gateway with your own API key.',
+      defaultBaseUrl: 'https://9router.agentics.forum/v1',
+      note: 'Use your 9router, OpenRouter, OneAPI, LiteLLM, or vLLM gateway with a Custom API Key.',
     },
     {
       id: 'gemini',
@@ -141,11 +150,20 @@ export const PROVIDER_CATALOG = {
     {
       id: 'custom',
       label: 'Custom API / 9router (OpenAI Images Compatible)',
-      defaultModel: 'gpt-image-1',
-      models: ['gpt-image-1', 'flux-pro-1.1', 'flux-kontext', 'imagen-3', 'dall-e-3'],
+      defaultModel: 'ag/gemini-3.1-flash-image',
+      models: [
+        'ag/gemini-3.1-flash-image',
+        'gpt-image-1',
+        'gpt-image-1.5',
+        'flux-pro-1.1',
+        'flux-kontext',
+        'imagen-3',
+        'dall-e-3',
+        'google/gemini-2.5-flash-image-preview',
+      ],
       needsKey: true,
-      defaultBaseUrl: 'https://api.9router.com/v1',
-      note: 'Route image generation and character portraits through 9router or any custom gateway with your Custom API Key.',
+      defaultBaseUrl: 'https://9router.agentics.forum/v1',
+      note: 'Route portraits, set plates, and shot frames through 9router (use ag/gemini-3.1-flash-image for Antigravity) or any OpenAI-compatible image gateway.',
     },
     {
       id: 'openai',
@@ -216,7 +234,7 @@ export const PROVIDER_CATALOG = {
       defaultModel: 'kling-v2-master',
       models: ['kling-v2-master', 'veo-2', 'runway-gen4', 'luma-ray-2', 'wan-2.1'],
       needsKey: true,
-      defaultBaseUrl: 'https://api.9router.com/v1/videos/generations',
+      defaultBaseUrl: 'https://9router.agentics.forum/v1/videos/generations',
       note: 'Route img2vid and direct video requests through 9router or your own video gateway using a Custom API Key.',
     },
     {
@@ -279,7 +297,7 @@ export const PROVIDER_CATALOG = {
       defaultModel: 'gpt-4o-mini-tts',
       models: ['gpt-4o-mini-tts', 'tts-1-hd', 'kokoro-v1', 'eleven_multilingual_v2'],
       needsKey: true,
-      defaultBaseUrl: 'https://api.9router.com/v1/audio/speech',
+      defaultBaseUrl: 'https://9router.agentics.forum/v1/audio/speech',
       note: 'Use 9router or any custom TTS endpoint with your own Custom API Key.',
     },
     {
@@ -322,7 +340,7 @@ export const PROVIDER_CATALOG = {
       defaultModel: 'elevenlabs-sfx-v1',
       models: ['elevenlabs-sfx-v1', 'stable-audio-2', 'mmaudio-v2'],
       needsKey: true,
-      defaultBaseUrl: 'https://api.9router.com/v1/audio/sound-effects',
+      defaultBaseUrl: 'https://9router.agentics.forum/v1/audio/sound-effects',
       note: 'Use 9router or any self-hosted SFX / AudioGen API with your Custom API Key.',
     },
     {
@@ -356,6 +374,142 @@ export function formatHumanDuration(totalSeconds: number): string {
   return parts.join(' ');
 }
 
+export function getDefaultGatewayBaseUrl(): string {
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname.toLowerCase();
+    if (host === 'agentics.forum' || host.endsWith('.agentics.forum')) {
+      return 'https://9router.agentics.forum/v1';
+    }
+  }
+  return 'https://9router.agentics.forum/v1';
+}
+
+export function isPlaceholderMediaUrl(url?: string): boolean {
+  if (!url || !url.trim()) return true;
+  return url.startsWith('data:image/svg+xml');
+}
+
+export function looksLikeTextOnlyModel(modelId?: string): boolean {
+  const m = (modelId || '').trim().toLowerCase();
+  if (!m) return false;
+  if (/(image|imagen|dall-e|flux|banana|sd3|sdxl|seedream|ideogram|midjourney|recraft|veo|sora|kling|runway|luma|wan|minimax|seedance|hailuo|vidu|pika|video|tts|speech|audio|eleven)/.test(m)) {
+    return false;
+  }
+  return /(claude|gpt-4|gpt-5|gpt-oss|o1|o3|o4|gemini-|deepseek|llama|mistral|qwen|nemotron|mimo|pickle|iceman|jev|hy4|seaglass|subq|muse|flint)/.test(m);
+}
+
+function detectMimeFromBase64(b64: string): string {
+  const head = b64.slice(0, 12);
+  if (head.startsWith('/9j/')) return 'image/jpeg';
+  if (head.startsWith('iVBOR')) return 'image/png';
+  if (head.startsWith('UklGR')) return 'image/webp';
+  if (head.startsWith('R0lGO')) return 'image/gif';
+  return 'image/png';
+}
+
+function extractUpstreamErrorMessage(data: unknown, status: number, fallback: string): string {
+  if (typeof data === 'string' && data.trim()) {
+    const clean = data.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    return `HTTP ${status}: ${clean.slice(0, 260)}`;
+  }
+  if (data && typeof data === 'object') {
+    const obj = data as Record<string, unknown>;
+    const errField = obj.error;
+    if (typeof errField === 'string' && errField.trim()) {
+      return `HTTP ${status}: ${errField.trim().slice(0, 260)}`;
+    }
+    if (errField && typeof errField === 'object') {
+      const em = (errField as Record<string, unknown>).message;
+      if (typeof em === 'string' && em.trim()) {
+        return `HTTP ${status}: ${em.trim().slice(0, 260)}`;
+      }
+    }
+    for (const k of ['message', 'detail', 'error_description']) {
+      const v = obj[k];
+      if (typeof v === 'string' && v.trim()) {
+        return `HTTP ${status}: ${v.trim().slice(0, 260)}`;
+      }
+    }
+  }
+  return `${fallback} (HTTP ${status})`;
+}
+
+function extractImageFromChatResponse(data: unknown): string {
+  if (!data || typeof data !== 'object') return '';
+  const root = data as {
+    choices?: {
+      message?: {
+        content?:
+          | string
+          | Array<{
+              type?: string;
+              text?: string;
+              image_url?: { url?: string } | string;
+              inline_data?: { mime_type?: string; data?: string };
+              inlineData?: { mimeType?: string; data?: string };
+            }>;
+        images?: Array<{ image_url?: { url?: string }; url?: string; b64_json?: string }>;
+      };
+    }[];
+    candidates?: {
+      content?: {
+        parts?: Array<{ inlineData?: { mimeType?: string; data?: string } }>;
+      };
+    }[];
+  };
+
+  // Native Gemini candidates format
+  const geminiParts = root.candidates?.[0]?.content?.parts || [];
+  for (const p of geminiParts) {
+    if (p.inlineData?.data) {
+      const mime = p.inlineData.mimeType || detectMimeFromBase64(p.inlineData.data);
+      return `data:${mime};base64,${p.inlineData.data}`;
+    }
+  }
+
+  const msg = root.choices?.[0]?.message;
+  if (!msg) return '';
+
+  // OpenRouter / OpenAI multimodal message.images[]
+  if (Array.isArray(msg.images)) {
+    for (const img of msg.images) {
+      if (img?.image_url?.url) return img.image_url.url;
+      if (img?.url) return img.url;
+      if (img?.b64_json) {
+        return `data:${detectMimeFromBase64(img.b64_json)};base64,${img.b64_json}`;
+      }
+    }
+  }
+
+  // OpenAI content parts array
+  if (Array.isArray(msg.content)) {
+    for (const part of msg.content) {
+      if (typeof part.image_url === 'string' && part.image_url) return part.image_url;
+      if (part.image_url && typeof part.image_url === 'object' && part.image_url.url) {
+        return part.image_url.url;
+      }
+      if (part.inline_data?.data) {
+        const mime = part.inline_data.mime_type || detectMimeFromBase64(part.inline_data.data);
+        return `data:${mime};base64,${part.inline_data.data}`;
+      }
+      if (part.inlineData?.data) {
+        const mime = part.inlineData.mimeType || detectMimeFromBase64(part.inlineData.data);
+        return `data:${mime};base64,${part.inlineData.data}`;
+      }
+    }
+  }
+
+  // Inline data URL or markdown image inside string content
+  if (typeof msg.content === 'string') {
+    const dataUrlMatch = msg.content.match(/data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+/);
+    if (dataUrlMatch) return dataUrlMatch[0];
+    const mdImgMatch = msg.content.match(/!\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/);
+    if (mdImgMatch) return mdImgMatch[1];
+  }
+
+  return '';
+}
+
 function resolveGatewayEndpoint(baseUrl: string | undefined, defaultUrl: string, suffix: string): string {
   const clean = (baseUrl || '').trim().replace(/\/$/, '');
   if (!clean) return defaultUrl;
@@ -364,6 +518,15 @@ function resolveGatewayEndpoint(baseUrl: string | undefined, defaultUrl: string,
     return clean;
   }
   return `${clean}${suffix}`;
+}
+
+function resolveGatewayRoot(baseUrl: string | undefined, fallbackRoot: string): string {
+  const clean = (baseUrl || '').trim().replace(/\/$/, '');
+  if (!clean) return fallbackRoot.replace(/\/$/, '');
+  return clean.replace(
+    /\/(chat\/completions|images\/generations|videos\/generations|audio\/speech|audio\/sound-effects|sound-effects|models)$/,
+    ''
+  );
 }
 
 async function callUpstream(options: {
@@ -450,7 +613,7 @@ export async function generateScriptWithAI(
   const runtimeLabel = formatHumanDuration(params.targetDurationSeconds);
   const estimatedBeats = Math.max(2, Math.round(params.targetDurationSeconds / Math.max(2, params.avgBeatSeconds)));
 
-  if (cfg.provider === 'demo' || (!cfg.apiKey && !['ollama', 'custom'].includes(cfg.provider))) {
+  if (cfg.provider === 'demo') {
     const isId = params.language === 'id';
     const title = params.premise.trim().slice(0, 48).toUpperCase() || 'UNTITLED FILM';
     // Build scalable multi-act screenplay sections tailored to requested runtime
@@ -587,6 +750,12 @@ export async function generateScriptWithAI(
     };
   }
 
+  if (!cfg.apiKey?.trim() && cfg.provider !== 'ollama') {
+    throw new Error(
+      `Script AI (${cfg.provider}) belum memiliki API Key. Masukkan API Key di tab Providers, atau ganti Script provider ke Built-in Local.`
+    );
+  }
+
   const systemPrompt = `You are a master film screenwriter and director. Write a structured Fountain screenplay scaled for a target finished runtime of ${runtimeLabel} (${params.targetDurationSeconds} seconds total, approximately ${estimatedBeats} visual beats at ~${params.avgBeatSeconds}s per beat; no hard cap, scale chapters/scenes naturally for short films, 30-minute episodes, or 1-hour+ features).
 For each visual beat include a bracketed director cue:
 [SHOT: <Shot Type, Lens> | MOTION: <static|push-in|pull-out|pan-left|pan-right|tilt-up|handheld> | SFX: <rain-night|subway-rumble|footsteps-wet|clock-tick|city-wind|tension-drone|camera-shutter|door-chime> | DUR: <seconds>]
@@ -606,7 +775,7 @@ Always use standard INT./EXT. sluglines, uppercase CHARACTER names, and consiste
       useLocalProxy: cfg.useLocalProxy,
     });
     const d = res.data as { candidates?: { content?: { parts?: { text?: string }[] } }[]; error?: { message?: string } };
-    if (!res.ok) throw new Error(d?.error?.message || `Gemini HTTP ${res.status}`);
+    if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'Gemini Script API failed'));
     const text = d.candidates?.[0]?.content?.parts?.[0]?.text || '';
     return { scriptText: text.trim(), providerUsed: `Gemini (${cfg.model})` };
   }
@@ -628,7 +797,7 @@ Always use standard INT./EXT. sluglines, uppercase CHARACTER names, and consiste
       useLocalProxy: cfg.useLocalProxy,
     });
     const d = res.data as { content?: { text?: string }[]; error?: { message?: string } };
-    if (!res.ok) throw new Error(d?.error?.message || `Anthropic HTTP ${res.status}`);
+    if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'Anthropic Script API failed'));
     return { scriptText: (d.content?.[0]?.text || '').trim(), providerUsed: `Claude (${cfg.model})` };
   }
 
@@ -639,7 +808,7 @@ Always use standard INT./EXT. sluglines, uppercase CHARACTER names, and consiste
       : cfg.provider === 'ollama'
         ? 'http://localhost:11434/v1/chat/completions'
         : cfg.provider === 'custom'
-          ? 'https://api.9router.com/v1/chat/completions'
+          ? `${getDefaultGatewayBaseUrl()}/chat/completions`
           : 'https://api.openai.com/v1/chat/completions';
 
   const endpoint = resolveGatewayEndpoint(cfg.baseUrl, defaultChatUrl, '/chat/completions');
@@ -660,7 +829,7 @@ Always use standard INT./EXT. sluglines, uppercase CHARACTER names, and consiste
     useLocalProxy: cfg.useLocalProxy,
   });
   const d = res.data as { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
-  if (!res.ok) throw new Error(d?.error?.message || `LLM HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`${extractUpstreamErrorMessage(res.data, res.status, 'LLM API failed')} [${endpoint}]`);
   return {
     scriptText: (d.choices?.[0]?.message?.content || '').trim(),
     providerUsed: `${cfg.provider === 'custom' ? 'Custom / 9router' : cfg.provider} (${cfg.model})`,
@@ -682,13 +851,19 @@ export async function analyzeScriptWorldWithAI(
   props: BibleProp[];
   locations: BibleLocation[];
   providerUsed: string;
+  usedRealAi: boolean;
+  aiWarning?: string;
+  elapsedMs: number;
 }> {
+  const startedAt = performance.now();
   const charRes = await extractCharactersFromScriptWithAI(
     scriptText,
     existingBible.characters,
     artStyle,
     config
   );
+  let aiWarning = charRes.aiWarning;
+  const hasRealImageProvider = config.image.provider !== 'demo';
 
   const hash = (s: string) => {
     let h = 2166136261;
@@ -708,7 +883,7 @@ export async function analyzeScriptWorldWithAI(
 
   const cfg = config.script;
   // If an external LLM is connected, ask it for Props & Locations JSON too
-  if (cfg.provider !== 'demo' && (cfg.apiKey || cfg.provider === 'ollama')) {
+  if (cfg.provider !== 'demo' && (cfg.apiKey?.trim() || cfg.provider === 'ollama')) {
     try {
       const worldPrompt = `Analyze this film script and extract key recurring physical props/objects and filming locations/sets.
 Return ONLY valid JSON with exact structure:
@@ -724,7 +899,7 @@ No markdown fences.\n\nSCRIPT:\n${scriptText.slice(0, 12000)}`;
           : cfg.provider === 'ollama'
             ? 'http://localhost:11434/v1/chat/completions'
             : cfg.provider === 'custom'
-              ? 'https://api.9router.com/v1/chat/completions'
+              ? `${getDefaultGatewayBaseUrl()}/chat/completions`
               : 'https://api.openai.com/v1/chat/completions';
 
       let raw = '';
@@ -735,8 +910,27 @@ No markdown fences.\n\nSCRIPT:\n${scriptText.slice(0, 12000)}`;
           body: { contents: [{ role: 'user', parts: [{ text: worldPrompt }] }] },
           useLocalProxy: cfg.useLocalProxy,
         });
+        if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'Gemini World Analysis failed'));
         const d = res.data as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
         raw = d.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      } else if (cfg.provider === 'anthropic' && !cfg.baseUrl?.trim()) {
+        const res = await callUpstream({
+          url: 'https://api.anthropic.com/v1/messages',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': cfg.apiKey,
+            'anthropic-version': '2023-06-01',
+          },
+          body: {
+            model: cfg.model,
+            max_tokens: 2048,
+            messages: [{ role: 'user', content: worldPrompt }],
+          },
+          useLocalProxy: cfg.useLocalProxy,
+        });
+        if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'Anthropic World Analysis failed'));
+        const d = res.data as { content?: { text?: string }[] };
+        raw = d.content?.[0]?.text || '';
       } else {
         const endpoint = resolveGatewayEndpoint(cfg.baseUrl, defaultChatUrl, '/chat/completions');
         const res = await callUpstream({
@@ -752,6 +946,7 @@ No markdown fences.\n\nSCRIPT:\n${scriptText.slice(0, 12000)}`;
           },
           useLocalProxy: cfg.useLocalProxy,
         });
+        if (!res.ok) throw new Error(`${extractUpstreamErrorMessage(res.data, res.status, 'LLM World Analysis failed')} [${endpoint}]`);
         const d = res.data as { choices?: { message?: { content?: string } }[] };
         raw = d.choices?.[0]?.message?.content || '';
       }
@@ -781,7 +976,9 @@ No markdown fences.\n\nSCRIPT:\n${scriptText.slice(0, 12000)}`;
             description: p.description || `Key story prop ${p.name.trim()}`,
             material: p.material || 'Authentic tactile material finish',
             lockedSeed: seed,
-            referenceImageUrl: renderEntityBoard('prop', handle, ['#0E141C', '#1D2936', '#E5A93B', '#4EC4DB'], seed),
+            referenceImageUrl: hasRealImageProvider
+              ? ''
+              : renderEntityBoard('prop', handle, ['#0E141C', '#1D2936', '#E5A93B', '#4EC4DB'], seed),
             canvasPos: { x: propsStart + idx * 238, y: 36 },
           };
         });
@@ -808,7 +1005,21 @@ No markdown fences.\n\nSCRIPT:\n${scriptText.slice(0, 12000)}`;
             lockedSeed: seed,
             canvasPos: { x: locsStart + idx * 238, y: 36 },
           };
-          locDraft.referenceImageUrl = renderArchitecturalSetPlate(locDraft, artStyle, '', 0);
+          if (!hasRealImageProvider) {
+            locDraft.referenceImageUrl = renderArchitecturalSetPlate(locDraft, artStyle, '', 0);
+            locDraft.setHistory = [
+              {
+                id: `set-${locDraft.id}-v1`,
+                version: 1,
+                url: locDraft.referenceImageUrl,
+                note: 'Local preview plate (no Image AI connected)',
+                providerUsed: 'Local Mock Preview (No AI Key)',
+              },
+            ];
+          } else {
+            locDraft.referenceImageUrl = '';
+            locDraft.setHistory = [];
+          }
           return locDraft;
         });
 
@@ -818,11 +1029,15 @@ No markdown fences.\n\nSCRIPT:\n${scriptText.slice(0, 12000)}`;
             props: llmProps.length > 0 ? llmProps : existingBible.props,
             locations: llmLocs.length > 0 ? llmLocs : existingBible.locations,
             providerUsed: charRes.providerUsed,
+            usedRealAi: charRes.usedRealAi,
+            aiWarning,
+            elapsedMs: Math.round(performance.now() - startedAt),
           };
         }
       }
-    } catch {
-      // Fall back to deterministic NLP world extraction
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      aiWarning = aiWarning || `Script AI world/set extraction failed (${msg}); fell back to local parser for sets/props.`;
     }
   }
 
@@ -915,7 +1130,9 @@ No markdown fences.\n\nSCRIPT:\n${scriptText.slice(0, 12000)}`;
       description: `Hero narrative object "${pretty}" extracted from screenplay; preserve identical shape, scale, and finish across shots.`,
       material: 'Consistent physical texture and color palette',
       lockedSeed: seed,
-      referenceImageUrl: renderEntityBoard('prop', handle, ['#0E141C', '#1D2936', '#E5A93B', '#4EC4DB'], seed),
+      referenceImageUrl: hasRealImageProvider
+        ? ''
+        : renderEntityBoard('prop', handle, ['#0E141C', '#1D2936', '#E5A93B', '#4EC4DB'], seed),
       canvasPos: { x: 0, y: 36 },
     });
   });
@@ -959,16 +1176,21 @@ No markdown fences.\n\nSCRIPT:\n${scriptText.slice(0, 12000)}`;
       lockedSeed: seed,
       canvasPos: { x: 0, y: 36 },
     };
-    locObj.referenceImageUrl = renderArchitecturalSetPlate(locObj, artStyle, '', 0);
-    locObj.setHistory = [
-      {
-        id: `set-${locObj.id}-v1`,
-        version: 1,
-        url: locObj.referenceImageUrl,
-        note: 'Initial clean plate from script',
-        providerUsed: 'Built-in Set Architect',
-      },
-    ];
+    if (!hasRealImageProvider) {
+      locObj.referenceImageUrl = renderArchitecturalSetPlate(locObj, artStyle, '', 0);
+      locObj.setHistory = [
+        {
+          id: `set-${locObj.id}-v1`,
+          version: 1,
+          url: locObj.referenceImageUrl,
+          note: 'Local preview plate (no Image AI connected)',
+          providerUsed: 'Local Mock Preview (No AI Key)',
+        },
+      ];
+    } else {
+      locObj.referenceImageUrl = '';
+      locObj.setHistory = [];
+    }
     finalLocations.push(locObj);
   });
 
@@ -993,6 +1215,9 @@ No markdown fences.\n\nSCRIPT:\n${scriptText.slice(0, 12000)}`;
     props: positionedProps,
     locations: positionedLocs,
     providerUsed: charRes.providerUsed,
+    usedRealAi: charRes.usedRealAi,
+    aiWarning,
+    elapsedMs: Math.round(performance.now() - startedAt),
   };
 }
 
@@ -1005,9 +1230,16 @@ export async function extractCharactersFromScriptWithAI(
   existingCharacters: BibleCharacter[],
   artStyle: VisualArtStyle,
   config: AIProvidersConfig
-): Promise<{ characters: BibleCharacter[]; providerUsed: string }> {
+): Promise<{
+  characters: BibleCharacter[];
+  providerUsed: string;
+  usedRealAi: boolean;
+  aiWarning?: string;
+}> {
   const existingByName = new Map(existingCharacters.map((c) => [c.name.toUpperCase(), c]));
   const cfg = config.script;
+  const hasRealImageProvider = config.image.provider !== 'demo';
+  let aiWarning: string | undefined;
 
   const palettes = [
     ['#B86B2B', '#1D3340', '#D4A688'],
@@ -1026,8 +1258,12 @@ export async function extractCharactersFromScriptWithAI(
     return Math.abs(h % 899999) + 100000;
   };
 
+  if (cfg.provider !== 'demo' && !cfg.apiKey?.trim() && cfg.provider !== 'ollama') {
+    aiWarning = `Script AI (${cfg.provider}) belum memiliki API Key, jadi ekstraksi naskah memakai parser lokal. Isi API Key Script AI di tab Providers untuk analisis karakter mendalam.`;
+  }
+
   // Try LLM extraction first if an external script provider is configured
-  if (cfg.provider !== 'demo' && (cfg.apiKey || cfg.provider === 'ollama')) {
+  if (cfg.provider !== 'demo' && (cfg.apiKey?.trim() || cfg.provider === 'ollama')) {
     try {
       const prompt = `Read this film screenplay carefully and return ONLY a JSON array of every character present in the script.
 Each JSON object must have:
@@ -1048,7 +1284,7 @@ Return ONLY valid JSON array, no markdown fences.\n\nSCRIPT:\n${scriptText.slice
           : cfg.provider === 'ollama'
             ? 'http://localhost:11434/v1/chat/completions'
             : cfg.provider === 'custom'
-              ? 'https://api.9router.com/v1/chat/completions'
+              ? `${getDefaultGatewayBaseUrl()}/chat/completions`
               : 'https://api.openai.com/v1/chat/completions';
 
       let rawJson = '';
@@ -1059,6 +1295,7 @@ Return ONLY valid JSON array, no markdown fences.\n\nSCRIPT:\n${scriptText.slice
           body: { contents: [{ role: 'user', parts: [{ text: prompt }] }] },
           useLocalProxy: cfg.useLocalProxy,
         });
+        if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'Gemini Script Character Scan failed'));
         const d = res.data as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
         rawJson = d.candidates?.[0]?.content?.parts?.[0]?.text || '';
       } else if (cfg.provider === 'anthropic' && !cfg.baseUrl?.trim()) {
@@ -1076,6 +1313,7 @@ Return ONLY valid JSON array, no markdown fences.\n\nSCRIPT:\n${scriptText.slice
           },
           useLocalProxy: cfg.useLocalProxy,
         });
+        if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'Anthropic Script Character Scan failed'));
         const d = res.data as { content?: { text?: string }[] };
         rawJson = d.content?.[0]?.text || '';
       } else {
@@ -1093,74 +1331,90 @@ Return ONLY valid JSON array, no markdown fences.\n\nSCRIPT:\n${scriptText.slice
           },
           useLocalProxy: cfg.useLocalProxy,
         });
+        if (!res.ok) throw new Error(`${extractUpstreamErrorMessage(res.data, res.status, 'LLM Character Scan failed')} [${endpoint}]`);
         const d = res.data as { choices?: { message?: { content?: string } }[] };
         rawJson = d.choices?.[0]?.message?.content || '';
       }
 
       const jsonMatch = rawJson.match(/\[[\s\S]*\]/);
-      if (jsonMatch) {
-        const parsed = JSON.parse(jsonMatch[0]) as {
-          name: string;
-          role?: string;
-          visualDna?: string;
-          wardrobe?: string;
-          distinguishingMarks?: string;
-          voiceTone?: string;
-          appearances?: number;
-        }[];
+      if (!jsonMatch) {
+        throw new Error(`Model ${cfg.model} returned non-JSON response: ${rawJson.slice(0, 140) || '(empty)'}`);
+      }
+      const parsed = JSON.parse(jsonMatch[0]) as {
+        name: string;
+        role?: string;
+        visualDna?: string;
+        wardrobe?: string;
+        distinguishingMarks?: string;
+        voiceTone?: string;
+        appearances?: number;
+      }[];
 
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const chars: BibleCharacter[] = parsed.map((item, idx) => {
-            const cleanName = item.name.trim();
-            const existing = existingByName.get(cleanName.toUpperCase());
-            if (existing) {
-              return {
-                ...existing,
-                role: item.role || existing.role,
-                visualDna: item.visualDna || existing.visualDna,
-                wardrobe: item.wardrobe || existing.wardrobe,
-                scriptAppearances: item.appearances ?? existing.scriptAppearances ?? 1,
-              };
-            }
-            const handle = `@${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '') || `char${idx + 1}`}`;
-            const ch: BibleCharacter = {
-              id: `char-${hash(cleanName)}`,
-              handle,
-              name: cleanName,
-              role: item.role || (idx === 0 ? 'Protagonist' : 'Supporting'),
-              visualDna: item.visualDna || `Expressive cinematic character ${cleanName}`,
-              wardrobe: item.wardrobe || 'Consistent signature wardrobe tailored to story setting',
-              distinguishingMarks: item.distinguishingMarks || 'Consistent face and hair silhouette',
-              colorTokens: palettes[idx % palettes.length],
-              lockedSeed: hash(`seed-${cleanName}`),
-              castingApproved: false,
-              scriptAppearances: item.appearances || 1,
-              canvasPos: { x: 40 + idx * 238, y: 36 },
-              voiceProfile: {
-                providerVoiceId: idx % 2 === 0 ? 'EXAVITQu4vr4xnSDxMaL' : 'TxGEqnHWrfWFTfGW9XjX',
-                tone: item.voiceTone || 'Natural cinematic delivery',
-                pitch: idx % 2 === 0 ? 1.02 : 0.88,
-                rate: 0.96,
-              },
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const chars: BibleCharacter[] = parsed.map((item, idx) => {
+          const cleanName = item.name.trim();
+          const existing = existingByName.get(cleanName.toUpperCase());
+          if (existing) {
+            const keepExistingImg = existing.referenceImageUrl && (!hasRealImageProvider || !isPlaceholderMediaUrl(existing.referenceImageUrl));
+            return {
+              ...existing,
+              role: item.role || existing.role,
+              visualDna: item.visualDna || existing.visualDna,
+              wardrobe: item.wardrobe || existing.wardrobe,
+              distinguishingMarks: item.distinguishingMarks || existing.distinguishingMarks,
+              scriptAppearances: item.appearances ?? existing.scriptAppearances ?? 1,
+              referenceImageUrl: keepExistingImg ? existing.referenceImageUrl : '',
+              portraitHistory: keepExistingImg ? existing.portraitHistory : [],
             };
+          }
+          const handle = `@${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '') || `char${idx + 1}`}`;
+          const ch: BibleCharacter = {
+            id: `char-${hash(cleanName)}`,
+            handle,
+            name: cleanName,
+            role: item.role || (idx === 0 ? 'Protagonist' : 'Supporting'),
+            visualDna: item.visualDna || `Expressive cinematic character ${cleanName}`,
+            wardrobe: item.wardrobe || 'Consistent signature wardrobe tailored to story setting',
+            distinguishingMarks: item.distinguishingMarks || 'Consistent face and hair silhouette',
+            colorTokens: palettes[idx % palettes.length],
+            lockedSeed: hash(`seed-${cleanName}`),
+            castingApproved: false,
+            scriptAppearances: item.appearances || 1,
+            canvasPos: { x: 40 + idx * 238, y: 36 },
+            voiceProfile: {
+              providerVoiceId: idx % 2 === 0 ? 'EXAVITQu4vr4xnSDxMaL' : 'TxGEqnHWrfWFTfGW9XjX',
+              tone: item.voiceTone || 'Natural cinematic delivery',
+              pitch: idx % 2 === 0 ? 1.02 : 0.88,
+              rate: 0.96,
+            },
+          };
+          if (!hasRealImageProvider) {
             ch.referenceImageUrl = renderStyledCharacterPortrait(ch, artStyle, '', 0);
             ch.portraitHistory = [
               {
                 id: `port-${ch.id}-v1`,
                 version: 1,
                 url: ch.referenceImageUrl,
-                note: 'Extracted from script',
+                note: 'Local preview (no Image AI connected)',
                 style: artStyle,
-                providerUsed: `${cfg.provider} + Local Preview`,
+                providerUsed: 'Local Mock Preview (No AI Key)',
               },
             ];
-            return ch;
-          });
-          return { characters: chars, providerUsed: `${cfg.provider} (${cfg.model})` };
-        }
+          } else {
+            ch.referenceImageUrl = '';
+            ch.portraitHistory = [];
+          }
+          return ch;
+        });
+        return {
+          characters: chars,
+          providerUsed: `${cfg.provider === 'custom' ? 'Custom / 9router' : cfg.provider} (${cfg.model})`,
+          usedRealAi: true,
+        };
       }
-    } catch {
-      // Gracefully fall back to built-in deterministic screenplay NLP analyzer
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      aiWarning = `Script AI (${cfg.model}) gagal: ${msg}. Karakter dibaca sementara dengan parser lokal.`;
     }
   }
 
@@ -1244,21 +1498,23 @@ Return ONLY valid JSON array, no markdown fences.\n\nSCRIPT:\n${scriptText.slice
     const coatMatch = contextSnippet.match(/([^.,]*(coat|jacket|mantel|jaket|dress|suit|hoodie|scarf)[^.,]*)/i);
 
     if (existing) {
+      const keepExistingImg = existing.referenceImageUrl && (!hasRealImageProvider || !isPlaceholderMediaUrl(existing.referenceImageUrl));
       return {
         ...existing,
         scriptAppearances: info.count,
-        portraitHistory: existing.portraitHistory || (existing.referenceImageUrl
-          ? [
+        referenceImageUrl: keepExistingImg ? existing.referenceImageUrl : '',
+        portraitHistory: keepExistingImg
+          ? existing.portraitHistory || [
               {
                 id: `port-${existing.id}-v1`,
                 version: 1,
-                url: existing.referenceImageUrl,
+                url: existing.referenceImageUrl!,
                 note: 'Initial portrait',
                 style: artStyle,
                 providerUsed: 'Continuity Bible',
               },
             ]
-          : []),
+          : [],
       };
     }
 
@@ -1283,23 +1539,30 @@ Return ONLY valid JSON array, no markdown fences.\n\nSCRIPT:\n${scriptText.slice
         rate: 0.96,
       },
     };
-    ch.referenceImageUrl = renderStyledCharacterPortrait(ch, artStyle, '', 0);
-    ch.portraitHistory = [
-      {
-        id: `port-${ch.id}-v1`,
-        version: 1,
-        url: ch.referenceImageUrl,
-        note: 'Initial casting portrait',
-        style: artStyle,
-        providerUsed: 'Built-in Script Reader + Renderer',
-      },
-    ];
+    if (!hasRealImageProvider) {
+      ch.referenceImageUrl = renderStyledCharacterPortrait(ch, artStyle, '', 0);
+      ch.portraitHistory = [
+        {
+          id: `port-${ch.id}-v1`,
+          version: 1,
+          url: ch.referenceImageUrl,
+          note: 'Local preview (no Image AI connected)',
+          style: artStyle,
+          providerUsed: 'Local Mock Preview (No AI Key)',
+        },
+      ];
+    } else {
+      ch.referenceImageUrl = '';
+      ch.portraitHistory = [];
+    }
     return ch;
   });
 
   return {
     characters,
-    providerUsed: 'Built-in Script Character Analyzer',
+    providerUsed: 'Built-in Local Script Parser',
+    usedRealAi: false,
+    aiWarning,
   };
 }
 
@@ -1307,6 +1570,14 @@ Return ONLY valid JSON array, no markdown fences.\n\nSCRIPT:\n${scriptText.slice
  * Generates or revises a single character's Casting Portrait in the chosen art style
  * (Realistic, Anime, 3D CGI, Neo-Noir, Painterly, Comic, or Custom).
  */
+export interface ImageGenerationResult {
+  mediaUrl: string;
+  providerUsed: string;
+  elapsedMs: number;
+  isRealAi: boolean;
+  endpointUsed?: string;
+}
+
 export async function generateCharacterPortraitWithAI(
   character: BibleCharacter,
   artStyle: VisualArtStyle,
@@ -1314,8 +1585,9 @@ export async function generateCharacterPortraitWithAI(
   revisionNote: string,
   config: AIProvidersConfig,
   variantOffset = 0
-): Promise<{ mediaUrl: string; providerUsed: string }> {
+): Promise<ImageGenerationResult> {
   const cfg = config.image;
+  const startedAt = performance.now();
   const stylePrompt =
     artStyle === 'custom' && customArtStyle.trim()
       ? customArtStyle.trim()
@@ -1333,14 +1605,21 @@ export async function generateCharacterPortraitWithAI(
     .filter(Boolean)
     .join(' ');
 
-  if (cfg.provider === 'demo' || (!cfg.apiKey && !['comfyui', 'custom'].includes(cfg.provider))) {
+  if (cfg.provider === 'demo') {
     await new Promise((r) => setTimeout(r, 380));
     const url = renderStyledCharacterPortrait(character, artStyle, revisionNote, variantOffset);
     return {
       mediaUrl: url,
-      providerUsed: `Built-in Casting Renderer (${ART_STYLE_META[artStyle].badge})`,
+      providerUsed: `Local Mock Preview (${ART_STYLE_META[artStyle].badge})`,
+      elapsedMs: Math.round(performance.now() - startedAt),
+      isRealAi: false,
     };
   }
+
+  const realRef =
+    character.referenceImageUrl && !isPlaceholderMediaUrl(character.referenceImageUrl)
+      ? [character.referenceImageUrl]
+      : [];
 
   // Reuse real configured Image provider (including Custom API / 9router!)
   const dummyShot = {
@@ -1358,7 +1637,7 @@ export async function generateCharacterPortraitWithAI(
     canvasPos: { x: 0, y: 0 },
     seed: character.lockedSeed + variantOffset * 29,
     mediaType: 'image' as const,
-    mediaUrl: character.referenceImageUrl || '',
+    mediaUrl: realRef[0] || '',
     activeRevisionId: '',
     revisions: [],
     annotations: [],
@@ -1400,7 +1679,7 @@ export async function generateCharacterPortraitWithAI(
     {
       fullPrompt,
       negativePrompt: dummyBible.look.negativePrompt,
-      referenceImages: character.referenceImageUrl ? [character.referenceImageUrl] : [],
+      referenceImages: realRef,
       lockedSeed: character.lockedSeed + variantOffset * 29,
       consistencyScore: 100,
       checks: [],
@@ -1423,8 +1702,9 @@ export async function generateLocationSetWithAI(
   revisionNote: string,
   config: AIProvidersConfig,
   variantOffset = 0
-): Promise<{ mediaUrl: string; providerUsed: string }> {
+): Promise<ImageGenerationResult> {
   const cfg = config.image;
+  const startedAt = performance.now();
   const stylePrompt =
     artStyle === 'custom' && customArtStyle.trim()
       ? customArtStyle.trim()
@@ -1442,14 +1722,21 @@ export async function generateLocationSetWithAI(
     .filter(Boolean)
     .join(' ');
 
-  if (cfg.provider === 'demo' || (!cfg.apiKey && !['comfyui', 'custom'].includes(cfg.provider))) {
+  if (cfg.provider === 'demo') {
     await new Promise((r) => setTimeout(r, 380));
     const url = renderArchitecturalSetPlate(location, artStyle, revisionNote, variantOffset);
     return {
       mediaUrl: url,
-      providerUsed: `Built-in Set Architect (${ART_STYLE_META[artStyle].badge})`,
+      providerUsed: `Local Mock Preview (${ART_STYLE_META[artStyle].badge})`,
+      elapsedMs: Math.round(performance.now() - startedAt),
+      isRealAi: false,
     };
   }
+
+  const realRef =
+    location.referenceImageUrl && !isPlaceholderMediaUrl(location.referenceImageUrl)
+      ? [location.referenceImageUrl]
+      : [];
 
   const dummyShot: Shot = {
     id: `set-${location.id}`,
@@ -1467,7 +1754,7 @@ export async function generateLocationSetWithAI(
     canvasPos: { x: 0, y: 0 },
     seed: location.lockedSeed + variantOffset * 31,
     mediaType: 'image',
-    mediaUrl: location.referenceImageUrl || '',
+    mediaUrl: realRef[0] || '',
     activeRevisionId: '',
     revisions: [],
     annotations: [],
@@ -1509,7 +1796,7 @@ export async function generateLocationSetWithAI(
     {
       fullPrompt,
       negativePrompt: dummyBible.look.negativePrompt,
-      referenceImages: location.referenceImageUrl ? [location.referenceImageUrl] : [],
+      referenceImages: realRef,
       lockedSeed: location.lockedSeed + variantOffset * 31,
       consistencyScore: 100,
       checks: [],
@@ -1527,60 +1814,215 @@ export async function generateImageWithAI(
   bible: ContinuityBibleData,
   config: AIProvidersConfig,
   variantOffset = 0
-): Promise<{ mediaUrl: string; providerUsed: string }> {
+): Promise<ImageGenerationResult> {
   const cfg = config.image;
+  const startedAt = performance.now();
 
-  if (cfg.provider === 'demo' || (!cfg.apiKey && !['comfyui', 'custom'].includes(cfg.provider))) {
+  if (cfg.provider === 'demo') {
     await new Promise((r) => setTimeout(r, 420));
     const url = renderCinematicFrame(shot, bible, variantOffset);
-    return { mediaUrl: url, providerUsed: 'Built-in Cinematic Renderer' };
+    return {
+      mediaUrl: url,
+      providerUsed: 'Local Mock Preview (No AI Key)',
+      elapsedMs: Math.round(performance.now() - startedAt),
+      isRealAi: false,
+    };
   }
 
-  // OpenAI OR Custom API / 9router (OpenAI-compatible /images/generations)
+  if (!cfg.apiKey?.trim() && cfg.provider !== 'comfyui') {
+    throw new Error(
+      `Image AI (${cfg.provider}) belum memiliki API Key. Buka tab Providers, masukkan API Key Anda, lalu klik Test Connection.`
+    );
+  }
+
+  const realRefs = compiled.referenceImages.filter((u) => !isPlaceholderMediaUrl(u));
+  const aspectRatio =
+    bible.look.aspectRatio === '9:16'
+      ? '9:16'
+      : bible.look.aspectRatio === '1:1'
+        ? '1:1'
+        : bible.look.aspectRatio === '4:3'
+          ? '4:3'
+          : '16:9';
+
+  // OpenAI OR Custom API / 9router (OpenAI-compatible /images/generations + multimodal chat fallback)
   if (cfg.provider === 'openai' || cfg.provider === 'custom') {
     const defaultImgUrl =
       cfg.provider === 'custom'
-        ? 'https://api.9router.com/v1/images/generations'
+        ? `${getDefaultGatewayBaseUrl()}/images/generations`
         : 'https://api.openai.com/v1/images/generations';
     const endpoint = resolveGatewayEndpoint(cfg.baseUrl, defaultImgUrl, '/images/generations');
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
+    };
 
-    const res = await callUpstream({
+    const modelLower = cfg.model.toLowerCase();
+    const preferredSize = modelLower.includes('dall-e-3')
+      ? aspectRatio === '9:16'
+        ? '1024x1792'
+        : aspectRatio === '1:1'
+          ? '1024x1024'
+          : '1792x1024'
+      : aspectRatio === '9:16'
+        ? '1024x1536'
+        : aspectRatio === '1:1'
+          ? '1024x1024'
+          : '1536x1024';
+
+    const body: Record<string, unknown> = {
+      model: cfg.model,
+      prompt: compiled.fullPrompt,
+      size: preferredSize,
+      n: 1,
+    };
+    if (cfg.provider === 'custom') {
+      body.aspect_ratio = aspectRatio;
+      if (compiled.negativePrompt) body.negative_prompt = compiled.negativePrompt;
+      if (realRefs.length > 0) body.reference_images = realRefs.slice(0, 6);
+    }
+
+    let res = await callUpstream({
       url: endpoint,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
-      },
-      body: {
-        model: cfg.model,
-        prompt: compiled.fullPrompt,
-        size: bible.look.aspectRatio === '9:16' ? '1024x1536' : '1536x1024',
-        n: 1,
-      },
+      headers,
+      body,
       useLocalProxy: cfg.useLocalProxy,
     });
-    const d = res.data as {
-      data?: { b64_json?: string; url?: string }[];
-      images?: { url?: string }[];
-      imageUrl?: string;
-      url?: string;
-      error?: { message?: string };
+
+    // Retry cleanly if upstream rejects size or extra fields with HTTP 400
+    if (!res.ok && res.status === 400) {
+      const errText = extractUpstreamErrorMessage(res.data, res.status, '');
+      if (/(size|aspect_ratio|negative_prompt|reference_images|unknown parameter|extra_forbidden)/i.test(errText)) {
+        res = await callUpstream({
+          url: endpoint,
+          headers,
+          body: {
+            model: cfg.model,
+            prompt: compiled.fullPrompt,
+            size: '1024x1024',
+            n: 1,
+          },
+          useLocalProxy: cfg.useLocalProxy,
+        });
+      }
+    }
+
+    const extractFromImgPayload = (payload: unknown): string => {
+      if (!payload || typeof payload !== 'object') return '';
+      const d = payload as {
+        data?: { b64_json?: string; url?: string }[];
+        images?: ({ url?: string; b64_json?: string } | string)[];
+        imageUrl?: string;
+        url?: string;
+        image?: string;
+      };
+      const item = d.data?.[0];
+      if (item?.b64_json) {
+        return `data:${detectMimeFromBase64(item.b64_json)};base64,${item.b64_json}`;
+      }
+      if (item?.url) return item.url;
+      const firstImg = d.images?.[0];
+      if (typeof firstImg === 'string' && firstImg) return firstImg;
+      if (firstImg && typeof firstImg === 'object') {
+        if (firstImg.url) return firstImg.url;
+        if (firstImg.b64_json) {
+          return `data:${detectMimeFromBase64(firstImg.b64_json)};base64,${firstImg.b64_json}`;
+        }
+      }
+      if (d.imageUrl) return d.imageUrl;
+      if (d.url) return d.url;
+      if (d.image && d.image.length > 100) {
+        return d.image.startsWith('data:') || d.image.startsWith('http')
+          ? d.image
+          : `data:${detectMimeFromBase64(d.image)};base64,${d.image}`;
+      }
+      return extractImageFromChatResponse(payload);
     };
-    if (!res.ok) throw new Error(d?.error?.message || `Image Gateway HTTP ${res.status}`);
-    const item = d.data?.[0];
-    const mediaUrl =
-      (item?.b64_json ? `data:image/png;base64,${item.b64_json}` : item?.url) ||
-      d.images?.[0]?.url ||
-      d.imageUrl ||
-      d.url ||
-      '';
-    if (!mediaUrl) throw new Error('No image URL or base64 returned by provider');
-    return {
-      mediaUrl,
-      providerUsed: `${cfg.provider === 'custom' ? 'Custom / 9router' : 'OpenAI'} (${cfg.model})`,
-    };
+
+    if (res.ok) {
+      const mediaUrl = extractFromImgPayload(res.data);
+      if (mediaUrl) {
+        return {
+          mediaUrl,
+          providerUsed: `${cfg.provider === 'custom' ? 'Custom / 9router' : 'OpenAI'} (${cfg.model})`,
+          elapsedMs: Math.round(performance.now() - startedAt),
+          isRealAi: true,
+          endpointUsed: endpoint,
+        };
+      }
+    }
+
+    // Multimodal Chat-Image fallback (e.g. OpenRouter gemini-2.5-flash-image-preview / nano-banana / gpt-4o-image)
+    const isLikelyChatImageModel = /(gemini.*image|flash-image|pro-image|banana|gpt-4o-image)/i.test(cfg.model);
+    if (cfg.provider === 'custom' && (isLikelyChatImageModel || res.status === 404)) {
+      const chatRoot = resolveGatewayRoot(cfg.baseUrl, getDefaultGatewayBaseUrl());
+      const chatEndpoint = `${chatRoot}/chat/completions`;
+      const chatRes = await callUpstream({
+        url: chatEndpoint,
+        headers,
+        body: {
+          model: cfg.model,
+          modalities: ['image', 'text'],
+          messages: [{ role: 'user', content: compiled.fullPrompt }],
+        },
+        useLocalProxy: cfg.useLocalProxy,
+      });
+      if (chatRes.ok) {
+        const chatMediaUrl = extractImageFromChatResponse(chatRes.data);
+        if (chatMediaUrl) {
+          return {
+            mediaUrl: chatMediaUrl,
+            providerUsed: `Custom / 9router (${cfg.model})`,
+            elapsedMs: Math.round(performance.now() - startedAt),
+            isRealAi: true,
+            endpointUsed: chatEndpoint,
+          };
+        }
+      }
+    }
+
+    const baseErr = extractUpstreamErrorMessage(
+      res.data,
+      res.status,
+      res.ok ? 'Provider returned an empty image payload' : 'Image Gateway failed'
+    );
+    const textModelHint = looksLikeTextOnlyModel(cfg.model)
+      ? ` Catatan: "${cfg.model}" adalah model chat/teks, bukan image generator. Untuk 9router + Antigravity gunakan model "ag/gemini-3.1-flash-image" (atau gpt-image-1 / flux-pro-1.1 / imagen-3).`
+      : '';
+    throw new Error(`${baseErr} [Model: ${cfg.model} | Endpoint: ${endpoint}].${textModelHint}`);
   }
 
   if (cfg.provider === 'gemini') {
+    const isNativeGeminiImage = !cfg.model.toLowerCase().startsWith('imagen');
+    if (isNativeGeminiImage) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${cfg.model}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+      const parts: Array<Record<string, unknown>> = [];
+      for (const ref of realRefs.slice(0, 4)) {
+        const m = ref.match(/^data:(image\/[^;]+);base64,(.+)$/);
+        if (m) parts.push({ inlineData: { mimeType: m[1], data: m[2] } });
+      }
+      parts.push({ text: compiled.fullPrompt });
+      const res = await callUpstream({
+        url,
+        headers: { 'Content-Type': 'application/json' },
+        body: {
+          contents: [{ role: 'user', parts }],
+          generationConfig: { responseModalities: ['IMAGE', 'TEXT'] },
+        },
+        useLocalProxy: cfg.useLocalProxy,
+      });
+      if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'Gemini Image API failed'));
+      const mediaUrl = extractImageFromChatResponse(res.data);
+      if (!mediaUrl) throw new Error(`Gemini (${cfg.model}) tidak mengembalikan data gambar.`);
+      return {
+        mediaUrl,
+        providerUsed: `Google Gemini (${cfg.model})`,
+        elapsedMs: Math.round(performance.now() - startedAt),
+        isRealAi: true,
+        endpointUsed: url.split('?')[0],
+      };
+    }
+
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${cfg.model}:predict?key=${encodeURIComponent(cfg.apiKey)}`;
     const res = await callUpstream({
       url,
@@ -1589,7 +2031,7 @@ export async function generateImageWithAI(
         instances: [{ prompt: compiled.fullPrompt }],
         parameters: {
           sampleCount: 1,
-          aspectRatio: bible.look.aspectRatio === '9:16' ? '9:16' : '16:9',
+          aspectRatio: aspectRatio === '9:16' ? '9:16' : '16:9',
         },
       },
       useLocalProxy: cfg.useLocalProxy,
@@ -1598,12 +2040,15 @@ export async function generateImageWithAI(
       predictions?: { bytesBase64Encoded?: string; mimeType?: string }[];
       error?: { message?: string };
     };
-    if (!res.ok) throw new Error(d?.error?.message || `Gemini Imagen HTTP ${res.status}`);
+    if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'Gemini Imagen API failed'));
     const pred = d.predictions?.[0];
     if (!pred?.bytesBase64Encoded) throw new Error('No image payload returned by Imagen');
     return {
-      mediaUrl: `data:${pred.mimeType || 'image/png'};base64,${pred.bytesBase64Encoded}`,
+      mediaUrl: `data:${pred.mimeType || detectMimeFromBase64(pred.bytesBase64Encoded)};base64,${pred.bytesBase64Encoded}`,
       providerUsed: `Google Imagen (${cfg.model})`,
+      elapsedMs: Math.round(performance.now() - startedAt),
+      isRealAi: true,
+      endpointUsed: url.split('?')[0],
     };
   }
 
@@ -1614,8 +2059,8 @@ export async function generateImageWithAI(
       seed: compiled.lockedSeed,
       image_size: bible.look.aspectRatio === '9:16' ? 'portrait_16_9' : 'landscape_16_9',
     };
-    if (compiled.referenceImages[0] && cfg.model.includes('kontext')) {
-      body.image_url = compiled.referenceImages[0];
+    if (realRefs[0] && cfg.model.includes('kontext')) {
+      body.image_url = realRefs[0];
     }
     const res = await callUpstream({
       url: endpoint,
@@ -1627,15 +2072,22 @@ export async function generateImageWithAI(
       useLocalProxy: cfg.useLocalProxy,
     });
     const d = res.data as { images?: { url?: string }[]; detail?: string };
-    if (!res.ok) throw new Error(d?.detail || `Fal.ai HTTP ${res.status}`);
+    if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'Fal.ai failed'));
     const mediaUrl = d.images?.[0]?.url || '';
     if (!mediaUrl) throw new Error('No image URL returned by Fal.ai');
-    return { mediaUrl, providerUsed: `Fal.ai (${cfg.model})` };
+    return {
+      mediaUrl,
+      providerUsed: `Fal.ai (${cfg.model})`,
+      elapsedMs: Math.round(performance.now() - startedAt),
+      isRealAi: true,
+      endpointUsed: endpoint,
+    };
   }
 
   if (cfg.provider === 'replicate') {
+    const endpoint = `https://api.replicate.com/v1/models/${cfg.model}/predictions`;
     const res = await callUpstream({
-      url: `https://api.replicate.com/v1/models/${cfg.model}/predictions`,
+      url: endpoint,
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${cfg.apiKey}`,
@@ -1651,10 +2103,16 @@ export async function generateImageWithAI(
       useLocalProxy: cfg.useLocalProxy,
     });
     const d = res.data as { output?: string | string[]; detail?: string };
-    if (!res.ok) throw new Error(d?.detail || `Replicate HTTP ${res.status}`);
+    if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'Replicate failed'));
     const mediaUrl = Array.isArray(d.output) ? d.output[0] : d.output || '';
     if (!mediaUrl) throw new Error('Replicate did not return an output URL yet.');
-    return { mediaUrl, providerUsed: `Replicate (${cfg.model})` };
+    return {
+      mediaUrl,
+      providerUsed: `Replicate (${cfg.model})`,
+      elapsedMs: Math.round(performance.now() - startedAt),
+      isRealAi: true,
+      endpointUsed: endpoint,
+    };
   }
 
   // ComfyUI / Stability custom endpoint
@@ -1669,16 +2127,22 @@ export async function generateImageWithAI(
       prompt: compiled.fullPrompt,
       negative_prompt: compiled.negativePrompt,
       seed: compiled.lockedSeed,
-      reference_images: compiled.referenceImages,
+      reference_images: realRefs,
       aspect_ratio: bible.look.aspectRatio,
     },
     useLocalProxy: cfg.useLocalProxy,
   });
   const d = res.data as { imageUrl?: string; url?: string; base64?: string };
-  if (!res.ok) throw new Error(`Image Endpoint HTTP ${res.status}`);
-  const mediaUrl = d.imageUrl || d.url || (d.base64 ? `data:image/png;base64,${d.base64}` : '');
+  if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'Image Endpoint failed'));
+  const mediaUrl = d.imageUrl || d.url || (d.base64 ? `data:${detectMimeFromBase64(d.base64)};base64,${d.base64}` : '');
   if (!mediaUrl) throw new Error('Endpoint returned no imageUrl/base64');
-  return { mediaUrl, providerUsed: `Custom Image (${cfg.provider})` };
+  return {
+    mediaUrl,
+    providerUsed: `Custom Image (${cfg.provider})`,
+    elapsedMs: Math.round(performance.now() - startedAt),
+    isRealAi: true,
+    endpointUsed: customUrl,
+  };
 }
 
 export async function applyRegionRevisionWithAI(
@@ -1691,7 +2155,7 @@ export async function applyRegionRevisionWithAI(
   const maskDataUrl = generateMaskDataUrl(annotation.box);
   const cfg = config.image;
 
-  if (cfg.provider === 'demo' || (!cfg.apiKey && !['comfyui', 'custom'].includes(cfg.provider))) {
+  if (cfg.provider === 'demo') {
     await new Promise((r) => setTimeout(r, 520));
     const editedUrl = await applyLocalizedRegionRevision(
       shot.mediaUrl,
@@ -1702,9 +2166,12 @@ export async function applyRegionRevisionWithAI(
     );
     return {
       mediaUrl: editedUrl,
-      providerUsed: 'Built-in Region Inpaint Engine',
+      providerUsed: 'Local Mock Region Inpaint (No AI Key)',
       promptUsed: compiled.fullPrompt,
     };
+  }
+  if (!cfg.apiKey?.trim() && cfg.provider !== 'comfyui') {
+    throw new Error(`Image AI (${cfg.provider}) belum memiliki API Key. Isi API Key di tab Providers.`);
   }
 
   if (cfg.provider === 'fal') {
@@ -1774,10 +2241,11 @@ export async function generateVideoWithAI(
   shot: Shot,
   bible: ContinuityBibleData,
   config: AIProvidersConfig
-): Promise<{ mediaType: 'image' | 'video'; mediaUrl: string; providerUsed: string }> {
+): Promise<{ mediaType: 'image' | 'video'; mediaUrl: string; providerUsed: string; elapsedMs?: number; isRealAi?: boolean }> {
   const cfg = config.video;
+  const startedAt = performance.now();
 
-  if (cfg.provider === 'demo' || (!cfg.apiKey && cfg.provider !== 'custom')) {
+  if (cfg.provider === 'demo') {
     await new Promise((r) => setTimeout(r, 600));
     const frameUrl =
       mode === 'img2vid' && shot.mediaUrl
@@ -1786,9 +2254,20 @@ export async function generateVideoWithAI(
     return {
       mediaType: 'image',
       mediaUrl: frameUrl,
-      providerUsed: `Built-in Camera Motion (${mode === 'img2vid' ? 'Img2Vid' : 'Direct Video'} 24fps)`,
+      providerUsed: `Local Camera Motion Preview (${mode === 'img2vid' ? 'Img2Vid' : 'Direct'} 24fps)`,
+      elapsedMs: Math.round(performance.now() - startedAt),
+      isRealAi: false,
     };
   }
+
+  if (!cfg.apiKey?.trim()) {
+    throw new Error(
+      `Video AI (${cfg.provider}) belum memiliki API Key. Masukkan API Key di tab Providers atau gunakan mode Built-in.`
+    );
+  }
+
+  const realShotImg = shot.mediaUrl && !isPlaceholderMediaUrl(shot.mediaUrl) ? shot.mediaUrl : undefined;
+  const realRefs = compiled.referenceImages.filter((u) => !isPlaceholderMediaUrl(u));
 
   if (cfg.provider === 'fal-video') {
     const res = await callUpstream({
@@ -1799,16 +2278,22 @@ export async function generateVideoWithAI(
       },
       body: {
         prompt: compiled.fullPrompt,
-        ...(mode === 'img2vid' && shot.mediaUrl ? { image_url: shot.mediaUrl } : {}),
+        ...(mode === 'img2vid' && realShotImg ? { image_url: realShotImg } : {}),
         duration: shot.duration >= 7 ? '10' : '5',
         aspect_ratio: bible.look.aspectRatio === '9:16' ? '9:16' : '16:9',
       },
       useLocalProxy: cfg.useLocalProxy,
     });
     const d = res.data as { video?: { url?: string }; detail?: string };
-    if (!res.ok) throw new Error(d?.detail || `Fal Video HTTP ${res.status}`);
+    if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'Fal Video failed'));
     if (!d.video?.url) throw new Error('No video URL returned by Fal.ai');
-    return { mediaType: 'video', mediaUrl: d.video.url, providerUsed: `Fal Video (${cfg.model})` };
+    return {
+      mediaType: 'video',
+      mediaUrl: d.video.url,
+      providerUsed: `Fal Video (${cfg.model})`,
+      elapsedMs: Math.round(performance.now() - startedAt),
+      isRealAi: true,
+    };
   }
 
   if (cfg.provider === 'kling' && !cfg.baseUrl?.trim()) {
@@ -1826,18 +2311,24 @@ export async function generateVideoWithAI(
         model_name: cfg.model,
         prompt: compiled.fullPrompt,
         negative_prompt: compiled.negativePrompt,
-        ...(mode === 'img2vid' && shot.mediaUrl ? { image: shot.mediaUrl } : {}),
+        ...(mode === 'img2vid' && realShotImg ? { image: realShotImg } : {}),
         duration: shot.duration >= 7 ? '10' : '5',
       },
       useLocalProxy: cfg.useLocalProxy,
     });
     const d = res.data as { data?: { task_result?: { videos?: { url?: string }[] }; task_id?: string }; message?: string };
-    if (!res.ok) throw new Error(d?.message || `Kling HTTP ${res.status}`);
+    if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'Kling failed'));
     const url = d.data?.task_result?.videos?.[0]?.url;
     if (!url) {
       throw new Error(`Kling job queued (task_id: ${d.data?.task_id || 'pending'}).`);
     }
-    return { mediaType: 'video', mediaUrl: url, providerUsed: `Kling AI (${cfg.model})` };
+    return {
+      mediaType: 'video',
+      mediaUrl: url,
+      providerUsed: `Kling AI (${cfg.model})`,
+      elapsedMs: Math.round(performance.now() - startedAt),
+      isRealAi: true,
+    };
   }
 
   if (cfg.provider === 'runway' && !cfg.baseUrl?.trim()) {
@@ -1850,7 +2341,7 @@ export async function generateVideoWithAI(
       },
       body: {
         model: cfg.model,
-        promptImage: shot.mediaUrl,
+        promptImage: realShotImg,
         promptText: compiled.fullPrompt.slice(0, 950),
         duration: shot.duration >= 7 ? 10 : 5,
         ratio: bible.look.aspectRatio === '9:16' ? '720:1280' : '1280:720',
@@ -1858,52 +2349,113 @@ export async function generateVideoWithAI(
       useLocalProxy: cfg.useLocalProxy,
     });
     const d = res.data as { output?: string[]; id?: string; error?: string };
-    if (!res.ok) throw new Error(d?.error || `Runway HTTP ${res.status}`);
+    if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'Runway failed'));
     const url = d.output?.[0];
     if (!url) throw new Error(`Runway task created (${d.id || 'queued'}).`);
-    return { mediaType: 'video', mediaUrl: url, providerUsed: `Runway (${cfg.model})` };
+    return {
+      mediaType: 'video',
+      mediaUrl: url,
+      providerUsed: `Runway (${cfg.model})`,
+      elapsedMs: Math.round(performance.now() - startedAt),
+      isRealAi: true,
+    };
   }
 
-  // Custom / 9router / Luma / Veo Video Gateway
+  // Custom / 9router / Luma / Veo Video Gateway (with automatic async task polling!)
   const defaultVideoUrl =
     cfg.provider === 'luma'
       ? 'https://api.lumalabs.ai/dream-machine/v1/generations'
-      : 'https://api.9router.com/v1/videos/generations';
+      : `${getDefaultGatewayBaseUrl()}/videos/generations`;
   const targetUrl = resolveGatewayEndpoint(cfg.baseUrl, defaultVideoUrl, '/videos/generations');
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
+  };
   const res = await callUpstream({
     url: targetUrl,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
-    },
+    headers,
     body: {
       mode,
       model: cfg.model,
       prompt: compiled.fullPrompt,
       negative_prompt: compiled.negativePrompt,
-      image_url: mode === 'img2vid' ? shot.mediaUrl : undefined,
-      reference_images: compiled.referenceImages,
+      ...(mode === 'img2vid' && realShotImg ? { image_url: realShotImg } : {}),
+      ...(realRefs.length > 0 ? { reference_images: realRefs.slice(0, 4) } : {}),
       seed: compiled.lockedSeed,
       aspect_ratio: bible.look.aspectRatio,
-      duration: shot.duration,
+      duration: Math.round(shot.duration),
     },
     useLocalProxy: cfg.useLocalProxy,
   });
-  const d = res.data as {
-    videoUrl?: string;
-    url?: string;
-    video?: { url?: string };
-    data?: { url?: string }[];
-    assets?: { video?: string };
-    error?: { message?: string };
+
+  const extractVideoUrl = (payload: unknown): string => {
+    if (!payload || typeof payload !== 'object') return '';
+    const obj = payload as {
+      videoUrl?: string;
+      url?: string;
+      video?: { url?: string };
+      data?: { url?: string }[];
+      assets?: { video?: string };
+      output?: string[] | string;
+    };
+    return (
+      obj.videoUrl ||
+      obj.url ||
+      obj.video?.url ||
+      obj.data?.[0]?.url ||
+      obj.assets?.video ||
+      (Array.isArray(obj.output) ? obj.output[0] : typeof obj.output === 'string' ? obj.output : '') ||
+      ''
+    );
   };
-  if (!res.ok) throw new Error(d?.error?.message || `Video Gateway HTTP ${res.status}`);
-  const videoUrl = d.videoUrl || d.url || d.video?.url || d.data?.[0]?.url || d.assets?.video;
-  if (!videoUrl) throw new Error('Video generation job submitted; awaiting rendered video URL.');
+
+  if (!res.ok) {
+    const baseErr = extractUpstreamErrorMessage(res.data, res.status, 'Video Gateway failed');
+    const hint = looksLikeTextOnlyModel(cfg.model)
+      ? ` Catatan: "${cfg.model}" adalah model chat/teks, bukan video generator.`
+      : '';
+    throw new Error(`${baseErr} [Model: ${cfg.model} | Endpoint: ${targetUrl}].${hint}`);
+  }
+
+  let videoUrl = extractVideoUrl(res.data);
+
+  // If gateway returned an async job id (9router / xAI / OpenRouter / Veo), poll /videos/{id}
+  if (!videoUrl && res.data && typeof res.data === 'object') {
+    const job = res.data as { id?: string; request_id?: string; task_id?: string };
+    const jobId = job.id || job.request_id || job.task_id;
+    if (jobId) {
+      const pollBase = targetUrl.replace(/\/generations\/?$/, '');
+      const pollUrl = `${pollBase}/${encodeURIComponent(jobId)}`;
+      for (let attempt = 0; attempt < 30; attempt++) {
+        await new Promise((r) => setTimeout(r, 3000));
+        const pollRes = await callUpstream({
+          url: pollUrl,
+          method: 'GET',
+          headers,
+          useLocalProxy: cfg.useLocalProxy,
+        });
+        if (!pollRes.ok) {
+          throw new Error(extractUpstreamErrorMessage(pollRes.data, pollRes.status, `Video polling failed (${jobId})`));
+        }
+        videoUrl = extractVideoUrl(pollRes.data);
+        if (videoUrl) break;
+        const statusText = String((pollRes.data as { status?: string; state?: string })?.status || (pollRes.data as { state?: string })?.state || '').toLowerCase();
+        if (statusText === 'failed' || statusText === 'error' || statusText === 'cancelled') {
+          throw new Error(extractUpstreamErrorMessage(pollRes.data, 500, `Video job ${jobId} failed`));
+        }
+      }
+    }
+  }
+
+  if (!videoUrl) {
+    throw new Error(`Video generation job submitted ke ${targetUrl}, namun URL video belum selesai dalam 90 detik.`);
+  }
   return {
     mediaType: 'video',
     mediaUrl: videoUrl,
     providerUsed: `${cfg.provider === 'custom' ? 'Custom / 9router' : cfg.provider} (${cfg.model})`,
+    elapsedMs: Math.round(performance.now() - startedAt),
+    isRealAi: true,
   };
 }
 
@@ -1914,9 +2466,12 @@ export async function generateVoiceWithAI(
   const cfg = config.voice;
   if (!shot.voice.text.trim()) throw new Error('Enter dialogue or voice-over text first.');
 
-  if (cfg.provider === 'demo' || (!cfg.apiKey && cfg.provider !== 'custom')) {
+  if (cfg.provider === 'demo') {
     await new Promise((r) => setTimeout(r, 250));
     return { audioUrl: undefined, providerUsed: 'Built-in Web Speech Studio' };
+  }
+  if (!cfg.apiKey?.trim()) {
+    throw new Error(`Voice AI (${cfg.provider}) belum memiliki API Key. Isi di tab Providers.`);
   }
 
   if (cfg.provider === 'elevenlabs' && !cfg.baseUrl?.trim()) {
@@ -1937,7 +2492,7 @@ export async function generateVoiceWithAI(
       responseType: 'base64',
     });
     const d = res.data as { base64?: string; contentType?: string; error?: string };
-    if (!res.ok || !d.base64) throw new Error(d?.error || `ElevenLabs TTS HTTP ${res.status}`);
+    if (!res.ok || !d.base64) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'ElevenLabs TTS failed'));
     return {
       audioUrl: `data:${d.contentType || 'audio/mpeg'};base64,${d.base64}`,
       providerUsed: `ElevenLabs (${cfg.model})`,
@@ -1947,7 +2502,7 @@ export async function generateVoiceWithAI(
   // OpenAI TTS, Gemini TTS, or Custom / 9router (/audio/speech)
   const defaultTtsUrl =
     cfg.provider === 'custom'
-      ? 'https://api.9router.com/v1/audio/speech'
+      ? `${getDefaultGatewayBaseUrl()}/audio/speech`
       : 'https://api.openai.com/v1/audio/speech';
   const endpoint = resolveGatewayEndpoint(cfg.baseUrl, defaultTtsUrl, '/audio/speech');
   const res = await callUpstream({
@@ -1966,7 +2521,7 @@ export async function generateVoiceWithAI(
     responseType: 'base64',
   });
   const d = res.data as { base64?: string; contentType?: string; error?: string };
-  if (!res.ok || !d.base64) throw new Error(d?.error || `TTS Gateway HTTP ${res.status}`);
+  if (!res.ok || !d.base64) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'TTS Gateway failed'));
   return {
     audioUrl: `data:${d.contentType || 'audio/mpeg'};base64,${d.base64}`,
     providerUsed: `${cfg.provider === 'custom' ? 'Custom / 9router' : cfg.provider} (${cfg.model})`,
@@ -1979,9 +2534,12 @@ export async function generateSfxWithAI(
 ): Promise<{ audioUrl?: string; providerUsed: string }> {
   const cfg = config.sfx;
 
-  if (cfg.provider === 'demo' || (!cfg.apiKey && cfg.provider !== 'custom')) {
+  if (cfg.provider === 'demo') {
     await new Promise((r) => setTimeout(r, 250));
     return { audioUrl: undefined, providerUsed: 'Built-in Web Audio Foley Synth' };
+  }
+  if (!cfg.apiKey?.trim()) {
+    throw new Error(`SFX AI (${cfg.provider}) belum memiliki API Key. Isi di tab Providers.`);
   }
 
   if (cfg.provider === 'elevenlabs-sfx' && !cfg.baseUrl?.trim()) {
@@ -2000,7 +2558,7 @@ export async function generateSfxWithAI(
       responseType: 'base64',
     });
     const d = res.data as { base64?: string; contentType?: string; error?: string };
-    if (!res.ok || !d.base64) throw new Error(d?.error || `ElevenLabs SFX HTTP ${res.status}`);
+    if (!res.ok || !d.base64) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'ElevenLabs SFX failed'));
     return {
       audioUrl: `data:${d.contentType || 'audio/mpeg'};base64,${d.base64}`,
       providerUsed: 'ElevenLabs Sound Effects',
@@ -2010,7 +2568,7 @@ export async function generateSfxWithAI(
   const defaultSfxUrl =
     cfg.provider === 'fal-audio'
       ? `https://fal.run/${cfg.model}`
-      : 'https://api.9router.com/v1/audio/sound-effects';
+      : `${getDefaultGatewayBaseUrl()}/audio/sound-effects`;
   const targetUrl = resolveGatewayEndpoint(cfg.baseUrl, defaultSfxUrl, '/audio/sound-effects');
   const res = await callUpstream({
     url: targetUrl,
@@ -2031,30 +2589,251 @@ export async function generateSfxWithAI(
     useLocalProxy: cfg.useLocalProxy,
   });
   const d = res.data as { audio?: { url?: string }; url?: string; error?: { message?: string } };
-  if (!res.ok) throw new Error(d?.error?.message || `SFX Gateway HTTP ${res.status}`);
+  if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'SFX Gateway failed'));
   return {
     audioUrl: d.audio?.url || d.url,
     providerUsed: `${cfg.provider === 'custom' ? 'Custom / 9router' : cfg.provider} (${cfg.model})`,
   };
 }
 
+export interface DiscoveredGatewayModel {
+  id: string;
+  ownedBy?: string;
+  imageOutput?: boolean;
+  videoOutput?: boolean;
+  audioOutput?: boolean;
+}
+
+export async function fetchGatewayModels(
+  baseUrl: string,
+  apiKey: string,
+  useLocalProxy = true
+): Promise<{
+  ok: boolean;
+  status: number;
+  latencyMs: number;
+  models: DiscoveredGatewayModel[];
+  hasAntigravity: boolean;
+  error?: string;
+}> {
+  const startedAt = performance.now();
+  const root = resolveGatewayRoot(baseUrl, getDefaultGatewayBaseUrl());
+  const url = `${root}/models`;
+  try {
+    const res = await callUpstream({
+      url,
+      method: 'GET',
+      headers: {
+        ...(apiKey.trim() ? { Authorization: `Bearer ${apiKey.trim()}` } : {}),
+      },
+      useLocalProxy,
+    });
+    const latencyMs = Math.round(performance.now() - startedAt);
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        latencyMs,
+        models: [],
+        hasAntigravity: false,
+        error: extractUpstreamErrorMessage(res.data, res.status, `Failed to reach ${url}`),
+      };
+    }
+    const rawList =
+      ((res.data as { data?: unknown[]; models?: unknown[] })?.data ||
+        (res.data as { models?: unknown[] })?.models ||
+        []) as Array<{
+        id?: string;
+        name?: string;
+        owned_by?: string;
+        capabilities?: {
+          imageOutput?: boolean;
+          videoOutput?: boolean;
+          audioOutput?: boolean;
+        };
+      }>;
+    const models: DiscoveredGatewayModel[] = rawList
+      .map((m) => ({
+        id: String(m.id || m.name || '').trim(),
+        ownedBy: m.owned_by,
+        imageOutput: Boolean(m.capabilities?.imageOutput),
+        videoOutput: Boolean(m.capabilities?.videoOutput),
+        audioOutput: Boolean(m.capabilities?.audioOutput),
+      }))
+      .filter((m) => m.id.length > 0);
+    const hasAntigravity = models.some((m) => m.id.startsWith('ag/') || m.ownedBy === 'ag');
+    return {
+      ok: true,
+      status: res.status,
+      latencyMs,
+      models,
+      hasAntigravity,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 0,
+      latencyMs: Math.round(performance.now() - startedAt),
+      models: [],
+      hasAntigravity: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 export async function testProviderConnection(
   category: keyof AIProvidersConfig,
   config: AIProvidersConfig
-): Promise<{ ok: boolean; message: string }> {
+): Promise<{ ok: boolean; message: string; latencyMs?: number; warning?: string }> {
   const cfg = config[category];
   if (cfg.provider === 'demo') {
-    return { ok: true, message: 'Built-in local studio engine is active and ready (0 ms).' };
-  }
-  if (!cfg.apiKey && !['ollama', 'comfyui'].includes(cfg.provider)) {
     return {
-      ok: false,
-      message: 'API key is empty. Paste your Custom API Key (e.g. 9router key) or switch to Built-in Local Engine.',
+      ok: true,
+      latencyMs: 0,
+      message: 'Built-in Local Mock Engine active (offline placeholder, tidak memanggil AI eksternal).',
     };
   }
-  const gw = cfg.baseUrl?.trim() ? ` via ${cfg.baseUrl.trim()}` : '';
-  return {
-    ok: true,
-    message: `Configuration ready for ${cfg.provider === 'custom' ? 'Custom / 9router' : cfg.provider} (${cfg.model})${gw}. Local proxy: ${cfg.useLocalProxy ? 'ON' : 'OFF'}.`,
-  };
+  if (!cfg.apiKey?.trim() && !['ollama', 'comfyui'].includes(cfg.provider)) {
+    return {
+      ok: false,
+      message: 'API Key masih kosong. Masukkan Custom API Key / 9router API Key terlebih dahulu.',
+    };
+  }
+
+  const startedAt = performance.now();
+  try {
+    // OpenAI-compatible gateways (Custom / 9router / OpenAI / OpenRouter / Ollama)
+    if (['custom', 'openai', 'openrouter', 'ollama'].includes(cfg.provider)) {
+      const fallbackRoot =
+        cfg.provider === 'openrouter'
+          ? 'https://openrouter.ai/api/v1'
+          : cfg.provider === 'ollama'
+            ? 'http://localhost:11434/v1'
+            : cfg.provider === 'custom'
+              ? getDefaultGatewayBaseUrl()
+              : 'https://api.openai.com/v1';
+      const root = resolveGatewayRoot(cfg.baseUrl, fallbackRoot);
+      const discovery = await fetchGatewayModels(root, cfg.apiKey, cfg.useLocalProxy);
+      if (!discovery.ok) {
+        return {
+          ok: false,
+          latencyMs: discovery.latencyMs,
+          message: `Gagal terhubung ke ${root}/models: ${discovery.error}`,
+        };
+      }
+
+      // Also verify auth on Script pipeline with a lightweight 1-token chat ping when API key is provided
+      let warning: string | undefined;
+      if (category === 'image' && looksLikeTextOnlyModel(cfg.model)) {
+        warning = discovery.hasAntigravity
+          ? `Model "${cfg.model}" adalah model chat/teks. Untuk generate gambar di 9router + Antigravity, ganti Image Model ke "ag/gemini-3.1-flash-image".`
+          : `Model "${cfg.model}" tampak seperti model chat/teks, bukan image generator. Gunakan model gambar (mis. ag/gemini-3.1-flash-image, gpt-image-1, flux-pro-1.1).`;
+      } else if (category === 'video' && looksLikeTextOnlyModel(cfg.model)) {
+        warning = `Model "${cfg.model}" tampak seperti model chat/teks, bukan video generator.`;
+      }
+
+      if (category === 'script') {
+        const ping = await callUpstream({
+          url: `${root}/chat/completions`,
+          headers: {
+            'Content-Type': 'application/json',
+            ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
+          },
+          body: {
+            model: cfg.model,
+            messages: [{ role: 'user', content: 'Reply with OK' }],
+            max_tokens: 8,
+          },
+          useLocalProxy: cfg.useLocalProxy,
+        });
+        const totalMs = Math.round(performance.now() - startedAt);
+        if (!ping.ok) {
+          return {
+            ok: false,
+            latencyMs: totalMs,
+            message: `Gateway terjangkau (${discovery.models.length} model), tapi chat test gagal: ${extractUpstreamErrorMessage(ping.data, ping.status, 'Chat completion failed')}`,
+          };
+        }
+        return {
+          ok: true,
+          latencyMs: totalMs,
+          message: `LIVE OK (${totalMs} ms) - ${cfg.model} merespons dari ${root} (${discovery.models.length} model aktif).`,
+        };
+      }
+
+      return {
+        ok: !warning,
+        latencyMs: discovery.latencyMs,
+        warning,
+        message: warning
+          ? `Gateway ${root} aktif (${discovery.latencyMs} ms, ${discovery.models.length} model), PERINGATAN: ${warning}`
+          : `LIVE OK (${discovery.latencyMs} ms) - Terhubung ke ${root} (${discovery.models.length} model). Model siap: ${cfg.model}.`,
+      };
+    }
+
+    if (cfg.provider === 'gemini' || cfg.provider === 'gemini-tts') {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(cfg.apiKey)}`;
+      const res = await callUpstream({ url, method: 'GET', useLocalProxy: cfg.useLocalProxy });
+      const ms = Math.round(performance.now() - startedAt);
+      if (!res.ok) {
+        return { ok: false, latencyMs: ms, message: extractUpstreamErrorMessage(res.data, res.status, 'Gemini auth failed') };
+      }
+      return { ok: true, latencyMs: ms, message: `LIVE OK (${ms} ms) - Google Gemini API key valid (${cfg.model}).` };
+    }
+
+    if (cfg.provider === 'anthropic') {
+      const res = await callUpstream({
+        url: 'https://api.anthropic.com/v1/models',
+        method: 'GET',
+        headers: { 'x-api-key': cfg.apiKey, 'anthropic-version': '2023-06-01' },
+        useLocalProxy: cfg.useLocalProxy,
+      });
+      const ms = Math.round(performance.now() - startedAt);
+      if (!res.ok) {
+        return { ok: false, latencyMs: ms, message: extractUpstreamErrorMessage(res.data, res.status, 'Anthropic auth failed') };
+      }
+      return { ok: true, latencyMs: ms, message: `LIVE OK (${ms} ms) - Anthropic API key valid (${cfg.model}).` };
+    }
+
+    if (cfg.provider === 'elevenlabs' || cfg.provider === 'elevenlabs-sfx') {
+      const res = await callUpstream({
+        url: 'https://api.elevenlabs.io/v1/user',
+        method: 'GET',
+        headers: { 'xi-api-key': cfg.apiKey },
+        useLocalProxy: cfg.useLocalProxy,
+      });
+      const ms = Math.round(performance.now() - startedAt);
+      if (!res.ok) {
+        return { ok: false, latencyMs: ms, message: extractUpstreamErrorMessage(res.data, res.status, 'ElevenLabs auth failed') };
+      }
+      return { ok: true, latencyMs: ms, message: `LIVE OK (${ms} ms) - ElevenLabs API key valid.` };
+    }
+
+    if (cfg.provider === 'replicate') {
+      const res = await callUpstream({
+        url: `https://api.replicate.com/v1/models/${cfg.model}`,
+        method: 'GET',
+        headers: { Authorization: `Bearer ${cfg.apiKey}` },
+        useLocalProxy: cfg.useLocalProxy,
+      });
+      const ms = Math.round(performance.now() - startedAt);
+      if (!res.ok) {
+        return { ok: false, latencyMs: ms, message: extractUpstreamErrorMessage(res.data, res.status, 'Replicate check failed') };
+      }
+      return { ok: true, latencyMs: ms, message: `LIVE OK (${ms} ms) - Replicate model ${cfg.model} terverifikasi.` };
+    }
+
+    const ms = Math.round(performance.now() - startedAt);
+    return {
+      ok: true,
+      latencyMs: ms,
+      message: `Konfigurasi tersimpan untuk ${cfg.provider} (${cfg.model}). Proxy: ${cfg.useLocalProxy ? 'ON' : 'OFF'}.`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      latencyMs: Math.round(performance.now() - startedAt),
+      message: `Network / Proxy Error: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
 }

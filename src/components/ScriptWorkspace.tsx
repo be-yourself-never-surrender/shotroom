@@ -3,10 +3,12 @@ import {
   ArrowRight,
   Clock,
   FileText,
+  Loader2,
   Sparkles,
   Upload,
   Users,
   Wand2,
+  XCircle,
 } from 'lucide-react';
 import type { AIProvidersConfig, DurationUnit, Locale } from '../types/studio';
 import { formatHumanDuration, generateScriptWithAI } from '../lib/aiProviders';
@@ -27,7 +29,7 @@ interface ScriptWorkspaceProps {
   }) => void;
   onAnalyzeCharactersAndCast: (scriptText: string, targetDurationSeconds: number) => Promise<void>;
   onApplyBreakdown: (scriptText: string, targetDurationSeconds: number) => void;
-  onNotify: (msg: string) => void;
+  onNotify: (msg: string, kind?: 'info' | 'error') => void;
 }
 
 const GENRES = [
@@ -88,6 +90,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
   const [visualStyle, setVisualStyle] = useState('');
   const [generating, setGenerating] = useState(false);
   const [scanningCast, setScanningCast] = useState(false);
+  const [scriptError, setScriptError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const computedTotalSeconds = useMemo(() => {
@@ -110,6 +113,7 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
   const handleGenerate = async () => {
     if (!premise.trim()) return;
     setGenerating(true);
+    setScriptError(null);
     try {
       const result = await generateScriptWithAI(
         {
@@ -132,7 +136,9 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
         `Script drafted for ${formatHumanDuration(computedTotalSeconds)} via ${result.providerUsed}. Next: click "Read & Cast Characters".`
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Script generation failed');
+      const msg = err instanceof Error ? err.message : 'Script generation failed';
+      setScriptError(msg);
+      onNotify(msg, 'error');
     } finally {
       setGenerating(false);
     }
@@ -295,21 +301,38 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
             onClick={() => void handleGenerate()}
             className="w-full flex items-center justify-center gap-2 py-2.5 rounded font-semibold text-[12px] bg-[#E5A93B] hover:bg-[#EEB64D] text-[#0A0A0B] transition-colors disabled:opacity-50"
           >
-            <Wand2 className="w-4 h-4" />
+            {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
             <span>
               {generating
-                ? 'Drafting Screenplay...'
+                ? 'Drafting Screenplay with AI...'
                 : `${t(locale, 'aiScriptGen')} (${formatHumanDuration(computedTotalSeconds)})`}
             </span>
           </button>
 
-          <div className="text-[10px] font-mono text-[#767F8E] bg-[#161619] border border-[#242429] rounded p-2.5">
-            Active Script AI:{' '}
-            <span className="text-[#DCE1EA]">
-              {providers.script.provider === 'demo'
-                ? 'Built-in Local Screenplay Engine'
-                : `${providers.script.provider === 'custom' ? 'Custom / 9router' : providers.script.provider} (${providers.script.model})`}
-            </span>
+          {scriptError && (
+            <div className="flex items-start gap-2 rounded bg-[#2A1315] border border-[#E5484D]/60 p-2.5 text-[11px] text-[#FFB4B8]">
+              <XCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#FF6B70]" />
+              <span className="break-all font-mono">{scriptError}</span>
+            </div>
+          )}
+
+          <div className="text-[10px] font-mono text-[#767F8E] bg-[#161619] border border-[#242429] rounded p-2.5 space-y-1">
+            <div>
+              Script AI:{' '}
+              <span className="text-[#DCE1EA]">
+                {providers.script.provider === 'demo'
+                  ? 'Local Parser (No Key)'
+                  : `${providers.script.provider === 'custom' ? '9router / Custom' : providers.script.provider} (${providers.script.model})`}
+              </span>
+            </div>
+            <div>
+              Image AI:{' '}
+              <span className={providers.image.provider === 'demo' ? 'text-[#9BA3B0]' : 'text-[#6EE2AF]'}>
+                {providers.image.provider === 'demo'
+                  ? 'Local Mock (No Key)'
+                  : `${providers.image.provider === 'custom' ? '9router / Custom' : providers.image.provider} (${providers.image.model})`}
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -359,10 +382,16 @@ export const ScriptWorkspace: React.FC<ScriptWorkspaceProps> = ({
               onClick={() => void handleScanCharacters()}
               className="flex items-center gap-1.5 px-3.5 py-1.5 rounded text-[11px] font-semibold bg-[#34B37E] hover:bg-[#3EC28B] text-[#07150E] transition-colors disabled:opacity-50"
             >
-              <Users className="w-3.5 h-3.5" />
+              {scanningCast ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Users className="w-3.5 h-3.5" />
+              )}
               <span>
                 {scanningCast
-                  ? 'Reading Characters...'
+                  ? providers.script.provider === 'demo'
+                    ? 'Reading Characters...'
+                    : 'AI Analyzing Script...'
                   : locale === 'id'
                     ? 'Baca & Casting Karakter'
                     : 'Next: Read & Cast Characters'}

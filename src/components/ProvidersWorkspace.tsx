@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   Cpu,
   FileText,
@@ -7,14 +8,23 @@ import {
   Image as ImageIcon,
   KeyRound,
   Layers,
+  Loader2,
   Mic,
+  RefreshCw,
   Shield,
   Video,
   Waves,
   XCircle,
 } from 'lucide-react';
 import type { AIProvidersConfig, Locale } from '../types/studio';
-import { PROVIDER_CATALOG, testProviderConnection } from '../lib/aiProviders';
+import {
+  fetchGatewayModels,
+  getDefaultGatewayBaseUrl,
+  looksLikeTextOnlyModel,
+  PROVIDER_CATALOG,
+  testProviderConnection,
+  type DiscoveredGatewayModel,
+} from '../lib/aiProviders';
 import { t } from '../lib/i18n';
 
 interface ProvidersWorkspaceProps {
@@ -67,11 +77,26 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
   locale,
 }) => {
   const [statusMap, setStatusMap] = useState<
-    Record<string, { ok: boolean; message: string }>
+    Record<string, { ok: boolean; message: string; latencyMs?: number; warning?: string }>
   >({});
-  const [gatewayBaseUrl, setGatewayBaseUrl] = useState('https://api.9router.com/v1');
-  const [gatewayApiKey, setGatewayApiKey] = useState('');
+  const [testingKey, setTestingKey] = useState<string | null>(null);
+  const [gatewayBaseUrl, setGatewayBaseUrl] = useState(() => {
+    const saved = (config.script.baseUrl || config.image.baseUrl || '').trim();
+    if (saved) {
+      return saved.replace(/\/(chat\/completions|images\/generations|videos\/generations|audio\/speech|audio\/sound-effects)$/, '');
+    }
+    return getDefaultGatewayBaseUrl();
+  });
+  const [gatewayApiKey, setGatewayApiKey] = useState(
+    () => config.script.apiKey || config.image.apiKey || ''
+  );
   const [gatewayApplied, setGatewayApplied] = useState(false);
+  const [fetchingModels, setFetchingModels] = useState(false);
+  const [discoveredModels, setDiscoveredModels] = useState<DiscoveredGatewayModel[]>([]);
+  const [hasAntigravity, setHasAntigravity] = useState(false);
+  const [discoveryStatus, setDiscoveryStatus] = useState<{ ok: boolean; message: string } | null>(
+    null
+  );
 
   const updateCategory = (
     key: keyof AIProvidersConfig,
@@ -86,16 +111,51 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
     });
   };
 
+  const handleFetchModels = async () => {
+    const cleanBase = gatewayBaseUrl.trim().replace(/\/$/, '') || getDefaultGatewayBaseUrl();
+    setFetchingModels(true);
+    setDiscoveryStatus(null);
+    try {
+      const res = await fetchGatewayModels(cleanBase, gatewayApiKey, true);
+      if (!res.ok) {
+        setDiscoveryStatus({
+          ok: false,
+          message: res.error || `Gagal mengambil /models dari ${cleanBase}`,
+        });
+        return;
+      }
+      setDiscoveredModels(res.models);
+      setHasAntigravity(res.hasAntigravity);
+      setDiscoveryStatus({
+        ok: true,
+        message: res.hasAntigravity
+          ? `LIVE OK (${res.latencyMs} ms): ${res.models.length} model ditemukan (Antigravity terdeteksi). Untuk Image AI di 9router gunakan "ag/gemini-3.1-flash-image".`
+          : `LIVE OK (${res.latencyMs} ms): ${res.models.length} model aktif berhasil dimuat dari ${cleanBase}.`,
+      });
+    } finally {
+      setFetchingModels(false);
+    }
+  };
+
   const applyCustomGatewayToAll = () => {
-    const cleanBase = gatewayBaseUrl.trim().replace(/\/$/, '') || 'https://api.9router.com/v1';
+    const cleanBase = gatewayBaseUrl.trim().replace(/\/$/, '') || getDefaultGatewayBaseUrl();
     const key = gatewayApiKey.trim();
+    const preferredScriptModel = hasAntigravity
+      ? discoveredModels.find((m) => m.id.includes('gemini-3.1-pro') || m.id.includes('gemini-4'))?.id ||
+        discoveredModels[0]?.id ||
+        'ag/gemini-3.1-pro-high'
+      : discoveredModels[0]?.id || 'gpt-4.1';
+    const preferredImageModel = hasAntigravity || cleanBase.includes('9router')
+      ? 'ag/gemini-3.1-flash-image'
+      : 'gpt-image-1';
+
     onChange({
       script: {
         ...config.script,
         provider: 'custom',
         apiKey: key || config.script.apiKey,
         baseUrl: cleanBase,
-        model: config.script.provider === 'demo' ? 'gpt-4.1' : config.script.model,
+        model: config.script.provider === 'demo' ? preferredScriptModel : config.script.model,
         useLocalProxy: true,
       },
       image: {
@@ -103,7 +163,10 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
         provider: 'custom',
         apiKey: key || config.image.apiKey,
         baseUrl: cleanBase,
-        model: config.image.provider === 'demo' ? 'gpt-image-1' : config.image.model,
+        model:
+          config.image.provider === 'demo' || looksLikeTextOnlyModel(config.image.model)
+            ? preferredImageModel
+            : config.image.model,
         useLocalProxy: true,
       },
       video: {
@@ -136,8 +199,40 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
   };
 
   const handleTest = async (key: keyof AIProvidersConfig) => {
-    const res = await testProviderConnection(key, config);
-    setStatusMap((prev) => ({ ...prev, [key]: res }));
+    setTestingKey(key);
+    try {
+      const res = await testProviderConnection(key, config);
+      setStatusMap((prev) => ({ ...prev, [key]: res }));
+    } finally {
+      setTestingKey(null);
+    }
+  };
+
+  const getSuggestedModelsForCategory = (
+    key: keyof AIProvidersConfig,
+    catalogModels: string[]
+  ): string[] => {
+    const merged = new Set<string>();
+    if (key === 'image' && (hasAntigravity || gatewayBaseUrl.includes('9router'))) {
+      merged.add('ag/gemini-3.1-flash-image');
+    }
+    if (key === 'script') {
+      discoveredModels.forEach((m) => merged.add(m.id));
+    } else if (key === 'image') {
+      discoveredModels
+        .filter((m) => m.imageOutput || /(image|imagen|flux|dall|banana|sd3|seedream)/i.test(m.id))
+        .forEach((m) => merged.add(m.id));
+    } else if (key === 'video') {
+      discoveredModels
+        .filter((m) => m.videoOutput || /(video|veo|sora|kling|runway|luma|wan|seedance)/i.test(m.id))
+        .forEach((m) => merged.add(m.id));
+    } else if (key === 'voice' || key === 'sfx') {
+      discoveredModels
+        .filter((m) => m.audioOutput || /(tts|speech|audio|voice|eleven)/i.test(m.id))
+        .forEach((m) => merged.add(m.id));
+    }
+    catalogModels.forEach((m) => merged.add(m));
+    return Array.from(merged);
   };
 
   return (
@@ -154,7 +249,7 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                 Multi-AI Pipeline Connections (Custom API Key, 9router &amp; Local Models)
               </h1>
               <p className="text-[11px] text-[#8B93A1] mt-0.5 leading-relaxed">
-                Every pipeline supports Custom API Key + Custom Base URL (such as 9router, OpenRouter, OneAPI, LiteLLM) alongside direct OpenAI, Gemini, Claude, Fal.ai, Kling, Runway, Luma, ElevenLabs, Ollama, and ComfyUI connections. Keys stay strictly inside your browser storage.
+                Setiap pipeline mendukung Custom API Key + Custom Base URL (9router, OpenRouter, OneAPI, LiteLLM) serta koneksi langsung ke OpenAI, Gemini, Claude, Fal.ai, Kling, Runway, Luma, ElevenLabs, Ollama, dan ComfyUI. Klik Test Connection untuk verifikasi HTTP live ke server AI Anda.
               </p>
             </div>
           </div>
@@ -175,22 +270,37 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                 </div>
                 <div className="text-[11px] text-[#8A93A3]">
                   {locale === 'id'
-                    ? 'Punya 1 Custom API Key dari 9router atau gateway lain? Isi sekali di sini untuk langsung diterapkan ke semua 5 pipeline AI, atau atur manual satu per satu di bawah.'
-                    : 'Using a single Custom API Key from 9router or a unified gateway? Enter it once to wire all 5 AI pipelines, or configure each pipeline independently below.'}
+                    ? 'Isi URL gateway (mis. https://9router.agentics.forum/v1) + API Key, klik Fetch Models untuk mengecek model aktif, lalu klik Terapkan ke Semua AI.'
+                    : 'Enter your gateway URL (e.g. https://9router.agentics.forum/v1) + API Key, fetch live models, then apply across all 5 AI pipelines.'}
                 </div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={applyCustomGatewayToAll}
-              className="sr-btn-primary px-3.5 py-1.5 rounded-md text-[11px] font-semibold shrink-0"
-            >
-              {gatewayApplied
-                ? 'Applied to All 5 Pipelines!'
-                : locale === 'id'
-                  ? 'Terapkan ke Semua AI'
-                  : 'Apply to All 5 Pipelines'}
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={fetchingModels}
+                onClick={() => void handleFetchModels()}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-medium bg-[#1C212B] hover:bg-[#262B38] text-[#DCE1EA] border border-[#2C3342] disabled:opacity-50"
+              >
+                {fetchingModels ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5 text-[#6EE2AF]" />
+                )}
+                <span>{fetchingModels ? 'Fetching...' : 'Fetch Models'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={applyCustomGatewayToAll}
+                className="sr-btn-primary px-3.5 py-1.5 rounded-md text-[11px] font-semibold"
+              >
+                {gatewayApplied
+                  ? 'Applied to All 5 Pipelines!'
+                  : locale === 'id'
+                    ? 'Terapkan ke Semua AI'
+                    : 'Apply to All 5 Pipelines'}
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -202,7 +312,7 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
               <input
                 value={gatewayBaseUrl}
                 onChange={(e) => setGatewayBaseUrl(e.target.value)}
-                placeholder="https://api.9router.com/v1"
+                placeholder="https://9router.agentics.forum/v1"
                 className="w-full rounded bg-[#0B0B0D] border border-[#2D2D34] focus:border-[#E5A93B] focus:outline-none px-2.5 py-1.5 font-mono text-[11px] text-[#ECEFF4]"
               />
             </div>
@@ -220,6 +330,23 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
               />
             </div>
           </div>
+
+          {discoveryStatus && (
+            <div
+              className={`flex items-center gap-2 px-3 py-2 rounded text-[11px] border ${
+                discoveryStatus.ok
+                  ? 'bg-[#12221B] border-[#254A39] text-[#6EE2AF]'
+                  : 'bg-[#281517] border-[#4E2428] text-[#FF9296]'
+              }`}
+            >
+              {discoveryStatus.ok ? (
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <XCircle className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{discoveryStatus.message}</span>
+            </div>
+          )}
         </div>
 
         {/* 5 Individual Pipeline Cards - ALL support Custom API Key + Custom Base URL */}
@@ -230,6 +357,12 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
             const meta = catalog.find((item) => item.id === current.provider) || catalog[0];
             const status = statusMap[key];
             const isDemo = current.provider === 'demo';
+            const isTesting = testingKey === key;
+            const modelSuggestions = getSuggestedModelsForCategory(key, meta.models);
+            const isWrongTextModelForMedia =
+              !isDemo &&
+              (key === 'image' || key === 'video') &&
+              looksLikeTextOnlyModel(current.model);
 
             return (
               <div
@@ -248,10 +381,12 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                   </div>
                   <button
                     type="button"
+                    disabled={isTesting}
                     onClick={() => void handleTest(key)}
-                    className="px-3 py-1 rounded text-[11px] font-medium bg-[#1C212B] hover:bg-[#26262C] text-[#DCE1EA] border border-[#2C3342] self-start sm:self-auto"
+                    className="flex items-center gap-1.5 px-3 py-1 rounded text-[11px] font-medium bg-[#1C212B] hover:bg-[#26262C] text-[#DCE1EA] border border-[#2C3342] self-start sm:self-auto disabled:opacity-50"
                   >
-                    {t(locale, 'testConnection')}
+                    {isTesting && <Loader2 className="w-3 h-3 animate-spin" />}
+                    <span>{isTesting ? 'Testing Live...' : t(locale, 'testConnection')}</span>
                   </button>
                 </div>
 
@@ -292,16 +427,20 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                       list={`models-${key}`}
                       value={current.model}
                       onChange={(e) => updateCategory(key, { model: e.target.value })}
-                      className="w-full rounded bg-[#0D0F12] border border-[#262B36] focus:border-[#E5A93B] focus:outline-none px-2.5 py-1.5 font-mono text-[11px] text-[#ECEFF4]"
+                      className={`w-full rounded bg-[#0D0F12] border focus:outline-none px-2.5 py-1.5 font-mono text-[11px] text-[#ECEFF4] ${
+                        isWrongTextModelForMedia
+                          ? 'border-[#E5A93B] focus:border-[#E5A93B]'
+                          : 'border-[#262B36] focus:border-[#E5A93B]'
+                      }`}
                     />
                     <datalist id={`models-${key}`}>
-                      {meta.models.map((m) => (
+                      {modelSuggestions.map((m) => (
                         <option key={m} value={m} />
                       ))}
                     </datalist>
                   </div>
 
-                  {/* Custom API Key (ALWAYS available for every non-demo provider!) */}
+                  {/* Custom API Key */}
                   <div className="space-y-1">
                     <label className="text-[10px] font-mono uppercase text-[#7C8594] flex items-center gap-1">
                       <KeyRound className="w-3 h-3" />
@@ -321,7 +460,7 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                     />
                   </div>
 
-                  {/* Custom Base URL / Gateway Override (ALWAYS available for every non-demo provider!) */}
+                  {/* Custom Base URL / Gateway Override */}
                   <div className="space-y-1">
                     <label className="text-[10px] font-mono uppercase text-[#7C8594] flex items-center gap-1">
                       <Globe className="w-3 h-3" />
@@ -341,6 +480,30 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                   </div>
                 </div>
 
+                {/* Live Model Capability Mismatch Warning */}
+                {isWrongTextModelForMedia && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded bg-[#272013] border border-[#E5A93B]/60 text-[11px] text-[#F6CC76]">
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-[#E5A93B]" />
+                      <span>
+                        Model <code className="font-mono text-white">{current.model}</code> adalah model chat/teks, bukan {key === 'image' ? 'Image Generator' : 'Video Generator'}.
+                        {key === 'image'
+                          ? ' Untuk 9router + Antigravity, gunakan ag/gemini-3.1-flash-image (atau gpt-image-1 / flux-pro-1.1 / imagen-3).'
+                          : ' Gunakan model video (kling-v2-master, veo-2, runway-gen4, luma-ray-2).'}
+                      </span>
+                    </div>
+                    {key === 'image' && current.provider === 'custom' && (
+                      <button
+                        type="button"
+                        onClick={() => updateCategory('image', { model: 'ag/gemini-3.1-flash-image' })}
+                        className="px-2.5 py-1 rounded bg-[#E5A93B] hover:bg-[#F0BA52] text-[#0A0A0B] font-semibold text-[10.5px] shrink-0"
+                      >
+                        Pakai ag/gemini-3.1-flash-image
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 {/* Footer Row */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-[11px] text-[#7D8696]">
                   <span>{meta.note}</span>
@@ -354,14 +517,14 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                         }
                         className="accent-[#E5A93B]"
                       />
-                      <span>Route via local Vite CORS relay (/api/ai-proxy)</span>
+                      <span>Route via CORS relay (/api/ai-proxy)</span>
                     </label>
                   )}
                 </div>
 
                 {status && (
                   <div
-                    className={`flex items-center gap-2 px-3 py-1.5 rounded text-[11px] border ${
+                    className={`flex items-center gap-2 px-3 py-2 rounded text-[11px] border ${
                       status.ok
                         ? 'bg-[#12221B] border-[#254A39] text-[#6EE2AF]'
                         : 'bg-[#281517] border-[#4E2428] text-[#FF9296]'
@@ -372,7 +535,7 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                     ) : (
                       <XCircle className="w-3.5 h-3.5 shrink-0" />
                     )}
-                    <span>{status.message}</span>
+                    <span className="break-all">{status.message}</span>
                   </div>
                 )}
               </div>

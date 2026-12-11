@@ -700,21 +700,6 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                     </div>
                   )}
 
-                {current.provider === 'elevenlabs' && current.model === 'eleven_v4' && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded bg-[#272013] border border-[#E5A93B]/60 text-[11px] text-[#F6CC76]">
-                    <span>
-                      Model <code className="font-mono text-white">eleven_v4</code> bukan ID model API resmi ElevenLabs. Pakai <code className="font-mono text-white">eleven_multilingual_v2</code>, <code className="font-mono text-white">eleven_flash_v2_5</code>, atau <code className="font-mono text-white">eleven_v3</code>.
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => updateCategory('voice', { model: 'eleven_multilingual_v2' })}
-                      className="px-2.5 py-1 rounded bg-[#E5A93B] hover:bg-[#F0BA52] text-[#0A0A0B] font-semibold text-[10.5px] shrink-0"
-                    >
-                      Pakai eleven_multilingual_v2
-                    </button>
-                  </div>
-                )}
-
                 {/* Footer Row */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-[11px] text-[#7D8696]">
                   <span>{meta.note}</span>

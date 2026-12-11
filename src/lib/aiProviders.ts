@@ -326,10 +326,17 @@ export const PROVIDER_CATALOG = {
     {
       id: 'elevenlabs',
       label: 'ElevenLabs (Voice Cloning & Acting)',
-      defaultModel: 'eleven_multilingual_v2',
-      models: ['eleven_multilingual_v2', 'eleven_flash_v2_5', 'eleven_turbo_v2_5', 'eleven_v3'],
+      defaultModel: 'eleven_v4',
+      models: [
+        'eleven_v4',
+        'eleven_v4_turbo',
+        'eleven_v3',
+        'eleven_multilingual_v2',
+        'eleven_flash_v2_5',
+        'eleven_turbo_v2_5',
+      ],
       needsKey: true,
-      note: 'Lock a unique Voice ID per character in Casting & Continuity Bible (auto-resolves available voices from your ElevenLabs account).',
+      note: 'Supports Eleven v4 (inline audio tags [whispers]/[laughs]), v4 Turbo, v3, and Multilingual v2. Auto-resolves available voices from your ElevenLabs account.',
     },
     {
       id: 'openai-tts',
@@ -2920,10 +2927,7 @@ export async function generateVoiceWithAI(
         : cfg.extraVoiceId || (isMaleSpeaker ? 'JBFqnCBsd6RMkjVDRZzb' : 'EXAVITQu4vr4xnSDxMaL');
 
     const trimmedElevenKey = cfg.apiKey.trim();
-    const resolvedElevenModel =
-      cfg.model && cfg.model.startsWith('eleven_') && cfg.model !== 'eleven_v4'
-        ? cfg.model
-        : 'eleven_multilingual_v2';
+    const resolvedElevenModel = cfg.model?.trim() || 'eleven_v4';
 
     const callElevenTts = async (vId: string) =>
       callUpstream({
@@ -3444,14 +3448,10 @@ export async function testProviderConnection(
         sub && typeof sub.character_limit === 'number' && typeof sub.character_count === 'number'
           ? ` (Sisa kredit: ${Math.max(0, sub.character_limit - sub.character_count).toLocaleString()} / ${sub.character_limit.toLocaleString()} karakter${sub.tier ? `, tier ${sub.tier}` : ''})`
           : '';
-      const modelWarn =
-        cfg.provider === 'elevenlabs' && cfg.model === 'eleven_v4'
-          ? ' Catatan: Model ID "eleven_v4" tidak tersedia di API ElevenLabs langsung; gunakan "eleven_multilingual_v2", "eleven_flash_v2_5", atau "eleven_v3".'
-          : '';
       return {
         ok: true,
         latencyMs: ms,
-        message: `LIVE OK (${ms} ms) - ElevenLabs API key valid${quotaInfo}.${modelWarn}`,
+        message: `LIVE OK (${ms} ms) - ElevenLabs API key valid${quotaInfo}.`,
       };
     }
 

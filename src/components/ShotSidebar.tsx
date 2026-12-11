@@ -59,6 +59,8 @@ interface ShotSidebarProps {
   width: number;
   collapsed: boolean;
   batchState: BatchPipelineState | null;
+  hasScript?: boolean;
+  onBuildFromScript?: (autoProduce?: boolean) => void;
   onStartBatch: (mode: BatchProductionMode) => void;
   onCancelBatch: () => void;
   onToggleCollapse: () => void;
@@ -136,6 +138,8 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
   width,
   collapsed,
   batchState,
+  hasScript,
+  onBuildFromScript,
   onStartBatch,
   onCancelBatch,
   onToggleCollapse,
@@ -350,8 +354,20 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
                     No Clips in Reel
                   </div>
                   <div className="text-[10.5px] text-[#6D7686] leading-relaxed">
-                    Use the viewfinder controls or the header icons above to import footage or add a shot slate.
+                    {hasScript
+                      ? 'Your script is ready. Build all shots onto the timeline or start full video autopilot.'
+                      : 'Use the viewfinder controls or the header icons above to import footage or add a shot slate.'}
                   </div>
+                  {hasScript && onBuildFromScript && (
+                    <button
+                      type="button"
+                      onClick={() => onBuildFromScript(false)}
+                      className="w-full py-1.5 px-2.5 rounded-md bg-[#13261E] hover:bg-[#193529] border border-[#27513E] text-[#7CF0BE] text-[10.5px] font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>Build Shots from Script</span>
+                    </button>
+                  )}
                   <div className="flex items-center justify-center gap-1.5 pt-0.5">
                     <button
                       type="button"
@@ -1301,13 +1317,25 @@ export const ShotSidebar: React.FC<ShotSidebarProps> = ({
             <>
               <button
                 type="button"
-                disabled={shots.length === 0}
-                onClick={() => onStartBatch('full-auto')}
+                disabled={shots.length === 0 && !hasScript}
+                onClick={() =>
+                  shots.length > 0
+                    ? onStartBatch('full-auto')
+                    : onBuildFromScript
+                      ? onBuildFromScript(true)
+                      : onStartBatch('full-auto')
+                }
                 title="Automatically generate Image Keyframes -> Image-to-Video -> Voice -> SFX across all shots"
                 className="w-full py-1.5 px-2 rounded bg-[#34B37E] hover:bg-[#3EC28B] text-[#07150E] font-semibold text-[10.5px] flex items-center justify-center gap-1.5 transition-colors disabled:opacity-30 disabled:pointer-events-none"
               >
                 <Sparkles className="w-3 h-3" />
-                <span>Auto-Produce All ({shots.length})</span>
+                <span>
+                  {shots.length > 0
+                    ? `Generate Full Video (${shots.length})`
+                    : hasScript
+                      ? 'Build & Generate Video'
+                      : 'Generate Full Video (0)'}
+                </span>
               </button>
               <div className="flex items-center justify-between gap-1 text-[10px] text-[#8E8E96]">
                 <button

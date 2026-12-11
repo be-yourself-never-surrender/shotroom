@@ -1405,13 +1405,44 @@ export default function App() {
     bibleOverride?: ContinuityBibleData
   ) => {
     if (batchState?.running) return;
-    const workingBible = bibleOverride ?? projectRef.current.bible;
-    const workingShots = (shotsOverride ?? projectRef.current.shots).map((s) => ({
+    let workingBible = bibleOverride ?? projectRef.current.bible;
+    let workingShots = (shotsOverride ?? projectRef.current.shots).map((s) => ({
       ...s,
       revisions: [...s.revisions],
       voice: { ...s.voice },
       sfx: { ...s.sfx },
     }));
+
+    // Auto-build shots from screenplay if Studio reel is still empty while script exists
+    if (workingShots.length === 0 && projectRef.current.scriptText.trim().length > 0) {
+      const lockedBible: ContinuityBibleData = {
+        ...workingBible,
+        characters: workingBible.characters.map((c) => ({ ...c, castingApproved: true })),
+        locations: workingBible.locations.map((l) => ({ ...l, setApproved: true })),
+      };
+      const parsed = parseScreenplayToProject(
+        projectRef.current.scriptText,
+        lockedBible,
+        projectRef.current.targetDurationSeconds
+      );
+      if (parsed.shots.length > 0) {
+        workingBible = parsed.bible;
+        workingShots = parsed.shots.map((s) => ({
+          ...s,
+          revisions: [...s.revisions],
+          voice: { ...s.voice },
+          sfx: { ...s.sfx },
+        }));
+        commitProject((prev) => ({
+          ...prev,
+          title: parsed.detectedTitle || prev.title,
+          bible: parsed.bible,
+          shots: parsed.shots,
+        }));
+        setSelectedShotId(parsed.shots[0].id);
+        setCurrentTime(0);
+      }
+    }
 
     if (workingShots.length === 0) {
       notify('Belum ada shot di timeline. Buat naskah atau tambah shot terlebih dahulu.', 'error');
@@ -1756,6 +1787,53 @@ export default function App() {
     );
   };
 
+  const handleBuildShotsFromScript = (autoProduceAll = false) => {
+    const rawScript = projectRef.current.scriptText.trim();
+    if (!rawScript) {
+      setActiveTab('script');
+      notify('Tulis atau paste naskah terlebih dahulu di tab Script.', 'error');
+      return;
+    }
+
+    const cleanBible: ContinuityBibleData = {
+      ...projectRef.current.bible,
+      characters: projectRef.current.bible.characters.map((c) => ({ ...c, castingApproved: true })),
+      locations: projectRef.current.bible.locations.map((l) => ({ ...l, setApproved: true })),
+    };
+
+    const parsed = parseScreenplayToProject(
+      rawScript,
+      cleanBible,
+      projectRef.current.targetDurationSeconds
+    );
+
+    if (parsed.shots.length === 0) {
+      notify('Naskah tidak menghasilkan shot. Pastikan naskah berisi adegan/aksi yang jelas.', 'error');
+      return;
+    }
+
+    commitProject((prev) => ({
+      ...prev,
+      title: parsed.detectedTitle || prev.title,
+      bible: parsed.bible,
+      shots: parsed.shots,
+    }));
+    setSelectedShotId(parsed.shots[0].id);
+    setCurrentTime(0);
+    setActiveTab('studio');
+
+    if (autoProduceAll) {
+      notify(
+        `Naskah dipecah jadi ${parsed.shots.length} shot! Memulai Autopilot (Image -> Img2Vid -> Voice)...`
+      );
+      void handleStartBatchProduction('full-auto', parsed.shots, parsed.bible);
+    } else {
+      notify(
+        `${parsed.shots.length} shot dibangun ke Node Graph & Timeline. Klik "Generate Full Video" untuk produksi otomatis.`
+      );
+    }
+  };
+
   const handleProceedCastToProduction = (
     artStyle: VisualArtStyle,
     customStyleText: string,
@@ -1909,6 +1987,14 @@ export default function App() {
         activeTab={activeTab}
         onTabChange={(tab) => {
           setIsPlaying(false);
+          if (
+            tab === 'studio' &&
+            projectRef.current.shots.length === 0 &&
+            projectRef.current.scriptText.trim().length > 0
+          ) {
+            handleBuildShotsFromScript(false);
+            return;
+          }
           setActiveTab(tab);
         }}
         locale={locale}
@@ -1955,6 +2041,8 @@ export default function App() {
               width={leftWidth}
               collapsed={sidebarCollapsed}
               batchState={batchState}
+              hasScript={project.scriptText.trim().length > 0}
+              onBuildFromScript={(auto) => handleBuildShotsFromScript(auto)}
               onStartBatch={(m) => void handleStartBatchProduction(m)}
               onCancelBatch={() => {
                 batchCancelRef.current = true;
@@ -2153,6 +2241,8 @@ export default function App() {
               onQuickGenerateVideo={(sid) => handleGenerateVideo(sid, 'img2vid')}
               batchState={batchState}
               batchSummary={batchSummary}
+              hasScript={project.scriptText.trim().length > 0}
+              onBuildFromScript={(auto) => handleBuildShotsFromScript(auto)}
               onStartBatch={(m) => void handleStartBatchProduction(m)}
               onCancelBatch={() => {
                 batchCancelRef.current = true;

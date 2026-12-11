@@ -63,10 +63,17 @@ export function parseScreenplayToProject(
   const lines = scriptText.split(/\r?\n/);
   let detectedTitle: string | undefined;
 
+  const normalizeLocKey = (name: string) =>
+    name.replace(/^(INT\.|EXT\.|INT\/EXT\.)\s*/i, '').trim().toUpperCase();
+
   const locationsMap = new Map<string, BibleLocation>();
-  existingBible.locations.forEach((loc) =>
-    locationsMap.set(loc.name.toUpperCase(), { ...loc })
-  );
+  existingBible.locations.forEach((loc) => {
+    const norm = normalizeLocKey(loc.name);
+    locationsMap.set(loc.name.toUpperCase(), { ...loc });
+    if (norm && !locationsMap.has(norm)) {
+      locationsMap.set(norm, { ...loc });
+    }
+  });
 
   const charactersMap = new Map<string, BibleCharacter>();
   existingBible.characters.forEach((ch) => {
@@ -134,7 +141,7 @@ export function parseScreenplayToProject(
     if (/^(INT\.|EXT\.|INT\/EXT\.)/i.test(line)) {
       if (beats.length > 0) currentScene += 1;
       currentLocation = line.replace(/^(INT\.|EXT\.|INT\/EXT\.)\s*/i, '').trim();
-      const key = currentLocation.toUpperCase();
+      const key = normalizeLocKey(currentLocation);
       if (!locationsMap.has(key)) {
         const slug = currentLocation
           .toLowerCase()
@@ -299,7 +306,12 @@ export function parseScreenplayToProject(
   }));
 
   const locsStart = propsStart + props.length * 238;
-  const uniqueLocations = Array.from(locationsMap.values()).map((l, idx) => ({
+  const dedupLocsMap = new Map<string, BibleLocation>();
+  existingBible.locations.forEach((l) => dedupLocsMap.set(l.id, l));
+  Array.from(locationsMap.values()).forEach((l) => {
+    if (!dedupLocsMap.has(l.id)) dedupLocsMap.set(l.id, l);
+  });
+  const uniqueLocations = Array.from(dedupLocsMap.values()).map((l, idx) => ({
     ...l,
     canvasPos: { x: locsStart + idx * 238, y: 36 },
   }));
@@ -382,7 +394,10 @@ export function parseScreenplayToProject(
     const actionText =
       beat.actionLines.join(' ').trim() || `${beat.speaker || 'Subject'} reacts on set.`;
     const dialogueText = beat.dialogueLines.join(' ').trim();
-    const loc = locationsMap.get(beat.locationName.toUpperCase()) ?? nextBible.locations[0];
+    const loc =
+      locationsMap.get(normalizeLocKey(beat.locationName)) ??
+      locationsMap.get(beat.locationName.toUpperCase()) ??
+      nextBible.locations[0];
 
     // Match every approved character mentioned by full name, first name, or @handle!
     const upperContext = `${actionText} ${beat.speaker || ''}`.toUpperCase();

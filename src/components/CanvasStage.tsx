@@ -100,6 +100,8 @@ interface CanvasStageProps {
   onQuickGenerateVideo: (shotId: string) => Promise<void>;
   batchState?: BatchPipelineState | null;
   batchSummary?: BatchPipelineSummary | null;
+  hasScript?: boolean;
+  onBuildFromScript?: (autoProduce?: boolean) => void;
   onStartBatch?: (mode: BatchProductionMode) => void;
   onCancelBatch?: () => void;
   onDismissBatchSummary?: () => void;
@@ -204,6 +206,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   onQuickGenerateVideo,
   batchState,
   batchSummary,
+  hasScript,
+  onBuildFromScript,
   onStartBatch,
   onCancelBatch,
   onDismissBatchSummary,
@@ -899,22 +903,32 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
         {/* Right: Auto-Produce CTA + Quiet Hardware Indicators (GPU GLSL, Guides, Takes, Focus) */}
         <div className="flex items-center gap-2.5 text-[11px]">
-          {shots.length > 0 && !batchState?.running && onStartBatch && (
+          {!batchState?.running && onStartBatch && (shots.length > 0 || hasScript) && (
             <button
               type="button"
-              onClick={() => onStartBatch('full-auto')}
+              onClick={() =>
+                shots.length > 0
+                  ? onStartBatch('full-auto')
+                  : onBuildFromScript
+                    ? onBuildFromScript(true)
+                    : onStartBatch('full-auto')
+              }
               title={
                 locale === 'id'
-                  ? 'Generate otomatis semua shot: Keyframe Image -> Img2Vid -> Voice -> SFX tanpa klik satu-satu'
-                  : 'Autonomously generate every shot: Keyframe Image -> Img2Vid -> Voice -> SFX'
+                  ? 'Generate otomatis seluruh film: Keyframe Image -> Img2Vid -> Voice -> SFX tanpa klik satu-satu'
+                  : 'Autonomously generate the entire film: Keyframe Image -> Img2Vid -> Voice -> SFX'
               }
               className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-[4px] bg-[#34B37E] hover:bg-[#3EC28B] text-[#07150E] font-semibold text-[10.5px] transition-colors shrink-0"
             >
               <Sparkles className="w-3 h-3" />
               <span>
-                {locale === 'id'
-                  ? `Auto-Produce (${shots.length} Shot)`
-                  : `Auto-Produce All (${shots.length})`}
+                {shots.length > 0
+                  ? locale === 'id'
+                    ? `Generate Full Video (${shots.length} Shot)`
+                    : `Generate Full Video (${shots.length})`
+                  : locale === 'id'
+                    ? 'Build & Generate Full Video'
+                    : 'Build & Generate Full Video'}
               </span>
             </button>
           )}
@@ -1296,13 +1310,20 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                 }`}
               >
                 <div className="h-[92px] w-full overflow-hidden rounded-t-lg bg-[#0A0C0F] relative">
-                  {pr.referenceImageUrl && (
+                  {pr.referenceImageUrl ? (
                     <img
                       src={pr.referenceImageUrl}
                       alt={pr.name}
                       className="w-full h-full object-cover"
                       draggable={false}
                     />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center px-3 text-center bg-gradient-to-br from-[#121916] to-[#0B0E11]">
+                      <Sparkles className="w-4 h-4 text-[#34B37E]/70 mb-1" />
+                      <span className="text-[9.5px] text-[#7D8A85] line-clamp-2 leading-tight">
+                        {pr.description || 'Locked Continuity Prop'}
+                      </span>
+                    </div>
                   )}
                   <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 font-mono text-[9px] text-[#6EE2AF] border border-[#34B37E]/40">
                     PROP
@@ -1719,6 +1740,88 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             </div>
           )}
 
+          {/* Empty Shot Graph Action Overlay (below Continuity References strip) */}
+          {shots.length === 0 && (
+            <div
+              onMouseDown={(e) => e.stopPropagation()}
+              className="absolute left-1/2 top-[58%] -translate-x-1/2 -translate-y-1/2 z-20 w-[440px] max-w-[92%] rounded-xl studio-glass border border-[#292E36] p-5 text-center space-y-3.5 shadow-2xl"
+            >
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#13261E] border border-[#27513E] font-mono text-[10px] text-[#7CF0BE]">
+                <Film className="w-3 h-3" />
+                <span>
+                  {bible.characters.length} Cast · {bible.locations.length} Set · {bible.props.length} Prop
+                </span>
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-[14px] font-semibold text-[#F2F4F8]">
+                  {hasScript
+                    ? locale === 'id'
+                      ? 'Cast & Set Siap - Belum Ada Shot di Node Graph'
+                      : 'Cast & Sets Ready - Build Shots into Graph'
+                    : locale === 'id'
+                      ? 'Node Graph Belum Memiliki Shot'
+                      : 'No Shot Nodes on Graph Yet'}
+                </h3>
+                <p className="text-[11.5px] text-[#8E96A4] leading-relaxed">
+                  {hasScript
+                    ? locale === 'id'
+                      ? 'Klik tombol hijau di bawah untuk memecah naskah ke semua shot dan langsung generate keseluruhan film (Image -> Img2Vid -> Voice -> SFX) secara otomatis.'
+                      : 'Click below to build every shot wired to your Cast & Sets and autonomously generate Keyframe Images, Img2Vid videos, and Voice across the full film.'
+                    : locale === 'id'
+                      ? 'Tulis naskah di tab Script atau tambahkan shot manual untuk mulai membuat video.'
+                      : 'Write a screenplay in Script or add a manual shot node to start producing.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                {hasScript && onBuildFromScript ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onBuildFromScript(true)}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#34B37E] hover:bg-[#3EC28B] text-[#07150E] font-semibold text-[11.5px] transition-colors"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>
+                        {locale === 'id'
+                          ? 'Build Shots & Generate Full Video'
+                          : 'Build Shots & Generate Full Video'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onBuildFromScript(false)}
+                      className="sr-btn-console flex items-center gap-1.5 px-3 py-2 rounded-md text-[11px] font-medium"
+                    >
+                      <Network className="w-3.5 h-3.5 text-[#E5A93B]" />
+                      <span>
+                        {locale === 'id' ? 'Build Shot ke Graph Dulu' : 'Build Shots to Graph First'}
+                      </span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onNavigateTab('script')}
+                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#34B37E] hover:bg-[#3EC28B] text-[#07150E] font-semibold text-[11.5px]"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>{locale === 'id' ? 'Buka Script Studio' : 'Open Script Studio'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onAddShot}
+                      className="sr-btn-console flex items-center gap-1.5 px-3 py-2 rounded-md text-[11px] font-medium"
+                    >
+                      <Plus className="w-3.5 h-3.5 text-[#E5A93B]" />
+                      <span>{locale === 'id' ? 'Tambah Shot Manual' : 'Add Shot Node'}</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Subtle Bottom-Right Minimap */}
           <div className="hidden lg:block absolute bottom-3.5 right-3.5 w-36 rounded-xl studio-glass p-2 pointer-events-none z-10">
             <div className="relative w-full h-14 overflow-hidden">
@@ -1819,6 +1922,20 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               </div>
 
               <div className="grid grid-cols-2 gap-2 pt-1">
+                {hasScript && onBuildFromScript && (
+                  <button
+                    type="button"
+                    onClick={() => onBuildFromScript(true)}
+                    className="col-span-2 flex items-center justify-center gap-1.5 py-2 px-3 rounded-[4px] bg-[#34B37E] hover:bg-[#3EC28B] text-[#07150E] text-[11.5px] font-semibold transition-colors"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>
+                      {locale === 'id'
+                        ? 'Build Shots & Generate Full Video dari Naskah'
+                        : 'Build Shots & Generate Full Video from Script'}
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => emptyUploadRef.current?.click()}
@@ -2306,6 +2423,60 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               >
                 <LayoutGrid className="w-3 h-3" />
               </button>
+              {onStartBatch && (shots.length > 0 || hasScript) && (
+                <>
+                  <span className="text-[#26262C] mx-1">|</span>
+                  {batchState?.running ? (
+                    <button
+                      type="button"
+                      onClick={onCancelBatch}
+                      className="flex items-center gap-1 px-2 py-0.5 rounded bg-[#DC3E3E] hover:bg-[#E54D4D] text-white text-[10.5px] font-semibold"
+                    >
+                      <Square className="w-2.5 h-2.5 fill-current" />
+                      <span>Stop Autopilot</span>
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          shots.length > 0
+                            ? onStartBatch('full-auto')
+                            : onBuildFromScript
+                              ? onBuildFromScript(true)
+                              : onStartBatch('full-auto')
+                        }
+                        title={
+                          locale === 'id'
+                            ? 'Generate keseluruhan video otomatis: Keyframe -> Img2Vid -> Voice -> SFX'
+                            : 'Generate entire video autonomously: Keyframe -> Img2Vid -> Voice -> SFX'
+                        }
+                        className="flex items-center gap-1 px-2.5 py-0.5 rounded bg-[#34B37E] hover:bg-[#3EC28B] text-[#07150E] text-[10.5px] font-semibold transition-colors"
+                      >
+                        <Sparkles className="w-3 h-3" />
+                        <span>
+                          {shots.length > 0
+                            ? locale === 'id'
+                              ? `Generate Full Video (${shots.length})`
+                              : `Generate Full Video (${shots.length})`
+                            : 'Build & Generate Full Video'}
+                        </span>
+                      </button>
+                      {shots.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => onStartBatch('video')}
+                          title="Animate all shots with Img2Vid Video AI only"
+                          className="hidden sm:flex items-center gap-1 px-2 py-0.5 rounded bg-[#18242C] hover:bg-[#20333F] border border-[#2C4757] text-[#8CD3FA] text-[10px] font-medium transition-colors"
+                        >
+                          <Video className="w-3 h-3" />
+                          <span>Img2Vid All</span>
+                        </button>
+                      )}
+                    </>
+                  )}
+                </>
+              )}
             </div>
             <div className="flex items-center gap-1 sr-tabular text-[10.5px] text-[#8E8E96]">
               <button onClick={() => setZoom((z) => Math.max(0.24, z - 0.12))} className="p-0.5 hover:text-white">

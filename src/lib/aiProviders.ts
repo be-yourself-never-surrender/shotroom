@@ -106,6 +106,15 @@ export const PROVIDER_CATALOG = {
       note: 'Strong long-context screenplay & visual continuity reasoning.',
     },
     {
+      id: 'powertokens',
+      label: 'PowerTokens.ai (Direct: Kling Image O1 / Wan / Seedream)',
+      defaultModel: 'kling-image-o1',
+      models: ['kling-image-o1', 'wan2.7-image', 'seedream-3.0', 'flux-pro-1.1', 'gpt-image-1'],
+      needsKey: true,
+      defaultBaseUrl: 'https://api.powertokens.ai/v1',
+      note: 'Direct PowerTokens.ai image generation without 9router (no pt/ prefix needed).',
+    },
+    {
       id: 'openai',
       label: 'OpenAI',
       defaultModel: 'gpt-4.1',
@@ -120,6 +129,15 @@ export const PROVIDER_CATALOG = {
       models: ['claude-sonnet-4-20250514', 'claude-3-7-sonnet-20250219'],
       needsKey: true,
       note: 'Nuanced dialogue and cinematic scene direction.',
+    },
+    {
+      id: 'powertokens',
+      label: 'PowerTokens.ai (Direct Multi-Model LLM)',
+      defaultModel: 'deepseek-v3',
+      models: ['deepseek-v3', 'deepseek-r1', 'qwen3-max', 'glm-4.5', 'gemini-2.5-pro', 'claude-sonnet-4'],
+      needsKey: true,
+      defaultBaseUrl: 'https://api.powertokens.ai/v1',
+      note: 'Direct PowerTokens.ai API without 9router. Click Fetch Models on this card to load every active model in your account.',
     },
     {
       id: 'openrouter',
@@ -165,6 +183,15 @@ export const PROVIDER_CATALOG = {
       needsKey: true,
       defaultBaseUrl: 'https://9router.agentics.forum/v1',
       note: 'Route portraits, set plates, and shot frames through 9router (use ag/gemini-3.1-flash-image for Antigravity) or any OpenAI-compatible image gateway.',
+    },
+    {
+      id: 'powertokens',
+      label: 'PowerTokens.ai (Direct: Kling Image O1 / Wan / Seedream)',
+      defaultModel: 'kling-image-o1',
+      models: ['kling-image-o1', 'wan2.7-image', 'seedream-3.0', 'flux-pro-1.1', 'gpt-image-1'],
+      needsKey: true,
+      defaultBaseUrl: 'https://api.powertokens.ai/v1',
+      note: 'Direct PowerTokens.ai image generation without 9router (no pt/ prefix needed).',
     },
     {
       id: 'openai',
@@ -246,6 +273,26 @@ export const PROVIDER_CATALOG = {
       needsKey: true,
       defaultBaseUrl: 'https://9router.agentics.forum/v1/videos/generations',
       note: 'Built-in 9router video models: veoaifree-web/veo (VEO 3.1 Free, ~6 req/hr) & veoaifree-web/seedance work with zero extra credentials, or connect OpenRouter / Vertex / xAI / Grok in 9router.',
+    },
+    {
+      id: 'powertokens',
+      label: 'PowerTokens.ai (Direct Video: Wan / Kling / Seedance / Hailuo)',
+      defaultModel: 'wan2.7-i2v',
+      models: [
+        'wan2.7-i2v',
+        'wan3.0-video',
+        'wan3.0-video-prime',
+        'kling-4.0',
+        'kling-v3-omni',
+        'kling-video-o1',
+        'dreamina-seedance-2-0-mini-260615',
+        'seedance-2.0',
+        'seedance-2.5',
+        'MiniMax-Hailuo-02',
+      ],
+      needsKey: true,
+      defaultBaseUrl: 'https://api.powertokens.ai/v1/videos',
+      note: 'Direct PowerTokens.ai video API without 9router (no pt/ prefix needed). Click Fetch Models on this card to see every active video model enabled in your account.',
     },
     {
       id: 'kling',
@@ -854,25 +901,31 @@ Always use standard INT./EXT. sluglines, uppercase CHARACTER names, and consiste
     return { scriptText: (d.content?.[0]?.text || '').trim(), providerUsed: `Claude (${cfg.model})` };
   }
 
-  // OpenAI, OpenRouter, Ollama, Custom / 9router, or any provider with Custom Base URL override
+  // OpenAI, OpenRouter, PowerTokens, Ollama, Custom / 9router, or any provider with Custom Base URL override
   const defaultChatUrl =
     cfg.provider === 'openrouter'
       ? 'https://openrouter.ai/api/v1/chat/completions'
-      : cfg.provider === 'ollama'
-        ? 'http://localhost:11434/v1/chat/completions'
-        : cfg.provider === 'custom'
-          ? `${getDefaultGatewayBaseUrl()}/chat/completions`
-          : 'https://api.openai.com/v1/chat/completions';
+      : cfg.provider === 'powertokens'
+        ? 'https://api.powertokens.ai/v1/chat/completions'
+        : cfg.provider === 'ollama'
+          ? 'http://localhost:11434/v1/chat/completions'
+          : cfg.provider === 'custom'
+            ? `${getDefaultGatewayBaseUrl()}/chat/completions`
+            : 'https://api.openai.com/v1/chat/completions';
 
   const endpoint = resolveGatewayEndpoint(cfg.baseUrl, defaultChatUrl, '/chat/completions');
+  const effectiveScriptModel =
+    cfg.provider === 'powertokens' || endpoint.includes('powertokens.ai')
+      ? cfg.model.replace(/^pt\//i, '')
+      : cfg.model;
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey}`;
+  if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey.trim()}`;
 
   const res = await callUpstream({
     url: endpoint,
     headers,
     body: {
-      model: cfg.model,
+      model: effectiveScriptModel,
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
@@ -949,11 +1002,13 @@ No markdown fences.\n\nSCRIPT:\n${scriptText.slice(0, 12000)}`;
       const defaultChatUrl =
         cfg.provider === 'openrouter'
           ? 'https://openrouter.ai/api/v1/chat/completions'
-          : cfg.provider === 'ollama'
-            ? 'http://localhost:11434/v1/chat/completions'
-            : cfg.provider === 'custom'
-              ? `${getDefaultGatewayBaseUrl()}/chat/completions`
-              : 'https://api.openai.com/v1/chat/completions';
+          : cfg.provider === 'powertokens'
+            ? 'https://api.powertokens.ai/v1/chat/completions'
+            : cfg.provider === 'ollama'
+              ? 'http://localhost:11434/v1/chat/completions'
+              : cfg.provider === 'custom'
+                ? `${getDefaultGatewayBaseUrl()}/chat/completions`
+                : 'https://api.openai.com/v1/chat/completions';
 
       let raw = '';
       if (cfg.provider === 'gemini' && !cfg.baseUrl?.trim()) {
@@ -1334,11 +1389,13 @@ Return ONLY valid JSON array, no markdown fences.\n\nSCRIPT:\n${scriptText.slice
       const defaultChatUrl =
         cfg.provider === 'openrouter'
           ? 'https://openrouter.ai/api/v1/chat/completions'
-          : cfg.provider === 'ollama'
-            ? 'http://localhost:11434/v1/chat/completions'
-            : cfg.provider === 'custom'
-              ? `${getDefaultGatewayBaseUrl()}/chat/completions`
-              : 'https://api.openai.com/v1/chat/completions';
+          : cfg.provider === 'powertokens'
+            ? 'https://api.powertokens.ai/v1/chat/completions'
+            : cfg.provider === 'ollama'
+              ? 'http://localhost:11434/v1/chat/completions'
+              : cfg.provider === 'custom'
+                ? `${getDefaultGatewayBaseUrl()}/chat/completions`
+                : 'https://api.openai.com/v1/chat/completions';
 
       let rawJson = '';
       if (cfg.provider === 'gemini' && !cfg.baseUrl?.trim()) {
@@ -1947,19 +2004,23 @@ export async function generateImageWithAI(
           ? '4:3'
           : '16:9';
 
-  // OpenAI OR Custom API / 9router (OpenAI-compatible /images/generations + multimodal chat fallback)
-  if (cfg.provider === 'openai' || cfg.provider === 'custom') {
+  // OpenAI, PowerTokens, OR Custom API / 9router (OpenAI-compatible /images/generations + multimodal chat fallback)
+  if (cfg.provider === 'openai' || cfg.provider === 'powertokens' || cfg.provider === 'custom') {
     const defaultImgUrl =
-      cfg.provider === 'custom'
-        ? `${getDefaultGatewayBaseUrl()}/images/generations`
-        : 'https://api.openai.com/v1/images/generations';
+      cfg.provider === 'powertokens'
+        ? 'https://api.powertokens.ai/v1/images/generations'
+        : cfg.provider === 'custom'
+          ? `${getDefaultGatewayBaseUrl()}/images/generations`
+          : 'https://api.openai.com/v1/images/generations';
     const endpoint = resolveGatewayEndpoint(cfg.baseUrl, defaultImgUrl, '/images/generations');
+    const isPowerTokensImg = cfg.provider === 'powertokens' || endpoint.includes('powertokens.ai');
+    const effectiveImgModel = isPowerTokensImg ? cfg.model.replace(/^pt\//i, '') : cfg.model;
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
-      ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
+      ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey.trim()}` } : {}),
     };
 
-    const modelLower = cfg.model.toLowerCase();
+    const modelLower = effectiveImgModel.toLowerCase();
     const preferredSize = modelLower.includes('dall-e-3')
       ? aspectRatio === '9:16'
         ? '1024x1792'
@@ -1973,12 +2034,12 @@ export async function generateImageWithAI(
           : '1536x1024';
 
     const body: Record<string, unknown> = {
-      model: cfg.model,
+      model: effectiveImgModel,
       prompt: compiled.fullPrompt,
-      size: preferredSize,
+      size: isPowerTokensImg && modelLower.includes('kling-image') ? '2K' : preferredSize,
       n: 1,
     };
-    if (cfg.provider === 'custom') {
+    if (cfg.provider === 'custom' || cfg.provider === 'powertokens') {
       body.aspect_ratio = aspectRatio;
       if (compiled.negativePrompt) body.negative_prompt = compiled.negativePrompt;
       if (realRefs.length > 0) body.reference_images = realRefs.slice(0, 6);
@@ -2827,42 +2888,74 @@ export async function generateVideoWithAI(
     };
   }
 
-  // 7. Custom / 9router / PowerTokens / OpenAI-compatible Video Gateway (/v1/videos or /v1/videos/generations)
-  const defaultVideoUrl = `${getDefaultGatewayBaseUrl()}/videos/generations`;
-  const targetUrl = resolveGatewayEndpoint(cfg.baseUrl, defaultVideoUrl, '/videos/generations');
-  const isUnifiedVideosEndpoint = /\/videos$/i.test(targetUrl);
+  // 7. PowerTokens.ai Direct & Custom / 9router / OpenAI-compatible Video Gateway (/v1/videos or /v1/videos/generations)
+  const isPowerTokensProvider =
+    cfg.provider === 'powertokens' || (cfg.baseUrl || '').includes('powertokens.ai');
+  const defaultVideoUrl = isPowerTokensProvider
+    ? 'https://api.powertokens.ai/v1/videos'
+    : `${getDefaultGatewayBaseUrl()}/videos/generations`;
+  const targetUrl = resolveGatewayEndpoint(
+    cfg.baseUrl,
+    defaultVideoUrl,
+    isPowerTokensProvider ? '/videos' : '/videos/generations'
+  );
+  // Direct PowerTokens API does NOT use 9router's "pt/" prefix; strip it automatically if user pasted "pt/..."
+  const effectiveVideoModel = isPowerTokensProvider
+    ? cfg.model.trim().replace(/^pt\//i, '')
+    : cfg.model.trim();
+  const isUnifiedVideosEndpoint = /\/videos$/i.test(targetUrl) || isPowerTokensProvider;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(cfg.apiKey?.trim() ? { Authorization: `Bearer ${cfg.apiKey.trim()}` } : {}),
   };
+  const videoBody: Record<string, unknown> = isPowerTokensProvider
+    ? {
+        model: effectiveVideoModel,
+        prompt: compiled.fullPrompt,
+        seconds: String(clipSeconds),
+        duration: clipSeconds,
+        size: '720P',
+        ratio: aspectRatio,
+        aspect_ratio: aspectRatio,
+        ...(mode === 'img2vid' && realShotImg
+          ? {
+              first_frame: realShotImg,
+              image_url: realShotImg,
+              media: [{ type: 'image', url: realShotImg }],
+            }
+          : {}),
+      }
+    : {
+        model: effectiveVideoModel,
+        prompt: compiled.fullPrompt,
+        negative_prompt: compiled.negativePrompt,
+        ...(mode === 'img2vid' && realShotImg
+          ? isUnifiedVideosEndpoint
+            ? { first_frame: realShotImg, image_url: realShotImg, image: realShotImg }
+            : { image_url: realShotImg, image: realShotImg }
+          : {}),
+        ...(realRefs.length > 0 ? { reference_images: realRefs.slice(0, 4) } : {}),
+        seed: compiled.lockedSeed,
+        aspect_ratio: aspectRatio,
+        size: sizePx,
+        seconds: isUnifiedVideosEndpoint ? String(clipSeconds) : clipSeconds,
+        duration: clipSeconds,
+      };
   const res = await callUpstream({
     url: targetUrl,
     headers,
-    body: {
-      model: cfg.model,
-      prompt: compiled.fullPrompt,
-      negative_prompt: compiled.negativePrompt,
-      ...(mode === 'img2vid' && realShotImg
-        ? isUnifiedVideosEndpoint
-          ? { first_frame: realShotImg, image_url: realShotImg, image: realShotImg }
-          : { image_url: realShotImg, image: realShotImg }
-        : {}),
-      ...(realRefs.length > 0 ? { reference_images: realRefs.slice(0, 4) } : {}),
-      seed: compiled.lockedSeed,
-      aspect_ratio: aspectRatio,
-      size: sizePx,
-      seconds: isUnifiedVideosEndpoint ? String(clipSeconds) : clipSeconds,
-      duration: clipSeconds,
-    },
+    body: videoBody,
     useLocalProxy: cfg.useLocalProxy,
   });
 
   if (!res.ok) {
     const baseErr = extractUpstreamErrorMessage(res.data, res.status, 'Video Gateway failed');
-    const hint = looksLikeTextOnlyModel(cfg.model)
-      ? ` Catatan: "${cfg.model}" adalah model chat/teks. Gunakan model video (mis. pt/kling-4.0, vertex/veo-3.1-generate-preview, fal-ai/kling-video, atau kling-v2-master).`
-      : '';
-    throw new Error(`${baseErr} [Model: ${cfg.model} | Endpoint: ${targetUrl}].${hint}`);
+    const hint = looksLikeTextOnlyModel(effectiveVideoModel)
+      ? ` Catatan: "${effectiveVideoModel}" adalah model chat/teks. Gunakan model video (mis. wan2.7-i2v, wan3.0-video, kling-4.0, seedance-2.0, MiniMax-Hailuo-02).`
+      : isPowerTokensProvider && /not listed|pending/i.test(baseErr)
+        ? ` Tips: Klik tombol "Fetch Models" pada kartu Video AI di tab Providers untuk melihat daftar model video PowerTokens yang aktif di akun kamu.`
+        : '';
+    throw new Error(`${baseErr} [Model: ${effectiveVideoModel} | Endpoint: ${targetUrl}].${hint}`);
   }
 
   let videoUrl = extractAnyVideoUrl(res.data);
@@ -3360,18 +3453,20 @@ export async function testProviderConnection(
 
   const startedAt = performance.now();
   try {
-    // OpenAI-compatible gateways (Custom / 9router / OpenAI / OpenRouter / Ollama)
-    if (['custom', 'openai', 'openrouter', 'ollama'].includes(cfg.provider)) {
+    // OpenAI-compatible gateways (Custom / 9router / PowerTokens / OpenAI / OpenRouter / Ollama)
+    if (['custom', 'powertokens', 'openai', 'openrouter', 'ollama'].includes(cfg.provider)) {
       const fallbackRoot =
         cfg.provider === 'openrouter'
           ? 'https://openrouter.ai/api/v1'
-          : cfg.provider === 'ollama'
-            ? 'http://localhost:11434/v1'
-            : cfg.provider === 'custom'
-              ? getDefaultGatewayBaseUrl()
-              : 'https://api.openai.com/v1';
+          : cfg.provider === 'powertokens'
+            ? 'https://api.powertokens.ai/v1'
+            : cfg.provider === 'ollama'
+              ? 'http://localhost:11434/v1'
+              : cfg.provider === 'custom'
+                ? getDefaultGatewayBaseUrl()
+                : 'https://api.openai.com/v1';
       const root = resolveGatewayRoot(cfg.baseUrl, fallbackRoot);
-      const discovery = await fetchGatewayModels(root, cfg.apiKey, cfg.useLocalProxy);
+      const discovery = await fetchGatewayModels(root, cfg.apiKey.trim(), cfg.useLocalProxy);
       if (!discovery.ok) {
         return {
           ok: false,
@@ -3380,15 +3475,30 @@ export async function testProviderConnection(
         };
       }
 
-      // Also verify auth and real capability per category on 9router / OpenAI-compatible gateways
+      // Also verify auth and real capability per category on 9router / PowerTokens / OpenAI-compatible gateways
       let warning: string | undefined;
       const is9RouterRoot = root.includes('9router');
-      if (category === 'image' && looksLikeTextOnlyModel(cfg.model)) {
+      const isPowerTokensRoot = cfg.provider === 'powertokens' || root.includes('powertokens.ai');
+      const normalizedModel = isPowerTokensRoot ? cfg.model.trim().replace(/^pt\//i, '') : cfg.model.trim();
+
+      if (category === 'image' && looksLikeTextOnlyModel(normalizedModel)) {
         warning = discovery.hasAntigravity
-          ? `Model "${cfg.model}" adalah model chat/teks. Untuk generate gambar di 9router + Antigravity, ganti Image Model ke "ag/gemini-3.1-flash-image".`
-          : `Model "${cfg.model}" tampak seperti model chat/teks, bukan image generator. Gunakan model gambar (mis. ag/gemini-3.1-flash-image, gpt-image-1, flux-pro-1.1).`;
-      } else if (category === 'video' && looksLikeTextOnlyModel(cfg.model)) {
-        warning = `Model "${cfg.model}" tampak seperti model chat/teks, bukan video generator.`;
+          ? `Model "${normalizedModel}" adalah model chat/teks. Untuk generate gambar di 9router + Antigravity, ganti Image Model ke "ag/gemini-3.1-flash-image".`
+          : `Model "${normalizedModel}" tampak seperti model chat/teks, bukan image generator. Gunakan model gambar (mis. kling-image-o1, ag/gemini-3.1-flash-image, gpt-image-1, flux-pro-1.1).`;
+      } else if (category === 'video' && looksLikeTextOnlyModel(normalizedModel)) {
+        warning = `Model "${normalizedModel}" tampak seperti model chat/teks, bukan video generator.`;
+      } else if (category === 'video' && isPowerTokensRoot && discovery.models.length > 0) {
+        const hasExact = discovery.models.some((m) => m.id === normalizedModel);
+        if (!hasExact) {
+          const videoCandidates = discovery.models
+            .filter((m) => m.videoOutput || /(kling|wan|seedance|hailuo|minimax|veo|sora|vidu|video|i2v|t2v|runway|luma)/i.test(m.id))
+            .map((m) => m.id)
+            .slice(0, 8);
+          warning =
+            videoCandidates.length > 0
+              ? `Model "${cfg.model}" tidak ditemukan di daftar model aktif PowerTokens kamu. Model video aktif di akun kamu: ${videoCandidates.join(', ')}. Klik "Fetch Models" untuk memilih langsung.`
+              : `Model "${cfg.model}" tidak ditemukan di daftar ${discovery.models.length} model aktif PowerTokens kamu. Klik "Fetch Models" untuk melihat model yang tersedia.`;
+        }
       } else if (category === 'video' && is9RouterRoot && cfg.model.startsWith('ag/')) {
         warning = `Provider Antigravity (${cfg.model}) di 9router hanya mendukung Script & Image, TIDAK mendukung Video Generation. Ganti Video AI ke Google Veo Direct, Fal.ai, Kling, Runway, Luma, atau tambahkan provider video (Vertex AI / OpenRouter / xAI) di dashboard 9router.`;
       } else if (category === 'video' && is9RouterRoot && cfg.model.startsWith('veoaifree-web/')) {

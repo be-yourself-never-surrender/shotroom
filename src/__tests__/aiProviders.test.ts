@@ -247,9 +247,9 @@ describe('aiProviders', () => {
     expect(body.image).toBe('data:image/png;base64,iVBORw0KGgo=');
   });
 
-  it('normalizes PowerTokens /v1/videos root for Test Connection and submits direct /v1/videos with first_frame', async () => {
+  it('normalizes PowerTokens /v1/videos root for Test Connection, strips pt/ prefix, and submits direct /v1/videos with first_frame and media', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: [{ id: 'pt/kling-4.0' }] }), {
+      new Response(JSON.stringify({ data: [{ id: 'kling-4.0' }, { id: 'wan2.7-i2v' }] }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -258,7 +258,7 @@ describe('aiProviders', () => {
 
     const cfg = makeCustomConfig({
       video: {
-        provider: 'custom',
+        provider: 'powertokens',
         apiKey: 'pt-test-key-48-chars',
         model: 'pt/kling-4.0',
         baseUrl: 'https://api.powertokens.ai/v1/videos',

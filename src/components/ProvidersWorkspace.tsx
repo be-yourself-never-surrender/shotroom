@@ -96,6 +96,10 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
   const [gatewayApplied, setGatewayApplied] = useState(false);
   const [fetchingModels, setFetchingModels] = useState(false);
   const [discoveredModels, setDiscoveredModels] = useState<DiscoveredGatewayModel[]>([]);
+  const [cardFetchingKey, setCardFetchingKey] = useState<string | null>(null);
+  const [cardDiscoveredModels, setCardDiscoveredModels] = useState<
+    Partial<Record<keyof AIProvidersConfig, DiscoveredGatewayModel[]>>
+  >({});
   const [hasAntigravity, setHasAntigravity] = useState(false);
   const [discoveryStatus, setDiscoveryStatus] = useState<{ ok: boolean; message: string } | null>(
     null
@@ -256,22 +260,84 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
     }
   };
 
+  const handleFetchCardModels = async (key: keyof AIProvidersConfig) => {
+    const current = config[key];
+    const fallbackRoot =
+      current.provider === 'powertokens'
+        ? 'https://api.powertokens.ai/v1'
+        : current.provider === 'openrouter'
+          ? 'https://openrouter.ai/api/v1'
+          : current.provider === 'ollama'
+            ? 'http://localhost:11434/v1'
+            : current.provider === 'openai'
+              ? 'https://api.openai.com/v1'
+              : getDefaultGatewayBaseUrl();
+    const base = (current.baseUrl || '').trim() || fallbackRoot;
+    setCardFetchingKey(key);
+    try {
+      const res = await fetchGatewayModels(base, current.apiKey.trim(), current.useLocalProxy);
+      if (!res.ok) {
+        setStatusMap((prev) => ({
+          ...prev,
+          [key]: { ok: false, latencyMs: res.latencyMs, message: res.error || `Gagal Fetch Models dari ${base}` },
+        }));
+        return;
+      }
+      setCardDiscoveredModels((prev) => ({ ...prev, [key]: res.models }));
+      const filteredCount =
+        key === 'video'
+          ? res.models.filter((m) => m.videoOutput || /(kling|wan|seedance|hailuo|minimax|veo|sora|vidu|video|i2v|t2v|runway|luma)/i.test(m.id)).length
+          : key === 'image'
+            ? res.models.filter((m) => m.imageOutput || /(image|imagen|flux|dall|banana|sd3|seedream|kling-image)/i.test(m.id)).length
+            : res.models.length;
+      setStatusMap((prev) => ({
+        ...prev,
+        [key]: {
+          ok: true,
+          latencyMs: res.latencyMs,
+          message: `LIVE OK (${res.latencyMs} ms) - Ditemukan ${res.models.length} model total (${filteredCount} cocok untuk ${key.toUpperCase()}). Klik salah satu chip model di bawah untuk langsung memilih.`,
+        },
+      }));
+    } finally {
+      setCardFetchingKey(null);
+    }
+  };
+
   const getSuggestedModelsForCategory = (
     key: keyof AIProvidersConfig,
     catalogModels: string[]
   ): string[] => {
     const merged = new Set<string>();
-    if (key === 'image' && (hasAntigravity || gatewayBaseUrl.includes('9router'))) {
+    const cardModels = cardDiscoveredModels[key] || [];
+    const filterByCategory = (list: DiscoveredGatewayModel[]) => {
+      if (key === 'script') return list;
+      if (key === 'image') {
+        const matched = list.filter(
+          (m) => m.imageOutput || /(image|imagen|flux|dall|banana|sd3|seedream|kling-image|wan.*image)/i.test(m.id)
+        );
+        return matched.length > 0 ? matched : list;
+      }
+      if (key === 'video') {
+        const matched = list.filter(
+          (m) => m.videoOutput || /(kling|wan|seedance|hailuo|minimax|veo|sora|vidu|video|i2v|t2v|runway|luma)/i.test(m.id)
+        );
+        return matched.length > 0 ? matched : list;
+      }
+      return list.filter((m) => m.audioOutput || /(tts|speech|audio|voice|eleven)/i.test(m.id));
+    };
+
+    filterByCategory(cardModels).forEach((m) => merged.add(m.id));
+    if (key === 'image' && (hasAntigravity || gatewayBaseUrl.includes('9router')) && config.image.provider === 'custom') {
       merged.add('ag/gemini-3.1-flash-image');
     }
-    if (key === 'video' && gatewayBaseUrl.includes('9router')) {
+    if (key === 'video' && gatewayBaseUrl.includes('9router') && config.video.provider === 'custom') {
       merged.add('vertex/veo-3.1-generate-preview');
       merged.add('openrouter/bytedance/seedance-2.0');
       merged.add('xai/grok-imagine-video');
       merged.add('grok-web/grok-video');
       merged.add('veoaifree-web/veo');
     }
-    if (key === 'voice' && gatewayBaseUrl.includes('9router')) {
+    if (key === 'voice' && gatewayBaseUrl.includes('9router') && config.voice.provider === 'custom') {
       merged.add('edge-tts/en-US-AriaNeural');
       merged.add('edge-tts/en-US-GuyNeural');
       merged.add('edge-tts/id-ID-GadisNeural');
@@ -279,21 +345,7 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
       merged.add('google-tts/en');
       merged.add('google-tts/id');
     }
-    if (key === 'script') {
-      discoveredModels.forEach((m) => merged.add(m.id));
-    } else if (key === 'image') {
-      discoveredModels
-        .filter((m) => m.imageOutput || /(image|imagen|flux|dall|banana|sd3|seedream)/i.test(m.id))
-        .forEach((m) => merged.add(m.id));
-    } else if (key === 'video') {
-      discoveredModels
-        .filter((m) => m.videoOutput || /(video|veo|sora|kling|runway|luma|wan|seedance)/i.test(m.id))
-        .forEach((m) => merged.add(m.id));
-    } else if (key === 'voice' || key === 'sfx') {
-      discoveredModels
-        .filter((m) => m.audioOutput || /(tts|speech|audio|voice|eleven)/i.test(m.id))
-        .forEach((m) => merged.add(m.id));
-    }
+    filterByCategory(discoveredModels).forEach((m) => merged.add(m.id));
     catalogModels.forEach((m) => merged.add(m));
     return Array.from(merged);
   };
@@ -458,15 +510,33 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                       <div className="text-[11px] text-[#858E9D]">{desc}</div>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={isTesting}
-                    onClick={() => void handleTest(key)}
-                    className="flex items-center gap-1.5 px-3 py-1 rounded text-[11px] font-medium bg-[#1C212B] hover:bg-[#26262C] text-[#DCE1EA] border border-[#2C3342] self-start sm:self-auto disabled:opacity-50"
-                  >
-                    {isTesting && <Loader2 className="w-3 h-3 animate-spin" />}
-                    <span>{isTesting ? 'Testing Live...' : t(locale, 'testConnection')}</span>
-                  </button>
+                  <div className="flex items-center gap-2 self-start sm:self-auto">
+                    {['custom', 'powertokens', 'openai', 'openrouter', 'ollama'].includes(current.provider) && (
+                      <button
+                        type="button"
+                        disabled={cardFetchingKey === key}
+                        onClick={() => void handleFetchCardModels(key)}
+                        title="Fetch active models directly from this card's API endpoint"
+                        className="flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-medium bg-[#14231C] hover:bg-[#1B3328] text-[#7CF0BE] border border-[#254A39] disabled:opacity-50"
+                      >
+                        {cardFetchingKey === key ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <RefreshCw className="w-3 h-3" />
+                        )}
+                        <span>{cardFetchingKey === key ? 'Fetching...' : 'Fetch Models'}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={isTesting}
+                      onClick={() => void handleTest(key)}
+                      className="flex items-center gap-1.5 px-3 py-1 rounded text-[11px] font-medium bg-[#1C212B] hover:bg-[#26262C] text-[#DCE1EA] border border-[#2C3342] disabled:opacity-50"
+                    >
+                      {isTesting && <Loader2 className="w-3 h-3 animate-spin" />}
+                      <span>{isTesting ? 'Testing Live...' : t(locale, 'testConnection')}</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -700,6 +770,55 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                             : ' API Key ElevenLabs resmi berawalan sk_... (51 karakter) atau 32 karakter (legacy).'}
                         </span>
                       </div>
+                    </div>
+                  )}
+
+                {/* Live Fetched Model Chips for Direct Selection */}
+                {(cardDiscoveredModels[key]?.length || 0) > 0 && (
+                  <div className="space-y-1.5 pt-1">
+                    <div className="text-[10px] font-mono uppercase text-[#7CF0BE]">
+                      Live Active Models from Endpoint (klik untuk pilih):
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1">
+                      {getSuggestedModelsForCategory(key, [])
+                        .slice(0, 32)
+                        .map((modelId) => {
+                          const active = current.model === modelId;
+                          return (
+                            <button
+                              key={modelId}
+                              type="button"
+                              onClick={() => updateCategory(key, { model: modelId })}
+                              className={`px-2 py-0.5 rounded font-mono text-[10px] border transition-colors ${
+                                active
+                                  ? 'bg-[#272013] border-[#E5A93B] text-[#F6CC76] font-semibold'
+                                  : 'bg-[#0D0F12] border-[#262B36] text-[#B8C0CE] hover:border-[#6EE2AF]/60 hover:text-white'
+                              }`}
+                            >
+                              {modelId}
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
+
+                {/* PowerTokens Direct Prefix Guardrail */}
+                {(current.provider === 'powertokens' || (current.baseUrl || '').includes('powertokens.ai')) &&
+                  /^pt\//i.test(current.model.trim()) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded bg-[#272013] border border-[#E5A93B]/60 text-[11px] text-[#F6CC76]">
+                      <span>
+                        Prefix <code className="font-mono text-white">pt/</code> hanya dipakai di 9router. Saat memanggil PowerTokens langsung (<code className="font-mono text-white">api.powertokens.ai</code>), gunakan nama model tanpa <code className="font-mono text-white">pt/</code> (atau klik <strong>Fetch Models</strong> di kanan atas kartu ini).
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateCategory(key, { model: current.model.trim().replace(/^pt\//i, '') })
+                        }
+                        className="px-2.5 py-1 rounded bg-[#E5A93B] hover:bg-[#F0BA52] text-[#0A0A0B] font-semibold text-[10.5px] shrink-0"
+                      >
+                        Hapus Prefix pt/
+                      </button>
                     </div>
                   )}
 

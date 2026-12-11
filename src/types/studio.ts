@@ -379,6 +379,7 @@ export type ScriptProviderId =
   | 'gemini'
   | 'anthropic'
   | 'openrouter'
+  | 'powertokens'
   | 'ollama'
   | 'custom';
 
@@ -386,6 +387,7 @@ export type ImageProviderId =
   | 'demo'
   | 'openai'
   | 'gemini'
+  | 'powertokens'
   | 'fal'
   | 'replicate'
   | 'stability'
@@ -394,6 +396,7 @@ export type ImageProviderId =
 
 export type VideoProviderId =
   | 'demo'
+  | 'powertokens'
   | 'kling'
   | 'runway'
   | 'luma'

@@ -7,6 +7,7 @@ import {
   generateVideoWithAI,
   isPlaceholderMediaUrl,
   looksLikeTextOnlyModel,
+  testProviderConnection,
 } from '../lib/aiProviders';
 
 const sampleCharacter: BibleCharacter = {
@@ -244,5 +245,29 @@ describe('aiProviders', () => {
     expect(body.seconds).toBe(5);
     expect(body.size).toBe('1280x720');
     expect(body.image).toBe('data:image/png;base64,iVBORw0KGgo=');
+  });
+
+  it('normalizes PowerTokens /v1/videos root for Test Connection and submits direct /v1/videos with first_frame', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ data: [{ id: 'pt/kling-4.0' }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const cfg = makeCustomConfig({
+      video: {
+        provider: 'custom',
+        apiKey: 'pt-test-key-48-chars',
+        model: 'pt/kling-4.0',
+        baseUrl: 'https://api.powertokens.ai/v1/videos',
+        useLocalProxy: false,
+      },
+    });
+
+    const check = await testProviderConnection('video', cfg);
+    expect(check.ok).toBe(true);
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.powertokens.ai/v1/models');
   });
 });

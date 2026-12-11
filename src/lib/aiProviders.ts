@@ -563,7 +563,7 @@ function resolveGatewayEndpoint(baseUrl: string | undefined, defaultUrl: string,
   const clean = (baseUrl || '').trim().replace(/\/$/, '');
   if (!clean) return defaultUrl;
   if (clean.endsWith(suffix)) return clean;
-  if (/\/(chat\/completions|images\/generations|videos\/generations|audio\/speech|sound-effects|prompt|inpaint)$/.test(clean)) {
+  if (/\/(chat\/completions|images\/generations|videos\/generations|videos|videos\/text2video|videos\/image2video|videos\/omni-video|audio\/speech|sound-effects|prompt|inpaint)$/.test(clean)) {
     return clean;
   }
   return `${clean}${suffix}`;
@@ -572,8 +572,12 @@ function resolveGatewayEndpoint(baseUrl: string | undefined, defaultUrl: string,
 function resolveGatewayRoot(baseUrl: string | undefined, fallbackRoot: string): string {
   const clean = (baseUrl || '').trim().replace(/\/$/, '');
   if (!clean) return fallbackRoot.replace(/\/$/, '');
+  // Handle PowerTokens / Kling dedicated routes like https://api.powertokens.ai/kling/v1/videos/image2video -> https://api.powertokens.ai/v1
+  if (/\/kling\/v1\/videos(\/.*)?$/i.test(clean)) {
+    return clean.replace(/\/kling\/v1\/videos(\/.*)?$/i, '/v1');
+  }
   return clean.replace(
-    /\/(chat\/completions|images\/generations|videos\/generations|audio\/speech|audio\/sound-effects|sound-effects|models)$/,
+    /\/(chat\/completions|images\/generations|videos\/generations|videos\/text2video|videos\/image2video|videos\/omni-video|videos|audio\/speech|audio\/sound-effects|sound-effects|models)$/,
     ''
   );
 }
@@ -2343,14 +2347,25 @@ function extractAnyVideoUrl(payload: unknown): string {
   if (!payload || typeof payload !== 'object') return '';
   const obj = payload as {
     videoUrl?: string;
+    video_url?: string;
     url?: string;
     video?: { url?: string; b64_json?: string; mime_type?: string; uri?: string };
     videos?: Array<{ url?: string; b64_json?: string; mime_type?: string; uri?: string }>;
+    result?: { url?: string; video_url?: string; videoUrl?: string; videos?: Array<{ url?: string }> };
+    task_result?: { videos?: Array<{ url?: string }> };
     data?:
-      | Array<{ url?: string; b64_json?: string }>
-      | { task_result?: { videos?: Array<{ url?: string }> } };
+      | Array<{ url?: string; video_url?: string; b64_json?: string }>
+      | {
+          url?: string;
+          video_url?: string;
+          videoUrl?: string;
+          output?: string | string[] | { url?: string; video_url?: string };
+          result?: { url?: string; video_url?: string; videos?: Array<{ url?: string }> };
+          task_result?: { videos?: Array<{ url?: string }> };
+          videos?: Array<{ url?: string }>;
+        };
     assets?: { video?: string };
-    output?: string[] | string;
+    output?: string[] | string | { url?: string; video_url?: string; video?: string };
     response?: {
       videos?: Array<{ gcsUri?: string; uri?: string; bytesBase64Encoded?: string; mimeType?: string }>;
       generateVideoResponse?: {
@@ -2362,6 +2377,7 @@ function extractAnyVideoUrl(payload: unknown): string {
   };
 
   if (obj.videoUrl) return obj.videoUrl;
+  if (obj.video_url) return obj.video_url;
   if (obj.url && !obj.url.includes('/status')) return obj.url;
   if (obj.video?.url) return obj.video.url;
   if (obj.video?.uri) return obj.video.uri;
@@ -2374,16 +2390,40 @@ function extractAnyVideoUrl(payload: unknown): string {
     if (v0.uri) return v0.uri;
     if (v0.b64_json) return `data:${v0.mime_type || 'video/mp4'};base64,${v0.b64_json}`;
   }
+  if (obj.result?.video_url) return obj.result.video_url;
+  if (obj.result?.videoUrl) return obj.result.videoUrl;
+  if (obj.result?.url) return obj.result.url;
+  if (obj.result?.videos?.[0]?.url) return obj.result.videos[0].url;
+  if (obj.task_result?.videos?.[0]?.url) return obj.task_result.videos[0].url;
   if (Array.isArray(obj.data) && obj.data[0]) {
+    if (obj.data[0].video_url) return obj.data[0].video_url;
     if (obj.data[0].url) return obj.data[0].url;
     if (obj.data[0].b64_json) return `data:video/mp4;base64,${obj.data[0].b64_json}`;
   }
-  if (obj.data && !Array.isArray(obj.data) && obj.data.task_result?.videos?.[0]?.url) {
-    return obj.data.task_result.videos[0].url;
+  if (obj.data && !Array.isArray(obj.data) && typeof obj.data === 'object') {
+    if (obj.data.video_url) return obj.data.video_url;
+    if (obj.data.videoUrl) return obj.data.videoUrl;
+    if (obj.data.url && !obj.data.url.includes('/status')) return obj.data.url;
+    if (obj.data.task_result?.videos?.[0]?.url) return obj.data.task_result.videos[0].url;
+    if (obj.data.videos?.[0]?.url) return obj.data.videos[0].url;
+    if (obj.data.result?.video_url) return obj.data.result.video_url;
+    if (obj.data.result?.url) return obj.data.result.url;
+    if (obj.data.result?.videos?.[0]?.url) return obj.data.result.videos[0].url;
+    if (typeof obj.data.output === 'string' && /^https?:\/\//i.test(obj.data.output)) return obj.data.output;
+    if (Array.isArray(obj.data.output) && typeof obj.data.output[0] === 'string') return obj.data.output[0];
+    if (obj.data.output && typeof obj.data.output === 'object' && !Array.isArray(obj.data.output)) {
+      if (obj.data.output.video_url) return obj.data.output.video_url;
+      if (obj.data.output.url) return obj.data.output.url;
+    }
   }
   if (obj.assets?.video) return obj.assets.video;
   if (Array.isArray(obj.output) && typeof obj.output[0] === 'string') return obj.output[0];
   if (typeof obj.output === 'string' && obj.output) return obj.output;
+  if (obj.output && typeof obj.output === 'object' && !Array.isArray(obj.output)) {
+    if (obj.output.video_url) return obj.output.video_url;
+    if (obj.output.url) return obj.output.url;
+    if (obj.output.video) return obj.output.video;
+  }
 
   const sample = obj.response?.generateVideoResponse?.generatedSamples?.[0]?.video;
   if (sample?.bytesBase64Encoded) {
@@ -2787,12 +2827,13 @@ export async function generateVideoWithAI(
     };
   }
 
-  // 7. Custom / 9router Video Gateway (veoaifree-web/veo, veoaifree-web/seedance, vertex/veo-3.1, openrouter, xai, grok-web)
+  // 7. Custom / 9router / PowerTokens / OpenAI-compatible Video Gateway (/v1/videos or /v1/videos/generations)
   const defaultVideoUrl = `${getDefaultGatewayBaseUrl()}/videos/generations`;
   const targetUrl = resolveGatewayEndpoint(cfg.baseUrl, defaultVideoUrl, '/videos/generations');
+  const isUnifiedVideosEndpoint = /\/videos$/i.test(targetUrl);
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
+    ...(cfg.apiKey?.trim() ? { Authorization: `Bearer ${cfg.apiKey.trim()}` } : {}),
   };
   const res = await callUpstream({
     url: targetUrl,
@@ -2802,13 +2843,15 @@ export async function generateVideoWithAI(
       prompt: compiled.fullPrompt,
       negative_prompt: compiled.negativePrompt,
       ...(mode === 'img2vid' && realShotImg
-        ? { image_url: realShotImg, image: realShotImg }
+        ? isUnifiedVideosEndpoint
+          ? { first_frame: realShotImg, image_url: realShotImg, image: realShotImg }
+          : { image_url: realShotImg, image: realShotImg }
         : {}),
       ...(realRefs.length > 0 ? { reference_images: realRefs.slice(0, 4) } : {}),
       seed: compiled.lockedSeed,
       aspect_ratio: aspectRatio,
       size: sizePx,
-      seconds: clipSeconds,
+      seconds: isUnifiedVideosEndpoint ? String(clipSeconds) : clipSeconds,
       duration: clipSeconds,
     },
     useLocalProxy: cfg.useLocalProxy,
@@ -2817,21 +2860,38 @@ export async function generateVideoWithAI(
   if (!res.ok) {
     const baseErr = extractUpstreamErrorMessage(res.data, res.status, 'Video Gateway failed');
     const hint = looksLikeTextOnlyModel(cfg.model)
-      ? ` Catatan: "${cfg.model}" adalah model chat/teks. Untuk video di 9router gunakan "veoaifree-web/veo" (VEO 3.1 Free), "veoaifree-web/seedance", atau hubungkan Fal.ai / Kling / Runway / Veo.`
+      ? ` Catatan: "${cfg.model}" adalah model chat/teks. Gunakan model video (mis. pt/kling-4.0, vertex/veo-3.1-generate-preview, fal-ai/kling-video, atau kling-v2-master).`
       : '';
     throw new Error(`${baseErr} [Model: ${cfg.model} | Endpoint: ${targetUrl}].${hint}`);
   }
 
   let videoUrl = extractAnyVideoUrl(res.data);
 
-  // Async job polling (/videos/{id}) for Vertex Veo, OpenRouter, xAI, etc.
+  // Async job polling (/videos/{id}) for PowerTokens, OpenAI Sora, New-API, Vertex Veo, OpenRouter, xAI, etc.
   if (!videoUrl && res.data && typeof res.data === 'object') {
-    const job = res.data as { id?: string; request_id?: string; task_id?: string };
-    const jobId = job.id || job.request_id || job.task_id;
+    const job = res.data as {
+      id?: string;
+      request_id?: string;
+      task_id?: string;
+      data?: string | { id?: string; task_id?: string; request_id?: string };
+    };
+    const nestedData = job.data && typeof job.data === 'object' ? job.data : undefined;
+    const jobId =
+      job.id ||
+      job.task_id ||
+      job.request_id ||
+      nestedData?.task_id ||
+      nestedData?.id ||
+      nestedData?.request_id ||
+      (typeof job.data === 'string' && !job.data.startsWith('http') ? job.data : undefined);
+
     if (jobId) {
       const pollBase = targetUrl.replace(/\/generations\/?$/, '');
       const pollUrl = `${pollBase}/${encodeURIComponent(jobId)}`;
-      for (let attempt = 0; attempt < maxPollAttempts; attempt++) {
+      const extendedPollAttempts = 75; // up to 5 minutes (75 * 4s) for Kling 4.0 / Veo 3.1 / Seedance
+      let transientPollErrors = 0;
+
+      for (let attempt = 0; attempt < extendedPollAttempts; attempt++) {
         await new Promise((r) => setTimeout(r, 4000));
         const pollRes = await callUpstream({
           url: pollUrl,
@@ -2840,16 +2900,49 @@ export async function generateVideoWithAI(
           useLocalProxy: cfg.useLocalProxy,
         });
         if (!pollRes.ok) {
+          if ((pollRes.status === 429 || pollRes.status >= 500) && transientPollErrors < 5) {
+            transientPollErrors++;
+            continue;
+          }
           throw new Error(extractUpstreamErrorMessage(pollRes.data, pollRes.status, `Video polling failed (${jobId})`));
         }
+        transientPollErrors = 0;
         videoUrl = extractAnyVideoUrl(pollRes.data);
         if (videoUrl) break;
+
+        const pObj = pollRes.data as {
+          status?: string;
+          state?: string;
+          task_status?: string;
+          data?: { status?: string; state?: string; task_status?: string };
+        };
         const statusText = String(
-          (pollRes.data as { status?: string; state?: string })?.status ||
-            (pollRes.data as { state?: string })?.state ||
+          pObj?.status ||
+            pObj?.state ||
+            pObj?.task_status ||
+            pObj?.data?.status ||
+            pObj?.data?.task_status ||
+            pObj?.data?.state ||
             ''
         ).toLowerCase();
-        if (statusText === 'failed' || statusText === 'error' || statusText === 'cancelled') {
+
+        if (statusText === 'completed' || statusText === 'succeeded' || statusText === 'succeed' || statusText === 'success') {
+          // OpenAI / New-API /v1/videos/{id}/content binary MP4 fallback when JSON has no direct URL
+          const contentRes = await callUpstream({
+            url: `${pollUrl}/content`,
+            method: 'GET',
+            headers,
+            useLocalProxy: cfg.useLocalProxy,
+            responseType: 'base64',
+          });
+          const cd = contentRes.data as { base64?: string; contentType?: string };
+          if (contentRes.ok && cd?.base64) {
+            videoUrl = `data:${cd.contentType || 'video/mp4'};base64,${cd.base64}`;
+            break;
+          }
+        }
+
+        if (statusText === 'failed' || statusText === 'error' || statusText === 'cancelled' || statusText === 'canceled') {
           throw new Error(extractUpstreamErrorMessage(pollRes.data, 500, `Video job ${jobId} failed`));
         }
       }

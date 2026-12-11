@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   CheckCircle2,
   Cpu,
+  Eye,
+  EyeOff,
   FileText,
   Globe,
   Image as ImageIcon,
@@ -80,6 +82,7 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
     Record<string, { ok: boolean; message: string; latencyMs?: number; warning?: string }>
   >({});
   const [testingKey, setTestingKey] = useState<string | null>(null);
+  const [revealedKeys, setRevealedKeys] = useState<Record<string, boolean>>({});
   const [gatewayBaseUrl, setGatewayBaseUrl] = useState(() => {
     const saved = (config.script.baseUrl || config.image.baseUrl || '').trim();
     if (saved) {
@@ -381,13 +384,29 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                 <KeyRound className="w-3 h-3" />
                 <span>Custom API Key (9router / Bearer Token)</span>
               </label>
-              <input
-                type="password"
-                value={gatewayApiKey}
-                onChange={(e) => setGatewayApiKey(e.target.value)}
-                placeholder="Paste your 9router or custom gateway API key..."
-                className="w-full rounded bg-[#0B0B0D] border border-[#2D2D34] focus:border-[#E5A93B] focus:outline-none px-2.5 py-1.5 font-mono text-[11px] text-[#ECEFF4]"
-              />
+              <div className="relative">
+                <input
+                  type={revealedKeys['gateway'] ? 'text' : 'password'}
+                  value={gatewayApiKey}
+                  onChange={(e) => setGatewayApiKey(e.target.value)}
+                  placeholder="Paste your 9router or custom gateway API key..."
+                  className="w-full rounded bg-[#0B0B0D] border border-[#2D2D34] focus:border-[#E5A93B] focus:outline-none pl-2.5 pr-8 py-1.5 font-mono text-[11px] text-[#ECEFF4]"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRevealedKeys((prev) => ({ ...prev, gateway: !prev.gateway }))
+                  }
+                  title={revealedKeys['gateway'] ? 'Hide API Key' : 'Show API Key'}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[#7C8594] hover:text-[#ECEFF4]"
+                >
+                  {revealedKeys['gateway'] ? (
+                    <EyeOff className="w-3.5 h-3.5" />
+                  ) : (
+                    <Eye className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -502,22 +521,49 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
 
                   {/* Custom API Key */}
                   <div className="space-y-1">
-                    <label className="text-[10px] font-mono uppercase text-[#7C8594] flex items-center gap-1">
-                      <KeyRound className="w-3 h-3" />
-                      <span>Custom API Key</span>
+                    <label className="text-[10px] font-mono uppercase text-[#7C8594] flex items-center justify-between gap-1">
+                      <span className="flex items-center gap-1">
+                        <KeyRound className="w-3 h-3" />
+                        <span>Custom API Key</span>
+                      </span>
+                      {!isDemo && current.apiKey.trim().length > 0 && (
+                        <span className="text-[9px] text-[#667084]">
+                          {current.apiKey.trim().length} chars
+                        </span>
+                      )}
                     </label>
-                    <input
-                      type="password"
-                      value={current.apiKey}
-                      disabled={isDemo}
-                      onChange={(e) => updateCategory(key, { apiKey: e.target.value })}
-                      placeholder={
-                        isDemo
-                          ? 'No key needed in local mode'
-                          : 'Paste API key (or 9router key)...'
-                      }
-                      className="w-full rounded bg-[#0D0F12] border border-[#262B36] focus:border-[#E5A93B] focus:outline-none px-2.5 py-1.5 font-mono text-[11px] text-[#ECEFF4] disabled:opacity-40"
-                    />
+                    <div className="relative">
+                      <input
+                        type={revealedKeys[key] ? 'text' : 'password'}
+                        value={current.apiKey}
+                        disabled={isDemo}
+                        onChange={(e) => updateCategory(key, { apiKey: e.target.value })}
+                        placeholder={
+                          isDemo
+                            ? 'No key needed in local mode'
+                            : current.provider === 'elevenlabs' || current.provider === 'elevenlabs-sfx'
+                              ? 'Paste ElevenLabs key (sk_..., 51 chars)...'
+                              : 'Paste API key (or 9router key)...'
+                        }
+                        className="w-full rounded bg-[#0D0F12] border border-[#262B36] focus:border-[#E5A93B] focus:outline-none pl-2.5 pr-8 py-1.5 font-mono text-[11px] text-[#ECEFF4] disabled:opacity-40"
+                      />
+                      {!isDemo && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRevealedKeys((prev) => ({ ...prev, [key]: !prev[key] }))
+                          }
+                          title={revealedKeys[key] ? 'Hide API Key' : 'Show API Key'}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-[#7C8594] hover:text-[#ECEFF4]"
+                        >
+                          {revealedKeys[key] ? (
+                            <EyeOff className="w-3.5 h-3.5" />
+                          ) : (
+                            <Eye className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {/* Custom Base URL / Gateway Override */}
@@ -638,6 +684,36 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                       </button>
                     </div>
                   )}
+
+                {/* ElevenLabs Key Length / Model Guardrail */}
+                {(current.provider === 'elevenlabs' || current.provider === 'elevenlabs-sfx') &&
+                  current.apiKey.trim().length > 0 &&
+                  current.apiKey.trim().length !== 51 &&
+                  current.apiKey.trim().length !== 32 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded bg-[#272013] border border-[#E5A93B]/60 text-[11px] text-[#F6CC76]">
+                      <div className="flex items-start gap-2">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-[#E5A93B] mt-0.5" />
+                        <span>
+                          API Key di kolom ini panjangnya <code className="font-mono text-white">{current.apiKey.trim().length}</code> karakter (biasanya sisa key 9router/provider lain). API Key resmi ElevenLabs panjangnya tepat <code className="font-mono text-white">51</code> karakter berawalan <code className="font-mono text-white">sk_...</code> (ambil di elevenlabs.io -&gt; Developers -&gt; API Keys).
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                {current.provider === 'elevenlabs' && current.model === 'eleven_v4' && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded bg-[#272013] border border-[#E5A93B]/60 text-[11px] text-[#F6CC76]">
+                    <span>
+                      Model <code className="font-mono text-white">eleven_v4</code> bukan ID model API resmi ElevenLabs. Pakai <code className="font-mono text-white">eleven_multilingual_v2</code>, <code className="font-mono text-white">eleven_flash_v2_5</code>, atau <code className="font-mono text-white">eleven_v3</code>.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => updateCategory('voice', { model: 'eleven_multilingual_v2' })}
+                      className="px-2.5 py-1 rounded bg-[#E5A93B] hover:bg-[#F0BA52] text-[#0A0A0B] font-semibold text-[10.5px] shrink-0"
+                    >
+                      Pakai eleven_multilingual_v2
+                    </button>
+                  </div>
+                )}
 
                 {/* Footer Row */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-[11px] text-[#7D8696]">

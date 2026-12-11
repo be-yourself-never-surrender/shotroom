@@ -327,7 +327,7 @@ export const PROVIDER_CATALOG = {
       id: 'elevenlabs',
       label: 'ElevenLabs (Voice Cloning & Acting)',
       defaultModel: 'eleven_multilingual_v2',
-      models: ['eleven_multilingual_v2', 'eleven_flash_v2_5', 'eleven_turbo_v2_5'],
+      models: ['eleven_multilingual_v2', 'eleven_flash_v2_5', 'eleven_turbo_v2_5', 'eleven_v3'],
       needsKey: true,
       note: 'Lock a unique Voice ID per character in Casting & Continuity Bible (auto-resolves available voices from your ElevenLabs account).',
     },
@@ -451,6 +451,25 @@ function extractUpstreamErrorMessage(data: unknown, status: number, fallback: st
       const v = obj[k];
       if (typeof v === 'string' && v.trim()) {
         return `HTTP ${status}: ${v.trim().slice(0, 260)}`;
+      }
+      // Handle nested detail object (ElevenLabs / FastAPI format: { detail: { message, status } })
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        const nestedMsg = (v as Record<string, unknown>).message;
+        const nestedStatus = (v as Record<string, unknown>).status;
+        if (typeof nestedMsg === 'string' && nestedMsg.trim()) {
+          return `HTTP ${status}: ${nestedMsg.trim().slice(0, 260)}`;
+        }
+        if (typeof nestedStatus === 'string' && nestedStatus.trim()) {
+          return `HTTP ${status}: ${nestedStatus.trim().slice(0, 260)}`;
+        }
+      }
+      // Handle Pydantic / FastAPI validation array: { detail: [{ msg: "..." }] }
+      if (Array.isArray(v) && v.length > 0) {
+        const first = v[0] as Record<string, unknown>;
+        const arrMsg = typeof first === 'string' ? first : first?.msg || first?.message;
+        if (typeof arrMsg === 'string' && arrMsg.trim()) {
+          return `HTTP ${status}: ${arrMsg.trim().slice(0, 260)}`;
+        }
       }
     }
   }
@@ -2900,18 +2919,23 @@ export async function generateVoiceWithAI(
         ? shot.voice.voiceId
         : cfg.extraVoiceId || (isMaleSpeaker ? 'JBFqnCBsd6RMkjVDRZzb' : 'EXAVITQu4vr4xnSDxMaL');
 
+    const trimmedElevenKey = cfg.apiKey.trim();
+    const resolvedElevenModel =
+      cfg.model && cfg.model.startsWith('eleven_') && cfg.model !== 'eleven_v4'
+        ? cfg.model
+        : 'eleven_multilingual_v2';
+
     const callElevenTts = async (vId: string) =>
       callUpstream({
         url: `${elevenRoot}/v1/text-to-speech/${encodeURIComponent(vId)}`,
         headers: {
           'Content-Type': 'application/json',
-          'xi-api-key': cfg.apiKey,
+          'xi-api-key': trimmedElevenKey,
           Accept: 'audio/mpeg',
         },
         body: {
           text: shot.voice.text,
-          model_id:
-            cfg.model && cfg.model.startsWith('eleven_') ? cfg.model : 'eleven_multilingual_v2',
+          model_id: resolvedElevenModel,
           voice_settings: { stability: 0.55, similarity_boost: 0.8 },
         },
         useLocalProxy: cfg.useLocalProxy,
@@ -2925,7 +2949,7 @@ export async function generateVoiceWithAI(
       const voicesRes = await callUpstream({
         url: `${elevenRoot}/v1/voices`,
         method: 'GET',
-        headers: { 'xi-api-key': cfg.apiKey },
+        headers: { 'xi-api-key': trimmedElevenKey },
         useLocalProxy: cfg.useLocalProxy,
       });
       if (voicesRes.ok && voicesRes.data && typeof voicesRes.data === 'object') {
@@ -3054,7 +3078,7 @@ export async function generateSfxWithAI(
       url: `${elevenRoot}/v1/sound-generation`,
       headers: {
         'Content-Type': 'application/json',
-        'xi-api-key': cfg.apiKey,
+        'xi-api-key': cfg.apiKey.trim(),
         Accept: 'audio/mpeg',
       },
       body: {
@@ -3383,25 +3407,51 @@ export async function testProviderConnection(
     }
 
     if (cfg.provider === 'elevenlabs' || cfg.provider === 'elevenlabs-sfx') {
+      const cleanKey = cfg.apiKey.trim();
       const res = await callUpstream({
         url: 'https://api.elevenlabs.io/v1/user',
         method: 'GET',
-        headers: { 'xi-api-key': cfg.apiKey },
+        headers: { 'xi-api-key': cleanKey },
         useLocalProxy: cfg.useLocalProxy,
       });
       const ms = Math.round(performance.now() - startedAt);
       if (!res.ok) {
-        return { ok: false, latencyMs: ms, message: extractUpstreamErrorMessage(res.data, res.status, 'ElevenLabs auth failed') };
+        const errText = extractUpstreamErrorMessage(res.data, res.status, 'ElevenLabs auth failed');
+        // Scoped ElevenLabs API keys without user_read permission can still call /v1/voices & TTS/SFX!
+        if (res.status === 401 && /missing_permissions|user_read/i.test(errText)) {
+          const voicesCheck = await callUpstream({
+            url: 'https://api.elevenlabs.io/v1/voices',
+            method: 'GET',
+            headers: { 'xi-api-key': cleanKey },
+            useLocalProxy: cfg.useLocalProxy,
+          });
+          if (voicesCheck.ok) {
+            return {
+              ok: true,
+              latencyMs: Math.round(performance.now() - startedAt),
+              message: `LIVE OK (${Math.round(performance.now() - startedAt)} ms) - Scoped ElevenLabs API key valid (akses voices/TTS aktif).`,
+            };
+          }
+        }
+        const lengthHint =
+          cleanKey.length !== 51 && cleanKey.length !== 32
+            ? ` (API key kamu ${cleanKey.length} karakter - key ElevenLabs resmi harus 51 karakter berawalan "sk_...", bukan key 9router 64 karakter).`
+            : '';
+        return { ok: false, latencyMs: ms, message: `${errText}${lengthHint}` };
       }
       const sub = (res.data as { subscription?: { character_count?: number; character_limit?: number; tier?: string } })?.subscription;
       const quotaInfo =
         sub && typeof sub.character_limit === 'number' && typeof sub.character_count === 'number'
           ? ` (Sisa kredit: ${Math.max(0, sub.character_limit - sub.character_count).toLocaleString()} / ${sub.character_limit.toLocaleString()} karakter${sub.tier ? `, tier ${sub.tier}` : ''})`
           : '';
+      const modelWarn =
+        cfg.provider === 'elevenlabs' && cfg.model === 'eleven_v4'
+          ? ' Catatan: Model ID "eleven_v4" tidak tersedia di API ElevenLabs langsung; gunakan "eleven_multilingual_v2", "eleven_flash_v2_5", atau "eleven_v3".'
+          : '';
       return {
         ok: true,
         latencyMs: ms,
-        message: `LIVE OK (${ms} ms) - ElevenLabs API key valid${quotaInfo}.`,
+        message: `LIVE OK (${ms} ms) - ElevenLabs API key valid${quotaInfo}.${modelWarn}`,
       };
     }
 

@@ -327,9 +327,9 @@ export const PROVIDER_CATALOG = {
       id: 'elevenlabs',
       label: 'ElevenLabs (Voice Cloning & Acting)',
       defaultModel: 'eleven_multilingual_v2',
-      models: ['eleven_multilingual_v2', 'eleven_turbo_v2_5'],
+      models: ['eleven_multilingual_v2', 'eleven_flash_v2_5', 'eleven_turbo_v2_5'],
       needsKey: true,
-      note: 'Lock a unique Voice ID per character in Casting & Continuity Bible.',
+      note: 'Lock a unique Voice ID per character in Casting & Continuity Bible (auto-resolves available voices from your ElevenLabs account).',
     },
     {
       id: 'openai-tts',
@@ -369,10 +369,10 @@ export const PROVIDER_CATALOG = {
     {
       id: 'elevenlabs-sfx',
       label: 'ElevenLabs Sound Effects',
-      defaultModel: 'elevenlabs-sfx-v1',
-      models: ['elevenlabs-sfx-v1'],
+      defaultModel: 'eleven_text_to_sound_v2',
+      models: ['eleven_text_to_sound_v2', 'elevenlabs-sfx-v1'],
       needsKey: true,
-      note: 'Text-to-SFX foley and soundscapes synced to shot duration.',
+      note: 'Text-to-SFX foley and soundscapes synced to shot duration via ElevenLabs /v1/sound-generation.',
     },
     {
       id: 'fal-audio',
@@ -1405,7 +1405,7 @@ Return ONLY valid JSON array, no markdown fences.\n\nSCRIPT:\n${scriptText.slice
             scriptAppearances: item.appearances || 1,
             canvasPos: { x: 40 + idx * 238, y: 36 },
             voiceProfile: {
-              providerVoiceId: idx % 2 === 0 ? 'EXAVITQu4vr4xnSDxMaL' : 'TxGEqnHWrfWFTfGW9XjX',
+              providerVoiceId: idx % 2 === 0 ? 'EXAVITQu4vr4xnSDxMaL' : 'JBFqnCBsd6RMkjVDRZzb',
               tone: item.voiceTone || 'Natural cinematic delivery',
               pitch: idx % 2 === 0 ? 1.02 : 0.88,
               rate: 0.96,
@@ -1565,7 +1565,7 @@ Return ONLY valid JSON array, no markdown fences.\n\nSCRIPT:\n${scriptText.slice
       scriptAppearances: info.count,
       canvasPos: { x: 40 + idx * 238, y: 36 },
       voiceProfile: {
-        providerVoiceId: idx % 2 === 0 ? 'EXAVITQu4vr4xnSDxMaL' : 'TxGEqnHWrfWFTfGW9XjX',
+        providerVoiceId: idx % 2 === 0 ? 'EXAVITQu4vr4xnSDxMaL' : 'JBFqnCBsd6RMkjVDRZzb',
         tone: idx === 0 ? 'Measured, cinematic lead voice' : 'Distinctive supporting cadence',
         pitch: idx % 2 === 0 ? 1.02 : 0.87,
         rate: 0.96,
@@ -2485,7 +2485,7 @@ export async function generateVideoWithAI(
   }
 
   // 2. Google Veo Direct (Gemini API :predictLongRunning + operation polling)
-  if (cfg.provider === 'veo' && !cfg.baseUrl?.trim()) {
+  if (cfg.provider === 'veo' && (!cfg.baseUrl?.trim() || /googleapis\.com/i.test(cfg.baseUrl))) {
     const submitUrl = `https://generativelanguage.googleapis.com/v1beta/models/${cfg.model}:predictLongRunning?key=${encodeURIComponent(cfg.apiKey)}`;
     const instance: Record<string, unknown> = { prompt: compiled.fullPrompt };
     if (mode === 'img2vid' && realShotImg) {
@@ -2546,7 +2546,7 @@ export async function generateVideoWithAI(
   }
 
   // 3. Kling AI Direct (with full async task_id polling)
-  if (cfg.provider === 'kling' && !cfg.baseUrl?.trim()) {
+  if (cfg.provider === 'kling' && (!cfg.baseUrl?.trim() || /klingai\.com/i.test(cfg.baseUrl))) {
     const endpoint =
       mode === 'img2vid' && realShotImg
         ? 'https://api.klingai.com/v1/videos/image2video'
@@ -2602,7 +2602,7 @@ export async function generateVideoWithAI(
   }
 
   // 4. Runway Gen-4 / Gen-3 Direct (with full async /v1/tasks/{id} polling)
-  if (cfg.provider === 'runway' && !cfg.baseUrl?.trim()) {
+  if (cfg.provider === 'runway' && (!cfg.baseUrl?.trim() || /runwayml\.com/i.test(cfg.baseUrl))) {
     const headers = {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${cfg.apiKey}`,
@@ -2655,7 +2655,7 @@ export async function generateVideoWithAI(
   }
 
   // 5. Luma Dream Machine Ray 2 Direct (native keyframes.frame0 + polling)
-  if (cfg.provider === 'luma' && !cfg.baseUrl?.trim()) {
+  if (cfg.provider === 'luma' && (!cfg.baseUrl?.trim() || /lumalabs\.ai/i.test(cfg.baseUrl))) {
     const endpoint = 'https://api.lumalabs.ai/dream-machine/v1/generations';
     const headers = {
       'Content-Type': 'application/json',
@@ -2710,7 +2710,7 @@ export async function generateVideoWithAI(
   }
 
   // 6. Replicate Video Direct (prediction polling)
-  if (cfg.provider === 'replicate-video' && !cfg.baseUrl?.trim()) {
+  if (cfg.provider === 'replicate-video' && (!cfg.baseUrl?.trim() || /replicate\.com/i.test(cfg.baseUrl))) {
     const endpoint = `https://api.replicate.com/v1/models/${cfg.model}/predictions`;
     const headers = {
       'Content-Type': 'application/json',
@@ -2857,28 +2857,97 @@ export async function generateVoiceWithAI(
     throw new Error(`Voice AI (${cfg.provider}) belum memiliki API Key. Isi di tab Providers.`);
   }
 
-  if (cfg.provider === 'elevenlabs' && !cfg.baseUrl?.trim()) {
-    const voiceId = shot.voice.voiceId || cfg.extraVoiceId || 'EXAVITQu4vr4xnSDxMaL';
-    const res = await callUpstream({
-      url: `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`,
-      headers: {
-        'Content-Type': 'application/json',
-        'xi-api-key': cfg.apiKey,
-        Accept: 'audio/mpeg',
-      },
-      body: {
-        text: shot.voice.text,
-        model_id: cfg.model,
-        voice_settings: { stability: 0.55, similarity_boost: 0.8 },
-      },
-      useLocalProxy: cfg.useLocalProxy,
-      responseType: 'base64',
-    });
+  const decodeProxyBase64Error = (data: unknown, status: number, fallback: string): string => {
+    const obj = data as { base64?: string; error?: string };
+    if (obj?.error && typeof obj.error === 'string') {
+      try {
+        return extractUpstreamErrorMessage(JSON.parse(obj.error), status, fallback);
+      } catch {
+        return extractUpstreamErrorMessage(obj.error, status, fallback);
+      }
+    }
+    if (obj?.base64 && typeof obj.base64 === 'string') {
+      try {
+        const decoded = atob(obj.base64);
+        try {
+          return extractUpstreamErrorMessage(JSON.parse(decoded), status, fallback);
+        } catch {
+          return extractUpstreamErrorMessage(decoded, status, fallback);
+        }
+      } catch {
+        // ignore decode error
+      }
+    }
+    return extractUpstreamErrorMessage(data, status, fallback);
+  };
+
+  const isMaleSpeaker =
+    shot.voice.pitch < 0.94 ||
+    /\b(kairo|hyperion|orion|zeus|ares|hades|marcus|dante|david|leo|max|budi|andi|reza)\b/i.test(
+      shot.voice.speakerName || ''
+    );
+
+  // ElevenLabs Native TTS (always handles provider === 'elevenlabs', even if user entered api.elevenlabs.io or left a stale baseUrl)
+  if (cfg.provider === 'elevenlabs') {
+    const customBase = (cfg.baseUrl || '').trim().replace(/\/$/, '');
+    const elevenRoot =
+      customBase && !customBase.includes('9router') && !/\/audio\/speech/i.test(customBase)
+        ? customBase.replace(/\/v1(\/.*)?$/i, '')
+        : 'https://api.elevenlabs.io';
+
+    const preferredVoiceId =
+      shot.voice.voiceId && shot.voice.voiceId !== 'TxGEqnHWrfWFTfGW9XjX'
+        ? shot.voice.voiceId
+        : cfg.extraVoiceId || (isMaleSpeaker ? 'JBFqnCBsd6RMkjVDRZzb' : 'EXAVITQu4vr4xnSDxMaL');
+
+    const callElevenTts = async (vId: string) =>
+      callUpstream({
+        url: `${elevenRoot}/v1/text-to-speech/${encodeURIComponent(vId)}`,
+        headers: {
+          'Content-Type': 'application/json',
+          'xi-api-key': cfg.apiKey,
+          Accept: 'audio/mpeg',
+        },
+        body: {
+          text: shot.voice.text,
+          model_id:
+            cfg.model && cfg.model.startsWith('eleven_') ? cfg.model : 'eleven_multilingual_v2',
+          voice_settings: { stability: 0.55, similarity_boost: 0.8 },
+        },
+        useLocalProxy: cfg.useLocalProxy,
+        responseType: 'base64',
+      });
+
+    let res = await callElevenTts(preferredVoiceId);
+
+    // If hardcoded/deprecated voice ID returns 404/400/422, dynamically fetch user's real ElevenLabs voices and retry once
+    if (!res.ok && [400, 404, 422].includes(res.status)) {
+      const voicesRes = await callUpstream({
+        url: `${elevenRoot}/v1/voices`,
+        method: 'GET',
+        headers: { 'xi-api-key': cfg.apiKey },
+        useLocalProxy: cfg.useLocalProxy,
+      });
+      if (voicesRes.ok && voicesRes.data && typeof voicesRes.data === 'object') {
+        const list = ((voicesRes.data as { voices?: Array<{ voice_id?: string; labels?: { gender?: string } }> }).voices || [])
+          .filter((v) => v.voice_id);
+        const wantGender = isMaleSpeaker ? 'male' : 'female';
+        const picked =
+          list.find((v) => String(v.labels?.gender || '').toLowerCase() === wantGender)?.voice_id ||
+          list[0]?.voice_id;
+        if (picked && picked !== preferredVoiceId) {
+          res = await callElevenTts(picked);
+        }
+      }
+    }
+
     const d = res.data as { base64?: string; contentType?: string; error?: string };
-    if (!res.ok || !d.base64) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'ElevenLabs TTS failed'));
+    if (!res.ok || !d.base64) {
+      throw new Error(decodeProxyBase64Error(res.data, res.status, 'ElevenLabs TTS failed'));
+    }
     return {
       audioUrl: `data:${d.contentType || 'audio/mpeg'};base64,${d.base64}`,
-      providerUsed: `ElevenLabs (${cfg.model})`,
+      providerUsed: `ElevenLabs (${cfg.model || 'eleven_multilingual_v2'})`,
     };
   }
 
@@ -2893,11 +2962,6 @@ export async function generateVoiceWithAI(
   const isIndonesianDialogue =
     /\b(yang|tidak|ini|itu|kita|kamu|saya|aku|dan|dengan|untuk|dari|sudah|bisa|akan|harus|malam|hari|jangan|kenapa|apa)\b/i.test(
       shot.voice.text
-    );
-  const isMaleSpeaker =
-    shot.voice.pitch < 0.94 ||
-    /\b(kairo|hyperion|orion|zeus|ares|hades|marcus|dante|david|leo|max|budi|andi|reza)\b/i.test(
-      shot.voice.speakerName || ''
     );
 
   // Pick a distinct neural voice per character/language when using 9router's built-in free edge-tts
@@ -2922,30 +2986,6 @@ export async function generateVoiceWithAI(
         ? 'edge-tts/en-US-GuyNeural'
         : 'edge-tts/en-US-AriaNeural';
   }
-
-  const decodeProxyBase64Error = (data: unknown, status: number, fallback: string): string => {
-    const obj = data as { base64?: string; error?: string };
-    if (obj?.error && typeof obj.error === 'string') {
-      try {
-        return extractUpstreamErrorMessage(JSON.parse(obj.error), status, fallback);
-      } catch {
-        return extractUpstreamErrorMessage(obj.error, status, fallback);
-      }
-    }
-    if (obj?.base64 && typeof obj.base64 === 'string') {
-      try {
-        const decoded = atob(obj.base64);
-        try {
-          return extractUpstreamErrorMessage(JSON.parse(decoded), status, fallback);
-        } catch {
-          return extractUpstreamErrorMessage(decoded, status, fallback);
-        }
-      } catch {
-        // ignore decode error
-      }
-    }
-    return extractUpstreamErrorMessage(data, status, fallback);
-  };
 
   const callTts = async (modelToUse: string) =>
     callUpstream({
@@ -3002,23 +3042,52 @@ export async function generateSfxWithAI(
     throw new Error(`SFX AI (${cfg.provider}) belum memiliki API Key. Isi di tab Providers.`);
   }
 
-  if (cfg.provider === 'elevenlabs-sfx' && !cfg.baseUrl?.trim()) {
+  // ElevenLabs Native Sound Effects (always handles provider === 'elevenlabs-sfx', even if user entered api.elevenlabs.io or left a stale baseUrl)
+  if (cfg.provider === 'elevenlabs-sfx') {
+    const customBase = (cfg.baseUrl || '').trim().replace(/\/$/, '');
+    const elevenRoot =
+      customBase && !customBase.includes('9router') && !/\/audio\/sound-effects/i.test(customBase)
+        ? customBase.replace(/\/v1(\/.*)?$/i, '')
+        : 'https://api.elevenlabs.io';
+
     const res = await callUpstream({
-      url: 'https://api.elevenlabs.io/v1/sound-generation',
+      url: `${elevenRoot}/v1/sound-generation`,
       headers: {
         'Content-Type': 'application/json',
         'xi-api-key': cfg.apiKey,
+        Accept: 'audio/mpeg',
       },
       body: {
         text: shot.sfx.prompt || `Cinema foley sound effect: ${shot.sfx.preset}`,
-        duration_seconds: Math.min(12, Math.max(1, shot.duration)),
+        duration_seconds: Math.min(12, Math.max(0.5, Number(shot.duration) || 4)),
         prompt_influence: 0.45,
       },
       useLocalProxy: cfg.useLocalProxy,
       responseType: 'base64',
     });
     const d = res.data as { base64?: string; contentType?: string; error?: string };
-    if (!res.ok || !d.base64) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'ElevenLabs SFX failed'));
+    if (!res.ok || !d.base64) {
+      let errPayload: unknown = res.data;
+      if (d?.error && typeof d.error === 'string') {
+        try {
+          errPayload = JSON.parse(d.error);
+        } catch {
+          errPayload = d.error;
+        }
+      } else if (d?.base64 && typeof d.base64 === 'string') {
+        try {
+          const decoded = atob(d.base64);
+          try {
+            errPayload = JSON.parse(decoded);
+          } catch {
+            errPayload = decoded;
+          }
+        } catch {
+          // ignore
+        }
+      }
+      throw new Error(extractUpstreamErrorMessage(errPayload, res.status, 'ElevenLabs SFX failed'));
+    }
     return {
       audioUrl: `data:${d.contentType || 'audio/mpeg'};base64,${d.base64}`,
       providerUsed: 'ElevenLabs Sound Effects',
@@ -3324,7 +3393,16 @@ export async function testProviderConnection(
       if (!res.ok) {
         return { ok: false, latencyMs: ms, message: extractUpstreamErrorMessage(res.data, res.status, 'ElevenLabs auth failed') };
       }
-      return { ok: true, latencyMs: ms, message: `LIVE OK (${ms} ms) - ElevenLabs API key valid.` };
+      const sub = (res.data as { subscription?: { character_count?: number; character_limit?: number; tier?: string } })?.subscription;
+      const quotaInfo =
+        sub && typeof sub.character_limit === 'number' && typeof sub.character_count === 'number'
+          ? ` (Sisa kredit: ${Math.max(0, sub.character_limit - sub.character_count).toLocaleString()} / ${sub.character_limit.toLocaleString()} karakter${sub.tier ? `, tier ${sub.tier}` : ''})`
+          : '';
+      return {
+        ok: true,
+        latencyMs: ms,
+        message: `LIVE OK (${ms} ms) - ElevenLabs API key valid${quotaInfo}.`,
+      };
     }
 
     if (cfg.provider === 'replicate') {

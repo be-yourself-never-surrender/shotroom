@@ -233,7 +233,7 @@ export function parseScreenplayToProject(
           lockedSeed: hashSeed(`char-${key}`),
           canvasPos: { x: 40 + idx * 238, y: 36 },
           voiceProfile: {
-            providerVoiceId: idx === 0 ? 'EXAVITQu4vr4xnSDxMaL' : 'TxGEqnHWrfWFTfGW9XjX',
+            providerVoiceId: idx === 0 ? 'EXAVITQu4vr4xnSDxMaL' : 'JBFqnCBsd6RMkjVDRZzb',
             tone: idx === 0 ? 'Calm, reflective, intimate' : 'Measured, urgent, baritone',
             pitch: idx === 0 ? 1.02 : 0.86,
             rate: 0.96,

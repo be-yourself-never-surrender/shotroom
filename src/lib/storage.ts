@@ -205,6 +205,15 @@ export function loadProvidersConfig(): AIProvidersConfig {
         merged.model = 'procedural-foley-v1';
         merged.baseUrl = '';
       }
+      if (
+        (k === 'voice' && merged.provider === 'elevenlabs') ||
+        (k === 'sfx' && merged.provider === 'elevenlabs-sfx')
+      ) {
+        // Clear stale 9router or duplicate ElevenLabs baseUrl so native xi-api-key routes always execute
+        if (merged.baseUrl && /(9router|elevenlabs\.io)/i.test(merged.baseUrl)) {
+          merged.baseUrl = '';
+        }
+      }
       return merged;
     };
     return {

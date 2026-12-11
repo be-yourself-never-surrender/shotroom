@@ -157,6 +157,19 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
       ? 'edge-tts/en-US-AriaNeural'
       : 'gpt-4o-mini-tts';
 
+    const keepDedicatedVideo =
+      config.video.provider !== 'demo' &&
+      config.video.provider !== 'custom' &&
+      Boolean(config.video.apiKey?.trim());
+    const keepDedicatedVoice =
+      config.voice.provider !== 'demo' &&
+      config.voice.provider !== 'custom' &&
+      Boolean(config.voice.apiKey?.trim());
+    const keepDedicatedSfx =
+      config.sfx.provider !== 'demo' &&
+      config.sfx.provider !== 'custom' &&
+      Boolean(config.sfx.apiKey?.trim());
+
     onChange({
       script: {
         ...config.script,
@@ -177,48 +190,54 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
             : config.image.model,
         useLocalProxy: true,
       },
-      video: {
-        ...config.video,
-        provider: 'custom',
-        apiKey: key || config.video.apiKey,
-        baseUrl: `${cleanBase}/videos/generations`,
-        model:
-          config.video.provider === 'demo' ||
-          config.video.model === 'kling-v2-master' ||
-          looksLikeTextOnlyModel(config.video.model)
-            ? preferredVideoModel
-            : config.video.model,
-        useLocalProxy: true,
-      },
-      voice: {
-        ...config.voice,
-        provider: 'custom',
-        apiKey: key || config.voice.apiKey,
-        baseUrl: `${cleanBase}/audio/speech`,
-        model:
-          config.voice.provider === 'demo' ||
-          (is9Router && (!config.voice.model.includes('/') || config.voice.model === 'gpt-4o-mini-tts'))
-            ? preferredVoiceModel
-            : config.voice.model,
-        useLocalProxy: true,
-      },
-      sfx: is9Router
-        ? {
-            ...config.sfx,
-            provider: 'demo',
-            apiKey: '',
-            baseUrl: '',
-            model: 'procedural-foley-v1',
-            useLocalProxy: false,
-          }
+      video: keepDedicatedVideo
+        ? config.video
         : {
-            ...config.sfx,
+            ...config.video,
             provider: 'custom',
-            apiKey: key || config.sfx.apiKey,
-            baseUrl: `${cleanBase}/audio/sound-effects`,
-            model: config.sfx.provider === 'demo' ? 'elevenlabs-sfx-v1' : config.sfx.model,
+            apiKey: key || config.video.apiKey,
+            baseUrl: `${cleanBase}/videos/generations`,
+            model:
+              config.video.provider === 'demo' ||
+              config.video.model === 'kling-v2-master' ||
+              looksLikeTextOnlyModel(config.video.model)
+                ? preferredVideoModel
+                : config.video.model,
             useLocalProxy: true,
           },
+      voice: keepDedicatedVoice
+        ? config.voice
+        : {
+            ...config.voice,
+            provider: 'custom',
+            apiKey: key || config.voice.apiKey,
+            baseUrl: `${cleanBase}/audio/speech`,
+            model:
+              config.voice.provider === 'demo' ||
+              (is9Router && (!config.voice.model.includes('/') || config.voice.model === 'gpt-4o-mini-tts'))
+                ? preferredVoiceModel
+                : config.voice.model,
+            useLocalProxy: true,
+          },
+      sfx: keepDedicatedSfx
+        ? config.sfx
+        : is9Router
+          ? {
+              ...config.sfx,
+              provider: 'demo',
+              apiKey: '',
+              baseUrl: '',
+              model: 'procedural-foley-v1',
+              useLocalProxy: false,
+            }
+          : {
+              ...config.sfx,
+              provider: 'custom',
+              apiKey: key || config.sfx.apiKey,
+              baseUrl: `${cleanBase}/audio/sound-effects`,
+              model: config.sfx.provider === 'demo' ? 'elevenlabs-sfx-v1' : config.sfx.model,
+              useLocalProxy: true,
+            },
     });
     setGatewayApplied(true);
     window.setTimeout(() => setGatewayApplied(false), 3200);

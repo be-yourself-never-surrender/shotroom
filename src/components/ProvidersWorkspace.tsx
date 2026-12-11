@@ -149,9 +149,13 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
       ? 'ag/gemini-3.1-flash-image'
       : 'gpt-image-1';
 
-    const preferredVideoModel = cleanBase.includes('9router')
+    const is9Router = cleanBase.includes('9router');
+    const preferredVideoModel = is9Router
       ? 'veoaifree-web/veo'
       : 'kling-v2-master';
+    const preferredVoiceModel = is9Router
+      ? 'edge-tts/en-US-AriaNeural'
+      : 'gpt-4o-mini-tts';
 
     onChange({
       script: {
@@ -191,17 +195,30 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
         provider: 'custom',
         apiKey: key || config.voice.apiKey,
         baseUrl: `${cleanBase}/audio/speech`,
-        model: config.voice.provider === 'demo' ? 'gpt-4o-mini-tts' : config.voice.model,
+        model:
+          config.voice.provider === 'demo' ||
+          (is9Router && (!config.voice.model.includes('/') || config.voice.model === 'gpt-4o-mini-tts'))
+            ? preferredVoiceModel
+            : config.voice.model,
         useLocalProxy: true,
       },
-      sfx: {
-        ...config.sfx,
-        provider: 'custom',
-        apiKey: key || config.sfx.apiKey,
-        baseUrl: `${cleanBase}/audio/sound-effects`,
-        model: config.sfx.provider === 'demo' ? 'elevenlabs-sfx-v1' : config.sfx.model,
-        useLocalProxy: true,
-      },
+      sfx: is9Router
+        ? {
+            ...config.sfx,
+            provider: 'demo',
+            apiKey: '',
+            baseUrl: '',
+            model: 'procedural-foley-v1',
+            useLocalProxy: false,
+          }
+        : {
+            ...config.sfx,
+            provider: 'custom',
+            apiKey: key || config.sfx.apiKey,
+            baseUrl: `${cleanBase}/audio/sound-effects`,
+            model: config.sfx.provider === 'demo' ? 'elevenlabs-sfx-v1' : config.sfx.model,
+            useLocalProxy: true,
+          },
     });
     setGatewayApplied(true);
     window.setTimeout(() => setGatewayApplied(false), 3200);
@@ -226,8 +243,19 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
       merged.add('ag/gemini-3.1-flash-image');
     }
     if (key === 'video' && gatewayBaseUrl.includes('9router')) {
+      merged.add('vertex/veo-3.1-generate-preview');
+      merged.add('openrouter/bytedance/seedance-2.0');
+      merged.add('xai/grok-imagine-video');
+      merged.add('grok-web/grok-video');
       merged.add('veoaifree-web/veo');
-      merged.add('veoaifree-web/seedance');
+    }
+    if (key === 'voice' && gatewayBaseUrl.includes('9router')) {
+      merged.add('edge-tts/en-US-AriaNeural');
+      merged.add('edge-tts/en-US-GuyNeural');
+      merged.add('edge-tts/id-ID-GadisNeural');
+      merged.add('edge-tts/id-ID-ArdiNeural');
+      merged.add('google-tts/en');
+      merged.add('google-tts/id');
     }
     if (key === 'script') {
       discoveredModels.forEach((m) => merged.add(m.id));
@@ -525,6 +553,72 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                     )}
                   </div>
                 )}
+
+                {/* 9router Video Capability Guidance */}
+                {key === 'video' &&
+                  current.provider === 'custom' &&
+                  (current.baseUrl || '').includes('9router') &&
+                  (current.model.startsWith('veoaifree-web/') || current.model.startsWith('ag/')) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded bg-[#272013] border border-[#E5A93B]/60 text-[11px] text-[#F6CC76]">
+                      <div className="flex items-start gap-2">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-[#E5A93B] mt-0.5" />
+                        <span>
+                          {current.model.startsWith('ag/')
+                            ? 'Antigravity (ag/...) hanya mendukung Script & Image, tidak bisa render Video MP4. Hubungkan Google Veo Direct, Fal.ai, Kling, Runway, Luma, atau tambahkan Vertex/OpenRouter/xAI di dashboard 9router.'
+                            : 'veoaifree-web/veo memakai scraper gratis veoaifree.com yang sering diblokir HTTP 403 di server hosting. Agar Img2Vid menghasilkan MP4 nyata, pilih provider langsung (Google Veo Direct / Fal.ai / Kling / Runway / Luma) atau hubungkan Vertex AI / OpenRouter / xAI di dashboard 9router.'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateCategory('video', {
+                              provider: 'veo',
+                              model: 'veo-3.0-generate-preview',
+                              baseUrl: '',
+                              apiKey: '',
+                            })
+                          }
+                          className="px-2 py-1 rounded bg-[#E5A93B] hover:bg-[#F0BA52] text-[#0A0A0B] font-semibold text-[10.5px]"
+                        >
+                          Pakai Google Veo
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateCategory('video', {
+                              provider: 'fal-video',
+                              model: 'fal-ai/kling-video/v2/master/image-to-video',
+                              baseUrl: '',
+                              apiKey: '',
+                            })
+                          }
+                          className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-[#F2F4F8] font-medium text-[10.5px]"
+                        >
+                          Pakai Fal.ai
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                {/* 9router Voice Free Neural TTS Quick Fix */}
+                {key === 'voice' &&
+                  current.provider === 'custom' &&
+                  (current.baseUrl || '').includes('9router') &&
+                  !current.model.includes('/') && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded bg-[#13261E] border border-[#2D5E47] text-[11px] text-[#8CEAC1]">
+                      <span>
+                        9router menyediakan Neural TTS GRATIS tanpa API key tambahan! Klik untuk ganti ke <code className="font-mono text-white">edge-tts/en-US-AriaNeural</code> (otomatis pilih suara pria/wanita &amp; bahasa ID/EN).
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => updateCategory('voice', { model: 'edge-tts/en-US-AriaNeural' })}
+                        className="px-2.5 py-1 rounded bg-[#34B37E] hover:bg-[#3EC28B] text-[#07150E] font-semibold text-[10.5px] shrink-0"
+                      >
+                        Pakai Edge Neural TTS (Gratis)
+                      </button>
+                    </div>
+                  )}
 
                 {/* Footer Row */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-[11px] text-[#7D8696]">

@@ -1064,55 +1064,72 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       )}
 
       {!batchState?.running && batchSummary && (
-        <div className="shrink-0 bg-[#13171B] border-b border-[#27313C] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 z-20 text-[11px]">
-          <div className="flex items-center gap-2 min-w-0 flex-wrap">
-            <span className="px-1.5 py-0.5 rounded bg-[#142920] border border-[#285440] font-mono text-[9.5px] text-[#6EE2AF] shrink-0">
-              {batchSummary.cancelled ? 'STOPPED' : 'PRODUCED'}
-            </span>
-            <span className="text-[#E6EAF0]">
-              {batchSummary.completedImages} Image · {batchSummary.completedVideos} Video · {batchSummary.completedVoices} Voice
-              {batchSummary.completedSfx > 0 ? ` · ${batchSummary.completedSfx} SFX` : ''} ({batchSummary.elapsedSec}s)
-            </span>
-            {batchSummary.warnings.length > 0 && (
-              <span
-                title={batchSummary.warnings.join(' | ')}
-                className="text-[10.5px] text-[#F6CC76] truncate max-w-[460px]"
-              >
-                {batchSummary.warnings[batchSummary.warnings.length - 1]}
+        <div className="shrink-0 bg-[#13171B] border-b border-[#27313C] px-3 py-2 flex flex-col gap-1.5 z-20 text-[11px]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+              <span className="px-1.5 py-0.5 rounded bg-[#142920] border border-[#285440] font-mono text-[9.5px] text-[#6EE2AF] shrink-0">
+                {batchSummary.cancelled ? 'STOPPED' : 'PRODUCED'}
               </span>
-            )}
+              <span className="text-[#E6EAF0] font-medium">
+                {batchSummary.completedImages} Image · {batchSummary.completedVideos} Video · {batchSummary.completedVoices} Voice
+                {batchSummary.completedSfx > 0 ? ` · ${batchSummary.completedSfx} SFX` : ''} ({batchSummary.elapsedSec}s)
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {batchSummary.warnings.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(batchSummary.warnings.join('\n'));
+                  }}
+                  className="px-2 py-0.5 rounded bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[#DCE1EA] text-[10px]"
+                >
+                  Copy Errors
+                </button>
+              )}
+              {batchSummary.completedVideos === 0 && batchSummary.completedImages > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('providers')}
+                  className="px-2 py-0.5 rounded bg-[#292012] hover:bg-[#3A2D18] border border-[#E5A93B]/60 text-[#F6CC76] font-medium text-[10.5px]"
+                >
+                  Setup Video AI
+                </button>
+              )}
+              {onPlayFullFilm && (
+                <button
+                  type="button"
+                  onClick={onPlayFullFilm}
+                  className="flex items-center gap-1 px-2.5 py-0.5 rounded bg-[#34B37E] hover:bg-[#3EC28B] text-[#07150E] font-semibold text-[10.5px]"
+                >
+                  <Play className="w-3 h-3 fill-current" />
+                  <span>Play Film</span>
+                </button>
+              )}
+              {onDismissBatchSummary && (
+                <button
+                  type="button"
+                  onClick={onDismissBatchSummary}
+                  className="p-0.5 text-[#8A93A3] hover:text-white"
+                  aria-label="Dismiss production summary"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {batchSummary.completedVideos === 0 && batchSummary.completedImages > 0 && (
-              <button
-                type="button"
-                onClick={() => onNavigateTab('providers')}
-                className="px-2 py-0.5 rounded bg-[#292012] hover:bg-[#3A2D18] border border-[#E5A93B]/60 text-[#F6CC76] font-medium text-[10.5px]"
-              >
-                Connect Video AI
-              </button>
-            )}
-            {onPlayFullFilm && (
-              <button
-                type="button"
-                onClick={onPlayFullFilm}
-                className="flex items-center gap-1 px-2.5 py-0.5 rounded bg-[#34B37E] hover:bg-[#3EC28B] text-[#07150E] font-semibold text-[10.5px]"
-              >
-                <Play className="w-3 h-3 fill-current" />
-                <span>Play Film</span>
-              </button>
-            )}
-            {onDismissBatchSummary && (
-              <button
-                type="button"
-                onClick={onDismissBatchSummary}
-                className="p-0.5 text-[#8A93A3] hover:text-white"
-                aria-label="Dismiss production summary"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+          {batchSummary.warnings.length > 0 && (
+            <div className="flex flex-col gap-0.5 pl-1 border-l-2 border-[#E5A93B]/60 text-[10.5px] text-[#F6CC76] select-text">
+              {batchSummary.warnings
+                .filter((w) => !w.startsWith('Tahap '))
+                .slice(0, 4)
+                .map((w, i) => (
+                  <div key={i} className="leading-snug break-words">
+                    {w}
+                  </div>
+                ))}
+            </div>
+          )}
         </div>
       )}
 

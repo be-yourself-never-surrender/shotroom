@@ -142,12 +142,16 @@ $responseType = (string)($payload['responseType'] ?? 'json');
 if ($responseType === 'base64') {
     http_response_code($statusCode);
     header('Content-Type: application/json');
-    echo json_encode([
+    $out = [
         'ok' => $statusCode >= 200 && $statusCode < 300,
         'status' => $statusCode,
         'contentType' => $contentType,
         'base64' => base64_encode($responseBody),
-    ]);
+    ];
+    if ($statusCode >= 400) {
+        $out['error'] = $responseBody;
+    }
+    echo json_encode($out);
     exit;
 }
 

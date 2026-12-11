@@ -2888,26 +2888,103 @@ export async function generateVoiceWithAI(
       ? `${getDefaultGatewayBaseUrl()}/audio/speech`
       : 'https://api.openai.com/v1/audio/speech';
   const endpoint = resolveGatewayEndpoint(cfg.baseUrl, defaultTtsUrl, '/audio/speech');
-  const res = await callUpstream({
-    url: endpoint,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
-    },
-    body: {
-      model: cfg.model,
-      input: shot.voice.text,
-      voice: shot.voice.voiceId || 'nova',
-      speed: shot.voice.rate,
-    },
-    useLocalProxy: cfg.useLocalProxy,
-    responseType: 'base64',
-  });
+  const is9Router = endpoint.includes('9router');
+
+  const isIndonesianDialogue =
+    /\b(yang|tidak|ini|itu|kita|kamu|saya|aku|dan|dengan|untuk|dari|sudah|bisa|akan|harus|malam|hari|jangan|kenapa|apa)\b/i.test(
+      shot.voice.text
+    );
+  const isMaleSpeaker =
+    shot.voice.pitch < 0.94 ||
+    /\b(kairo|hyperion|orion|zeus|ares|hades|marcus|dante|david|leo|max|budi|andi|reza)\b/i.test(
+      shot.voice.speakerName || ''
+    );
+
+  // Pick a distinct neural voice per character/language when using 9router's built-in free edge-tts
+  let resolvedModel = cfg.model;
+  if (is9Router && (!resolvedModel.includes('/') || resolvedModel === 'gpt-4o-mini-tts')) {
+    resolvedModel = isIndonesianDialogue
+      ? isMaleSpeaker
+        ? 'edge-tts/id-ID-ArdiNeural'
+        : 'edge-tts/id-ID-GadisNeural'
+      : isMaleSpeaker
+        ? 'edge-tts/en-US-GuyNeural'
+        : 'edge-tts/en-US-AriaNeural';
+  } else if (
+    is9Router &&
+    (resolvedModel === 'edge-tts/en-US-AriaNeural' || resolvedModel === 'edge-tts/id-ID-GadisNeural')
+  ) {
+    resolvedModel = isIndonesianDialogue
+      ? isMaleSpeaker
+        ? 'edge-tts/id-ID-ArdiNeural'
+        : 'edge-tts/id-ID-GadisNeural'
+      : isMaleSpeaker
+        ? 'edge-tts/en-US-GuyNeural'
+        : 'edge-tts/en-US-AriaNeural';
+  }
+
+  const decodeProxyBase64Error = (data: unknown, status: number, fallback: string): string => {
+    const obj = data as { base64?: string; error?: string };
+    if (obj?.error && typeof obj.error === 'string') {
+      try {
+        return extractUpstreamErrorMessage(JSON.parse(obj.error), status, fallback);
+      } catch {
+        return extractUpstreamErrorMessage(obj.error, status, fallback);
+      }
+    }
+    if (obj?.base64 && typeof obj.base64 === 'string') {
+      try {
+        const decoded = atob(obj.base64);
+        try {
+          return extractUpstreamErrorMessage(JSON.parse(decoded), status, fallback);
+        } catch {
+          return extractUpstreamErrorMessage(decoded, status, fallback);
+        }
+      } catch {
+        // ignore decode error
+      }
+    }
+    return extractUpstreamErrorMessage(data, status, fallback);
+  };
+
+  const callTts = async (modelToUse: string) =>
+    callUpstream({
+      url: endpoint,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
+      },
+      body: {
+        model: modelToUse,
+        input: shot.voice.text,
+        voice: shot.voice.voiceId || 'nova',
+        speed: shot.voice.rate,
+        response_format: 'mp3',
+      },
+      useLocalProxy: cfg.useLocalProxy,
+      responseType: 'base64',
+    });
+
+  let res = await callTts(resolvedModel);
+  let usedModel = resolvedModel;
+
+  // Automatic fallback from edge-tts -> google-tts on 9router if Bing Edge TTS transiently fails
+  if ((!res.ok || !(res.data as { base64?: string })?.base64) && is9Router && resolvedModel.startsWith('edge-tts/')) {
+    const gttsModel = isIndonesianDialogue ? 'google-tts/id' : 'google-tts/en';
+    const fallbackRes = await callTts(gttsModel);
+    if (fallbackRes.ok && (fallbackRes.data as { base64?: string })?.base64) {
+      res = fallbackRes;
+      usedModel = gttsModel;
+    }
+  }
+
   const d = res.data as { base64?: string; contentType?: string; error?: string };
-  if (!res.ok || !d.base64) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'TTS Gateway failed'));
+  if (!res.ok || !d.base64) {
+    throw new Error(decodeProxyBase64Error(res.data, res.status, `TTS Gateway failed [${usedModel}]`));
+  }
   return {
     audioUrl: `data:${d.contentType || 'audio/mpeg'};base64,${d.base64}`,
-    providerUsed: `${cfg.provider === 'custom' ? 'Custom / 9router' : cfg.provider} (${cfg.model})`,
+    providerUsed: `${cfg.provider === 'custom' ? 'Custom / 9router' : cfg.provider} (${usedModel})`,
   };
 }
 
@@ -2972,7 +3049,15 @@ export async function generateSfxWithAI(
     useLocalProxy: cfg.useLocalProxy,
   });
   const d = res.data as { audio?: { url?: string }; url?: string; error?: { message?: string } };
-  if (!res.ok) throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'SFX Gateway failed'));
+  if (!res.ok) {
+    if (res.status === 404 && targetUrl.includes('9router')) {
+      return {
+        audioUrl: undefined,
+        providerUsed: 'Built-in Web Audio Foley Synth (9router has no SFX route)',
+      };
+    }
+    throw new Error(extractUpstreamErrorMessage(res.data, res.status, 'SFX Gateway failed'));
+  }
   return {
     audioUrl: d.audio?.url || d.url,
     providerUsed: `${cfg.provider === 'custom' ? 'Custom / 9router' : cfg.provider} (${cfg.model})`,
@@ -3105,14 +3190,64 @@ export async function testProviderConnection(
         };
       }
 
-      // Also verify auth on Script pipeline with a lightweight 1-token chat ping when API key is provided
+      // Also verify auth and real capability per category on 9router / OpenAI-compatible gateways
       let warning: string | undefined;
+      const is9RouterRoot = root.includes('9router');
       if (category === 'image' && looksLikeTextOnlyModel(cfg.model)) {
         warning = discovery.hasAntigravity
           ? `Model "${cfg.model}" adalah model chat/teks. Untuk generate gambar di 9router + Antigravity, ganti Image Model ke "ag/gemini-3.1-flash-image".`
           : `Model "${cfg.model}" tampak seperti model chat/teks, bukan image generator. Gunakan model gambar (mis. ag/gemini-3.1-flash-image, gpt-image-1, flux-pro-1.1).`;
       } else if (category === 'video' && looksLikeTextOnlyModel(cfg.model)) {
         warning = `Model "${cfg.model}" tampak seperti model chat/teks, bukan video generator.`;
+      } else if (category === 'video' && is9RouterRoot && cfg.model.startsWith('ag/')) {
+        warning = `Provider Antigravity (${cfg.model}) di 9router hanya mendukung Script & Image, TIDAK mendukung Video Generation. Ganti Video AI ke Google Veo Direct, Fal.ai, Kling, Runway, Luma, atau tambahkan provider video (Vertex AI / OpenRouter / xAI) di dashboard 9router.`;
+      } else if (category === 'video' && is9RouterRoot && cfg.model.startsWith('veoaifree-web/')) {
+        warning = `Model "${cfg.model}" memakai scraper gratis veoaifree.com yang sering diblokir HTTP 403 dari server hosting. Untuk Video AI MP4 yang pasti jalan, ubah provider Video AI ke Google Veo Direct (Gemini API Key), Fal.ai, Kling AI, Runway, Luma, atau hubungkan Vertex AI / OpenRouter / xAI di 9router.`;
+      } else if (category === 'video' && is9RouterRoot && !cfg.model.includes('/')) {
+        warning = `Model video 9router wajib memakai prefix provider (mis. vertex/veo-3.1-generate-preview, openrouter/bytedance/seedance-2.0, xai/grok-imagine-video), atau ganti provider Video AI langsung ke Google Veo Direct / Fal.ai / Kling / Runway.`;
+      } else if (category === 'voice' && is9RouterRoot && !cfg.model.includes('/')) {
+        warning = `Format model TTS 9router wajib memakai prefix provider. Pakai TTS gratis bawaan 9router: "edge-tts/en-US-AriaNeural" (Inggris), "edge-tts/id-ID-GadisNeural" (Indonesia), atau "google-tts/en".`;
+      } else if (category === 'sfx' && is9RouterRoot) {
+        warning = `9router tidak menyediakan endpoint /v1/audio/sound-effects (HTTP 404). Ubah SFX AI ke Built-in Procedural Foley Synth (gratis, tanpa 404) atau ElevenLabs Sound Effects.`;
+      }
+
+      if (category === 'voice' && is9RouterRoot && !warning) {
+        const ttsPing = await callUpstream({
+          url: `${root}/audio/speech`,
+          headers: {
+            'Content-Type': 'application/json',
+            ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
+          },
+          body: {
+            model: cfg.model,
+            input: 'Ready.',
+            response_format: 'mp3',
+          },
+          useLocalProxy: cfg.useLocalProxy,
+          responseType: 'base64',
+        });
+        const totalMs = Math.round(performance.now() - startedAt);
+        const td = ttsPing.data as { base64?: string; error?: string };
+        if (!ttsPing.ok || !td.base64) {
+          let errMsg = td.error || `HTTP ${ttsPing.status}`;
+          if (!td.error && td.base64) {
+            try {
+              errMsg = atob(td.base64);
+            } catch {
+              // ignore
+            }
+          }
+          return {
+            ok: false,
+            latencyMs: totalMs,
+            message: `TTS test gagal untuk ${cfg.model}: ${extractUpstreamErrorMessage(errMsg, ttsPing.status, 'TTS failed')}`,
+          };
+        }
+        return {
+          ok: true,
+          latencyMs: totalMs,
+          message: `LIVE OK (${totalMs} ms) - Voice AI ${cfg.model} berhasil sintesis MP3 dari ${root}.`,
+        };
       }
 
       if (category === 'script') {

@@ -186,6 +186,25 @@ export function loadProvidersConfig(): AIProvidersConfig {
       ) {
         merged.model = 'veoaifree-web/veo';
       }
+      if (
+        k === 'voice' &&
+        merged.provider === 'custom' &&
+        merged.baseUrl?.includes('9router') &&
+        (!merged.model.includes('/') || merged.model === 'gpt-4o-mini-tts')
+      ) {
+        // 9router requires "provider/voice" on /v1/audio/speech; edge-tts is built-in free Neural TTS!
+        merged.model = 'edge-tts/en-US-AriaNeural';
+      }
+      if (
+        k === 'sfx' &&
+        merged.provider === 'custom' &&
+        merged.baseUrl?.includes('9router')
+      ) {
+        // 9router does not expose /v1/audio/sound-effects (404); use built-in procedural cinema foley engine
+        merged.provider = 'demo';
+        merged.model = 'procedural-foley-v1';
+        merged.baseUrl = '';
+      }
       return merged;
     };
     return {

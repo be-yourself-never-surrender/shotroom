@@ -269,5 +269,88 @@ describe('aiProviders', () => {
     const check = await testProviderConnection('video', cfg);
     expect(check.ok).toBe(true);
     expect(fetchMock.mock.calls[0][0]).toBe('https://api.powertokens.ai/v1/models');
+
+    // Verify PowerTokens Kling model auto-routes to /kling/v1/videos/image2video with raw base64 image & model_name
+    const klingFetch = vi.fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ code: 0, data: { task_id: 'task-kling-99' } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            code: 0,
+            data: {
+              task_status: 'succeed',
+              task_result: { videos: [{ url: 'https://cdn.powertokens.ai/kling-4.mp4' }] },
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+    vi.stubGlobal('fetch', klingFetch);
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((cb: () => void) => {
+      cb();
+      return 0 as unknown as ReturnType<typeof setTimeout>;
+    }) as typeof setTimeout);
+
+    const dummyShot = {
+      id: 'sh-pt',
+      code: 'SH01',
+      sceneNumber: 1,
+      title: 'Skybridge',
+      shotType: 'Wide',
+      duration: 5,
+      transition: 'cut' as const,
+      actionPrompt: 'Rain pours over neon skybridge.',
+      cameraMotion: 'push-in' as const,
+      characterIds: [],
+      propIds: [],
+      canvasPos: { x: 0, y: 0 },
+      seed: 123,
+      mediaType: 'image' as const,
+      mediaUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      activeRevisionId: 'r1',
+      revisions: [],
+      annotations: [],
+      grade: { lut: 'neutral' as const, exposure: 0, contrast: 0, saturation: 0, temperature: 0, vignette: 0, grain: 0, letterbox: false },
+      transform: { scale: 1, offsetX: 0, offsetY: 0, flipX: false },
+      voice: { speakerName: '', text: '', pitch: 1, rate: 1, volume: 1, status: 'idle' as const },
+      sfx: { preset: 'none' as const, prompt: '', volume: 0, status: 'idle' as const },
+      subtitle: '',
+    };
+    const dummyBible = {
+      characters: [],
+      props: [],
+      locations: [],
+      look: {
+        aspectRatio: '16:9' as const,
+        fps: 24 as const,
+        cameraSpec: 'ARRI',
+        lensSpec: '35mm',
+        lightingStyle: 'Cinema',
+        stylePrefix: '3D CGI',
+        negativePrompt: 'blurry',
+        defaultLut: 'neutral' as const,
+      },
+    };
+
+    const vidRes = await generateVideoWithAI(
+      'img2vid',
+      { fullPrompt: 'Rain pours over neon skybridge', negativePrompt: 'blurry', referenceImages: [], lockedSeed: 123, consistencyScore: 100, checks: [] },
+      dummyShot,
+      dummyBible,
+      cfg
+    );
+
+    expect(vidRes.mediaType).toBe('video');
+    expect(vidRes.mediaUrl).toBe('https://cdn.powertokens.ai/kling-4.mp4');
+    expect(klingFetch.mock.calls[0][0]).toBe('https://api.powertokens.ai/kling/v1/videos/image2video');
+    const submittedBody = JSON.parse(klingFetch.mock.calls[0][1].body as string);
+    expect(submittedBody.model_name).toBe('kling-4.0');
+    expect(submittedBody.image).toBe('iVBORw0KGgo=');
+    expect(klingFetch.mock.calls[1][0]).toBe('https://api.powertokens.ai/kling/v1/videos/image2video/task-kling-99');
   });
 });

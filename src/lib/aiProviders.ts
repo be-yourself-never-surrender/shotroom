@@ -2678,9 +2678,12 @@ export async function generateVideoWithAI(
       mode === 'img2vid' && realShotImg
         ? 'https://api.klingai.com/v1/videos/image2video'
         : 'https://api.klingai.com/v1/videos/text2video';
+    const klingDirectImg = realShotImg?.startsWith('data:')
+      ? realShotImg.replace(/^data:image\/[^;]+;base64,/i, '')
+      : realShotImg;
     const headers = {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${cfg.apiKey}`,
+      Authorization: `Bearer ${cfg.apiKey.trim()}`,
     };
     const res = await callUpstream({
       url: endpoint,
@@ -2689,8 +2692,10 @@ export async function generateVideoWithAI(
         model_name: cfg.model,
         prompt: compiled.fullPrompt,
         negative_prompt: compiled.negativePrompt,
-        ...(mode === 'img2vid' && realShotImg ? { image: realShotImg } : {}),
+        ...(mode === 'img2vid' && klingDirectImg ? { image: klingDirectImg } : {}),
         duration: shot.duration >= 7 ? '10' : '5',
+        aspect_ratio: aspectRatio,
+        mode: 'std',
       },
       useLocalProxy: cfg.useLocalProxy,
     });
@@ -2888,59 +2893,97 @@ export async function generateVideoWithAI(
     };
   }
 
-  // 7. PowerTokens.ai Direct & Custom / 9router / OpenAI-compatible Video Gateway (/v1/videos or /v1/videos/generations)
+  // 7. PowerTokens.ai Direct & Custom / 9router / OpenAI-compatible Video Gateway (/kling/v1/videos/*, /v1/videos, or /v1/videos/generations)
   const isPowerTokensProvider =
     cfg.provider === 'powertokens' || (cfg.baseUrl || '').includes('powertokens.ai');
-  const defaultVideoUrl = isPowerTokensProvider
-    ? 'https://api.powertokens.ai/v1/videos'
-    : `${getDefaultGatewayBaseUrl()}/videos/generations`;
-  const targetUrl = resolveGatewayEndpoint(
-    cfg.baseUrl,
-    defaultVideoUrl,
-    isPowerTokensProvider ? '/videos' : '/videos/generations'
-  );
   // Direct PowerTokens API does NOT use 9router's "pt/" prefix; strip it automatically if user pasted "pt/..."
   const effectiveVideoModel = isPowerTokensProvider
     ? cfg.model.trim().replace(/^pt\//i, '')
     : cfg.model.trim();
-  const isUnifiedVideosEndpoint = /\/videos$/i.test(targetUrl) || isPowerTokensProvider;
+  const isPowerTokensKling =
+    isPowerTokensProvider && /^kling/i.test(effectiveVideoModel);
+
+  const ptOrigin = (cfg.baseUrl || 'https://api.powertokens.ai')
+    .trim()
+    .replace(/\/(kling\/v1\/videos(\/.*)?|v1\/videos(\/.*)?|v1\/?)$/i, '');
+
+  const defaultVideoUrl = isPowerTokensKling
+    ? /omni|video-o1/i.test(effectiveVideoModel)
+      ? `${ptOrigin}/kling/v1/videos/omni-video`
+      : mode === 'img2vid' && realShotImg
+        ? `${ptOrigin}/kling/v1/videos/image2video`
+        : `${ptOrigin}/kling/v1/videos/text2video`
+    : isPowerTokensProvider
+      ? `${ptOrigin}/v1/videos`
+      : `${getDefaultGatewayBaseUrl()}/videos/generations`;
+
+  // On PowerTokens, Kling channel MUST use /kling/v1/videos/* (PowerTokens rejects Kling on /v1/videos with HTTP 400!)
+  const targetUrl = isPowerTokensKling
+    ? defaultVideoUrl
+    : resolveGatewayEndpoint(
+        cfg.baseUrl,
+        defaultVideoUrl,
+        isPowerTokensProvider ? '/videos' : '/videos/generations'
+      );
+  const isUnifiedVideosEndpoint = /\/videos$/i.test(targetUrl) || (isPowerTokensProvider && !isPowerTokensKling);
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(cfg.apiKey?.trim() ? { Authorization: `Bearer ${cfg.apiKey.trim()}` } : {}),
   };
-  const videoBody: Record<string, unknown> = isPowerTokensProvider
+  const klingRawImage = realShotImg?.startsWith('data:')
+    ? realShotImg.replace(/^data:image\/[^;]+;base64,/i, '')
+    : realShotImg;
+
+  const videoBody: Record<string, unknown> = isPowerTokensKling
     ? {
-        model: effectiveVideoModel,
-        prompt: compiled.fullPrompt,
-        seconds: String(clipSeconds),
-        duration: clipSeconds,
-        size: '720P',
-        ratio: aspectRatio,
+        model_name: effectiveVideoModel,
+        prompt: compiled.fullPrompt.slice(0, 2400),
+        negative_prompt: compiled.negativePrompt.slice(0, 800),
+        duration: shot.duration >= 7 ? '10' : '5',
         aspect_ratio: aspectRatio,
-        ...(mode === 'img2vid' && realShotImg
-          ? {
-              first_frame: realShotImg,
-              image_url: realShotImg,
-              media: [{ type: 'image', url: realShotImg }],
-            }
+        mode: 'std',
+        ...(mode === 'img2vid' && klingRawImage
+          ? /omni|video-o1/i.test(effectiveVideoModel)
+            ? {
+                image_list: [{ image_url: klingRawImage, type: 'first_frame' }],
+                image: klingRawImage,
+              }
+            : { image: klingRawImage }
           : {}),
       }
-    : {
-        model: effectiveVideoModel,
-        prompt: compiled.fullPrompt,
-        negative_prompt: compiled.negativePrompt,
-        ...(mode === 'img2vid' && realShotImg
-          ? isUnifiedVideosEndpoint
-            ? { first_frame: realShotImg, image_url: realShotImg, image: realShotImg }
-            : { image_url: realShotImg, image: realShotImg }
-          : {}),
-        ...(realRefs.length > 0 ? { reference_images: realRefs.slice(0, 4) } : {}),
-        seed: compiled.lockedSeed,
-        aspect_ratio: aspectRatio,
-        size: sizePx,
-        seconds: isUnifiedVideosEndpoint ? String(clipSeconds) : clipSeconds,
-        duration: clipSeconds,
-      };
+    : isPowerTokensProvider
+      ? {
+          model: effectiveVideoModel,
+          prompt: compiled.fullPrompt,
+          seconds: String(clipSeconds),
+          duration: clipSeconds,
+          size: '720P',
+          ratio: aspectRatio,
+          aspect_ratio: aspectRatio,
+          ...(mode === 'img2vid' && realShotImg
+            ? {
+                first_frame: realShotImg,
+                image_url: realShotImg,
+                media: [{ type: 'image', url: realShotImg }],
+              }
+            : {}),
+        }
+      : {
+          model: effectiveVideoModel,
+          prompt: compiled.fullPrompt,
+          negative_prompt: compiled.negativePrompt,
+          ...(mode === 'img2vid' && realShotImg
+            ? isUnifiedVideosEndpoint
+              ? { first_frame: realShotImg, image_url: realShotImg, image: realShotImg }
+              : { image_url: realShotImg, image: realShotImg }
+            : {}),
+          ...(realRefs.length > 0 ? { reference_images: realRefs.slice(0, 4) } : {}),
+          seed: compiled.lockedSeed,
+          aspect_ratio: aspectRatio,
+          size: sizePx,
+          seconds: isUnifiedVideosEndpoint ? String(clipSeconds) : clipSeconds,
+          duration: clipSeconds,
+        };
   const res = await callUpstream({
     url: targetUrl,
     headers,

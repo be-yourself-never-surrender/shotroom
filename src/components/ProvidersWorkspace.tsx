@@ -694,7 +694,10 @@ export const ProvidersWorkspace: React.FC<ProvidersWorkspaceProps> = ({
                       <div className="flex items-start gap-2">
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-[#E5A93B] mt-0.5" />
                         <span>
-                          API Key di kolom ini panjangnya <code className="font-mono text-white">{current.apiKey.trim().length}</code> karakter (biasanya sisa key 9router/provider lain). API Key resmi ElevenLabs panjangnya tepat <code className="font-mono text-white">51</code> karakter berawalan <code className="font-mono text-white">sk_...</code> (ambil di elevenlabs.io -&gt; Developers -&gt; API Keys).
+                          Isi kolom ini panjangnya <code className="font-mono text-white">{current.apiKey.trim().length}</code> karakter.
+                          {current.apiKey.trim().length === 64 && !current.apiKey.trim().startsWith('sk_')
+                            ? ' Di ElevenLabs, string 64 karakter tanpa awalan sk_ biasanya adalah "Key ID" (bukan secret API Key). Klik Create API Key / Rotate di elevenlabs.io lalu salin API Key berawalan sk_... yang muncul saat pembuatan.'
+                            : ' API Key ElevenLabs resmi berawalan sk_... (51 karakter) atau 32 karakter (legacy).'}
                         </span>
                       </div>
                     </div>

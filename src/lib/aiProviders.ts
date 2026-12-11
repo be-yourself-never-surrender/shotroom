@@ -3438,8 +3438,8 @@ export async function testProviderConnection(
           }
         }
         const lengthHint =
-          cleanKey.length !== 51 && cleanKey.length !== 32
-            ? ` (API key kamu ${cleanKey.length} karakter - key ElevenLabs resmi harus 51 karakter berawalan "sk_...", bukan key 9router 64 karakter).`
+          cleanKey.length === 64 && !cleanKey.startsWith('sk_')
+            ? ' (Itu adalah 64-char Key ID, bukan secret API Key! Di ElevenLabs, klik Create API Key / Rotate lalu salin secret API Key yang berawalan "sk_...").'
             : '';
         return { ok: false, latencyMs: ms, message: `${errText}${lengthHint}` };
       }

@@ -36,6 +36,7 @@ import {
 import { compileShotPrompt } from './lib/continuityEngine';
 import { ART_STYLE_META, renderCinematicFrame } from './lib/demoRenderer';
 import { studioAudio } from './lib/foleyAudio';
+import { computeLeftToRightGraphLayout, isLegacyTopDownLayout } from './lib/graphLayout';
 import { parseScreenplayToProject } from './lib/scriptParser';
 import {
   deleteProjectFromLibrary,
@@ -101,11 +102,14 @@ export default function App() {
   const [providers, setProviders] = useState<AIProvidersConfig>(() => loadProvidersConfig());
   const [locale, setLocale] = useState<Locale>('en');
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('studio');
-  const [canvasMode, setCanvasMode] = useState<CanvasMode>('frame');
+  const [canvasMode, setCanvasMode] = useState<CanvasMode>('graph');
   const [selectedShotId, setSelectedShotId] = useState<string | null>(null);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
+  const [graphAssetsOpen, setGraphAssetsOpen] = useState(false);
+  const [graphInspectorOpen, setGraphInspectorOpen] = useState(false);
+  const [graphTimelineOpen, setGraphTimelineOpen] = useState(false);
   const [leftWidth, setLeftWidth] = useState(272);
   const [rightWidth, setRightWidth] = useState(304);
   const [timelineHeight, setTimelineHeight] = useState(252);
@@ -166,15 +170,20 @@ export default function App() {
   useEffect(() => {
     void loadProjectFromDb().then(async (saved) => {
       if (saved && saved.bible) {
+        const savedShots = saved.shots || [];
+        const upgraded = isLegacyTopDownLayout(saved.bible, savedShots)
+          ? computeLeftToRightGraphLayout(saved.bible, savedShots)
+          : { bible: saved.bible, shots: savedShots };
         setProject({
           ...saved,
-          shots: saved.shots || [],
+          bible: upgraded.bible,
+          shots: upgraded.shots,
           overlays: saved.overlays || [],
           graphComments: saved.graphComments || [],
           bgm: saved.bgm || DEFAULT_BGM,
           captionStyle: saved.captionStyle || DEFAULT_CAPTION_STYLE,
         });
-        setSelectedShotId(saved.shots?.[0]?.id ?? null);
+        setSelectedShotId(upgraded.shots?.[0]?.id ?? null);
       }
       const list = await listProjectLibrary();
       setProjectLibrary(list);
@@ -737,47 +746,14 @@ export default function App() {
 
   const handleTidyGraphLayout = () => {
     commitProject((prev) => {
-      const characters = prev.bible.characters.map((c, i) => ({
-        ...c,
-        canvasPos: { x: 40 + i * 238, y: 36 },
-      }));
-      const propsStart = 40 + characters.length * 238;
-      const props = prev.bible.props.map((p, i) => ({
-        ...p,
-        canvasPos: { x: propsStart + i * 238, y: 36 },
-      }));
-      const locsStart = propsStart + props.length * 238;
-      const locations = prev.bible.locations.map((l, i) => ({
-        ...l,
-        canvasPos: { x: locsStart + i * 238, y: 36 },
-      }));
-
-      const sceneRowCounter = new Map<number, number>();
-      const sceneColOrder: number[] = [];
-      prev.shots.forEach((s) => {
-        if (!sceneColOrder.includes(s.sceneNumber)) sceneColOrder.push(s.sceneNumber);
-      });
-
-      const shots = prev.shots.map((s) => {
-        const colIdx = sceneColOrder.indexOf(s.sceneNumber);
-        const rowIdx = sceneRowCounter.get(s.sceneNumber) || 0;
-        sceneRowCounter.set(s.sceneNumber, rowIdx + 1);
-        return {
-          ...s,
-          canvasPos: {
-            x: 60 + colIdx * 580,
-            y: 270 + rowIdx * 205,
-          },
-        };
-      });
-
+      const laidOut = computeLeftToRightGraphLayout(prev.bible, prev.shots);
       return {
         ...prev,
-        bible: { ...prev.bible, characters, props, locations },
-        shots,
+        bible: laidOut.bible,
+        shots: laidOut.shots,
       };
     });
-    notify('Aligned reference nodes and scene columns.');
+    notify('Aligned pipeline flow left-to-right (Props -> Cast/Sets -> Shots -> Master Cut).');
   };
 
   // AI Pipeline Handlers (with Sequence Continuity N-1 -> N)
@@ -2022,103 +1998,118 @@ export default function App() {
         onOpenShortcuts={() => setShortcutsOpen(true)}
         onOpenCommandPalette={() => setPaletteOpen(true)}
         activeProviderBadge={activeProviderBadge}
+        nodeCount={
+          project.bible.characters.length +
+          project.bible.props.length +
+          project.bible.locations.length +
+          project.shots.length +
+          (project.shots.length > 0 ? 1 : 0)
+        }
       />
 
       {/* WORKSPACE BODY */}
       {activeTab === 'studio' && (
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <div className="flex-1 min-h-0 flex overflow-hidden">
-            <ShotSidebar
-              shots={project.shots}
-              selectedShot={selectedShot}
-              bible={project.bible}
-              bgm={activeBgm}
-              captionStyle={activeCaptionStyle}
-              overlays={activeOverlays}
-              selectedOverlayId={selectedOverlayId}
-              currentTime={currentTime}
-              totalDuration={totalDuration}
-              width={leftWidth}
-              collapsed={sidebarCollapsed}
-              batchState={batchState}
-              hasScript={project.scriptText.trim().length > 0}
-              onBuildFromScript={(auto) => handleBuildShotsFromScript(auto)}
-              onStartBatch={(m) => void handleStartBatchProduction(m)}
-              onCancelBatch={() => {
-                batchCancelRef.current = true;
-              }}
-              onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
-              onSelectShot={(id) => seekToShot(id)}
-              onDoubleClickShot={(id) => {
-                seekToShot(id);
-                setCanvasMode('frame');
-              }}
-              onAddShot={handleAddShot}
-              onImportMediaToShot={handleUploadMedia}
-              onMoveShotOrder={handleMoveShotOrder}
-              onToggleEntityOnShot={(kind, entityId) => {
-                if (!selectedShot) return;
-                updateShot(selectedShot.id, (prev) => {
-                  if (kind === 'character') {
-                    const exists = prev.characterIds.includes(entityId);
-                    return {
-                      ...prev,
-                      characterIds: exists
-                        ? prev.characterIds.filter((id) => id !== entityId)
-                        : [...prev.characterIds, entityId],
-                    };
+            {(canvasMode === 'frame' || graphAssetsOpen) && (
+              <>
+                <ShotSidebar
+                  shots={project.shots}
+                  selectedShot={selectedShot}
+                  bible={project.bible}
+                  bgm={activeBgm}
+                  captionStyle={activeCaptionStyle}
+                  overlays={activeOverlays}
+                  selectedOverlayId={selectedOverlayId}
+                  currentTime={currentTime}
+                  totalDuration={totalDuration}
+                  width={leftWidth}
+                  collapsed={canvasMode === 'frame' ? sidebarCollapsed : false}
+                  batchState={batchState}
+                  hasScript={project.scriptText.trim().length > 0}
+                  onBuildFromScript={(auto) => handleBuildShotsFromScript(auto)}
+                  onStartBatch={(m) => void handleStartBatchProduction(m)}
+                  onCancelBatch={() => {
+                    batchCancelRef.current = true;
+                  }}
+                  onToggleCollapse={() =>
+                    canvasMode === 'graph'
+                      ? setGraphAssetsOpen(false)
+                      : setSidebarCollapsed((c) => !c)
                   }
-                  if (kind === 'prop') {
-                    const exists = prev.propIds.includes(entityId);
-                    return {
+                  onSelectShot={(id) => seekToShot(id)}
+                  onDoubleClickShot={(id) => {
+                    seekToShot(id);
+                    setCanvasMode('frame');
+                  }}
+                  onAddShot={handleAddShot}
+                  onImportMediaToShot={handleUploadMedia}
+                  onMoveShotOrder={handleMoveShotOrder}
+                  onToggleEntityOnShot={(kind, entityId) => {
+                    if (!selectedShot) return;
+                    updateShot(selectedShot.id, (prev) => {
+                      if (kind === 'character') {
+                        const exists = prev.characterIds.includes(entityId);
+                        return {
+                          ...prev,
+                          characterIds: exists
+                            ? prev.characterIds.filter((id) => id !== entityId)
+                            : [...prev.characterIds, entityId],
+                        };
+                      }
+                      if (kind === 'prop') {
+                        const exists = prev.propIds.includes(entityId);
+                        return {
+                          ...prev,
+                          propIds: exists
+                            ? prev.propIds.filter((id) => id !== entityId)
+                            : [...prev.propIds, entityId],
+                        };
+                      }
+                      return {
+                        ...prev,
+                        locationId: prev.locationId === entityId ? undefined : entityId,
+                      };
+                    });
+                  }}
+                  onUpdateBgm={(next) => {
+                    setBgmEnabled(!next.muted);
+                    commitProject((p) => ({ ...p, bgm: next }), false);
+                  }}
+                  onUpdateCaptionStyle={(next) => {
+                    commitProject((p) => ({ ...p, captionStyle: next }), false);
+                  }}
+                  onSelectOverlay={setSelectedOverlayId}
+                  onAddOverlay={handleAddOverlay}
+                  onUpdateOverlay={handleUpdateOverlay}
+                  onDeleteOverlay={handleDeleteOverlay}
+                  onApplyShotQuickFx={(patch: {
+                    lut?: LutPreset;
+                    transition?: TransitionType;
+                    cameraMotion?: CameraMotion;
+                    sfxPreset?: SfxPreset;
+                  }) => {
+                    if (!selectedShot) return;
+                    updateShot(selectedShot.id, (prev) => ({
                       ...prev,
-                      propIds: exists
-                        ? prev.propIds.filter((id) => id !== entityId)
-                        : [...prev.propIds, entityId],
-                    };
-                  }
-                  return {
-                    ...prev,
-                    locationId: prev.locationId === entityId ? undefined : entityId,
-                  };
-                });
-              }}
-              onUpdateBgm={(next) => {
-                setBgmEnabled(!next.muted);
-                commitProject((p) => ({ ...p, bgm: next }), false);
-              }}
-              onUpdateCaptionStyle={(next) => {
-                commitProject((p) => ({ ...p, captionStyle: next }), false);
-              }}
-              onSelectOverlay={setSelectedOverlayId}
-              onAddOverlay={handleAddOverlay}
-              onUpdateOverlay={handleUpdateOverlay}
-              onDeleteOverlay={handleDeleteOverlay}
-              onApplyShotQuickFx={(patch: {
-                lut?: LutPreset;
-                transition?: TransitionType;
-                cameraMotion?: CameraMotion;
-                sfxPreset?: SfxPreset;
-              }) => {
-                if (!selectedShot) return;
-                updateShot(selectedShot.id, (prev) => ({
-                  ...prev,
-                  grade: patch.lut ? { ...prev.grade, lut: patch.lut } : prev.grade,
-                  transition: patch.transition ?? prev.transition,
-                  cameraMotion: patch.cameraMotion ?? prev.cameraMotion,
-                  sfx: patch.sfxPreset ? { ...prev.sfx, preset: patch.sfxPreset } : prev.sfx,
-                }));
-                notify(`Applied FX update to ${selectedShot.code}.`);
-              }}
-              locale={locale}
-            />
+                      grade: patch.lut ? { ...prev.grade, lut: patch.lut } : prev.grade,
+                      transition: patch.transition ?? prev.transition,
+                      cameraMotion: patch.cameraMotion ?? prev.cameraMotion,
+                      sfx: patch.sfxPreset ? { ...prev.sfx, preset: patch.sfxPreset } : prev.sfx,
+                    }));
+                    notify(`Applied FX update to ${selectedShot.code}.`);
+                  }}
+                  locale={locale}
+                />
 
-            {!sidebarCollapsed && (
-              <div
-                onMouseDown={startResizeLeft}
-                title="Drag to resize left bin"
-                className="w-1 shrink-0 bg-transparent hover:bg-[#E5A93B]/60 cursor-col-resize transition-colors"
-              />
+                {!(canvasMode === 'frame' && sidebarCollapsed) && (
+                  <div
+                    onMouseDown={startResizeLeft}
+                    title="Drag to resize left bin"
+                    className="w-1 shrink-0 bg-transparent hover:bg-[#E5A93B]/60 cursor-col-resize transition-colors"
+                  />
+                )}
+              </>
             )}
 
             <CanvasStage
@@ -2239,6 +2230,14 @@ export default function App() {
               }
               onQuickGenerateImage={handleGenerateImage}
               onQuickGenerateVideo={(sid) => handleGenerateVideo(sid, 'img2vid')}
+              onQuickGenerateVoice={handleGenerateVoice}
+              graphAssetsOpen={graphAssetsOpen}
+              graphInspectorOpen={graphInspectorOpen}
+              graphTimelineOpen={graphTimelineOpen}
+              onToggleGraphAssets={() => setGraphAssetsOpen((v) => !v)}
+              onToggleGraphInspector={() => setGraphInspectorOpen((v) => !v)}
+              onToggleGraphTimeline={() => setGraphTimelineOpen((v) => !v)}
+              onOpenExport={() => setExportOpen(true)}
               batchState={batchState}
               batchSummary={batchSummary}
               hasScript={project.scriptText.trim().length > 0}
@@ -2277,61 +2276,70 @@ export default function App() {
               locale={locale}
             />
 
-            {!inspectorCollapsed && (
-              <div
-                onMouseDown={startResizeRight}
-                title="Drag to resize right inspector"
-                className="w-1 shrink-0 bg-transparent hover:bg-[#E5A93B]/60 cursor-col-resize transition-colors"
-              />
-            )}
+            {(canvasMode === 'frame' || graphInspectorOpen) && (
+              <>
+                {!(canvasMode === 'frame' && inspectorCollapsed) && (
+                  <div
+                    onMouseDown={startResizeRight}
+                    title="Drag to resize right inspector"
+                    className="w-1 shrink-0 bg-transparent hover:bg-[#E5A93B]/60 cursor-col-resize transition-colors"
+                  />
+                )}
 
-            <ShotInspector
-              shot={selectedShot}
-              previousShot={selectedShot ? getPreviousShot(selectedShot.id) : undefined}
-              bible={project.bible}
-              width={rightWidth}
-              collapsed={inspectorCollapsed}
-              onToggleCollapse={() => setInspectorCollapsed((c) => !c)}
-              onUpdateShot={(sid, fn) => updateShot(sid, fn)}
-              onGenerateImage={handleGenerateImage}
-              onGenerateVideo={handleGenerateVideo}
-              onGenerateVoice={handleGenerateVoice}
-              onGenerateSfx={handleGenerateSfx}
-              onUploadMedia={handleUploadMedia}
-              onSelectRevision={(shotId, revId) => {
-                updateShot(shotId, (prev) => {
-                  const found = prev.revisions.find((r) => r.id === revId);
-                  if (!found) return prev;
-                  return {
-                    ...prev,
-                    activeRevisionId: found.id,
-                    mediaType: found.mediaType,
-                    mediaUrl: found.mediaUrl,
-                  };
-                });
-              }}
-              onRerunAnnotation={handleRerunAnnotation}
-              onResolveAnnotation={(shotId, annId) =>
-                updateShot(shotId, (prev) => ({
-                  ...prev,
-                  annotations: prev.annotations.map((a) =>
-                    a.id === annId ? { ...a, status: 'resolved' } : a
-                  ),
-                }))
-              }
-              onDeleteAnnotation={(shotId, annId) =>
-                updateShot(shotId, (prev) => ({
-                  ...prev,
-                  annotations: prev.annotations.filter((a) => a.id !== annId),
-                }))
-              }
-              onOpenFrameEditor={() => setCanvasMode('frame')}
-              onNotify={notify}
-              isBusy={isBusy}
-              locale={locale}
-            />
+                <ShotInspector
+                  shot={selectedShot}
+                  previousShot={selectedShot ? getPreviousShot(selectedShot.id) : undefined}
+                  bible={project.bible}
+                  width={rightWidth}
+                  collapsed={canvasMode === 'frame' ? inspectorCollapsed : false}
+                  onToggleCollapse={() =>
+                    canvasMode === 'graph'
+                      ? setGraphInspectorOpen(false)
+                      : setInspectorCollapsed((c) => !c)
+                  }
+                  onUpdateShot={(sid, fn) => updateShot(sid, fn)}
+                  onGenerateImage={handleGenerateImage}
+                  onGenerateVideo={handleGenerateVideo}
+                  onGenerateVoice={handleGenerateVoice}
+                  onGenerateSfx={handleGenerateSfx}
+                  onUploadMedia={handleUploadMedia}
+                  onSelectRevision={(shotId, revId) => {
+                    updateShot(shotId, (prev) => {
+                      const found = prev.revisions.find((r) => r.id === revId);
+                      if (!found) return prev;
+                      return {
+                        ...prev,
+                        activeRevisionId: found.id,
+                        mediaType: found.mediaType,
+                        mediaUrl: found.mediaUrl,
+                      };
+                    });
+                  }}
+                  onRerunAnnotation={handleRerunAnnotation}
+                  onResolveAnnotation={(shotId, annId) =>
+                    updateShot(shotId, (prev) => ({
+                      ...prev,
+                      annotations: prev.annotations.map((a) =>
+                        a.id === annId ? { ...a, status: 'resolved' } : a
+                      ),
+                    }))
+                  }
+                  onDeleteAnnotation={(shotId, annId) =>
+                    updateShot(shotId, (prev) => ({
+                      ...prev,
+                      annotations: prev.annotations.filter((a) => a.id !== annId),
+                    }))
+                  }
+                  onOpenFrameEditor={() => setCanvasMode('frame')}
+                  onNotify={notify}
+                  isBusy={isBusy}
+                  locale={locale}
+                />
+              </>
+            )}
           </div>
 
+          {(canvasMode === 'frame' || graphTimelineOpen) && (
           <TimelineDock
             shots={project.shots}
             selectedShotId={selectedShot?.id ?? null}
@@ -2410,6 +2418,7 @@ export default function App() {
             }}
             locale={locale}
           />
+          )}
         </div>
       )}
 

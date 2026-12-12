@@ -11,6 +11,7 @@ import {
   renderCinematicFrame,
   renderEntityBoard,
 } from './demoRenderer';
+import { computeLeftToRightGraphLayout } from './graphLayout';
 
 const VALID_MOTIONS: CameraMotion[] = [
   'static',
@@ -519,5 +520,6 @@ export function parseScreenplayToProject(
     return baseShot;
   });
 
-  return { bible: nextBible, shots, detectedTitle };
+  const laidOut = computeLeftToRightGraphLayout(nextBible, shots);
+  return { bible: laidOut.bible, shots: laidOut.shots, detectedTitle };
 }

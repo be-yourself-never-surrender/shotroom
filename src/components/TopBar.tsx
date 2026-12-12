@@ -7,6 +7,7 @@ import {
   FolderOpen,
   Globe,
   Keyboard,
+  LayoutList,
   Redo2,
   Undo2,
 } from 'lucide-react';
@@ -32,6 +33,7 @@ interface TopBarProps {
   onOpenShortcuts: () => void;
   onOpenCommandPalette: () => void;
   activeProviderBadge: string;
+  nodeCount?: number;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -53,6 +55,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenShortcuts,
   onOpenCommandPalette,
   activeProviderBadge,
+  nodeCount = 0,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -212,8 +215,30 @@ export const TopBar: React.FC<TopBarProps> = ({
           value={title}
           onChange={(e) => onTitleChange(e.target.value)}
           aria-label="Film project title"
-          className="bg-transparent text-[11.5px] font-medium tracking-[0.06em] uppercase text-[#DFDFE4] hover:bg-white/[0.04] focus:bg-[#19191D] focus:outline-none rounded px-2 py-1 w-36 md:w-44 xl:w-52 truncate transition-colors"
+          className="bg-transparent text-[11.5px] font-medium tracking-[0.05em] uppercase text-[#ECECEF] hover:bg-white/[0.04] focus:bg-[#19191D] focus:outline-none rounded px-2 py-1 w-32 md:w-40 xl:w-48 truncate transition-colors"
         />
+
+        <span className="hidden lg:inline-block w-px h-3.5 bg-[#25252B]" />
+
+        <button
+          type="button"
+          onClick={() => onTabChange('casting')}
+          title="Open Asset Management (Characters, Sets & Props)"
+          className={`hidden lg:flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-medium transition-colors whitespace-nowrap ${
+            activeTab === 'casting' || activeTab === 'bible'
+              ? 'bg-white/[0.08] text-[#F2F2F4]'
+              : 'text-[#A0A0AA] hover:text-[#F2F2F4] hover:bg-white/[0.04]'
+          }`}
+        >
+          <LayoutList className="w-3.5 h-3.5 text-[#8E8E98]" />
+          <span>Asset management</span>
+        </button>
+
+        <span className="hidden 2xl:inline-flex items-center gap-1.5 text-[10.5px] sr-tabular text-[#6A6A74] whitespace-nowrap">
+          <span>{nodeCount} nodes</span>
+          <span className="text-[#34343C]">|</span>
+          <span>Auto saved</span>
+        </span>
       </div>
 
       {/* Center: Swiss Flat Underline Workspace Navigation (DaVinci / Linear discipline) */}
